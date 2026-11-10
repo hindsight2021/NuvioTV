@@ -1610,6 +1610,8 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                     stopProgressUpdates()
                     stopWatchProgressSaving()
                     emitPauseScrobbleForCurrentProgress()
+                    // Same as Exo's pause: a paused player left alone can be killed by the system.
+                    saveWatchProgress()
                     schedulePauseOverlay()
                     com.nuvio.tv.core.sound.AudioFeedbackManager.playPlaybackAction(context, com.nuvio.tv.core.sound.PlaybackSoundAction.PAUSE)
                 } else {
