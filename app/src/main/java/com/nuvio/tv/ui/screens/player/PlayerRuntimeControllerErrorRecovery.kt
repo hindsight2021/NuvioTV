@@ -24,13 +24,15 @@ private const val RETRY_DELAY_MS = 1_500L
 private const val STABLE_PROGRESS_RESET_DELAY_MS = 5_000L
 
 internal fun PlayerRuntimeController.showRecoveryOverlay() {
+    cancelPauseOverlay(cancelTrivia = true)
     _uiState.update { state ->
         state.copy(
             error = null,
             isBuffering = true,
             showLoadingOverlay = true,
             loadingMessage = context.getString(R.string.player_loading_buffering),
-            showPauseOverlay = false
+            showPauseOverlay = false,
+            showPauseTriviaSlideshow = false
         )
     }
 }
@@ -443,6 +445,7 @@ internal fun PlayerRuntimeController.attemptStartupNextSourceFailover(detailedEr
             val orderedAddonStreams = StreamAutoPlaySelector.orderAddonStreams(latestAddonStreams, installedAddonOrder)
             val allFetchedStreams = orderedAddonStreams.flatMap { it.streams }
             val eligibleStreams = allFetchedStreams.filter { stream ->
+                if (StreamAutoPlaySelector.isUtilityOrActionStream(stream)) return@filter false
                 val url = stream.getStreamUrl()?.trim()
                 val hash = (stream.infoHash ?: stream.clientResolve?.infoHash)?.trim()?.lowercase()
                 val urlFailed = !url.isNullOrBlank() && url in failedPlaybackUrls

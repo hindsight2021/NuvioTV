@@ -102,6 +102,7 @@ class PlayerViewModel @Inject constructor(
     private val continueWatchingPreScrapeCoordinator: com.nuvio.tv.core.scraper.ContinueWatchingPreScrapeCoordinator,
     private val autopilotDecisionEngine: com.nuvio.tv.core.autopilot.AutopilotDecisionEngine,
     private val randomEpisodeHistoryStore: com.nuvio.tv.data.local.RandomEpisodeHistoryStore,
+    private val pauseTriviaService: com.nuvio.tv.core.ai.PauseTriviaService,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -156,7 +157,8 @@ class PlayerViewModel @Inject constructor(
         scope = viewModelScope,
         continueWatchingPreScrapeCoordinator = continueWatchingPreScrapeCoordinator,
         autopilotDecisionEngine = autopilotDecisionEngine,
-        randomEpisodeHistoryStore = randomEpisodeHistoryStore
+        randomEpisodeHistoryStore = randomEpisodeHistoryStore,
+        pauseTriviaService = pauseTriviaService
     )
 
     private val postPlayRecommendationController = PostPlayRecommendationController(

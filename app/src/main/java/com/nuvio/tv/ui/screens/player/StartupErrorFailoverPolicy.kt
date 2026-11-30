@@ -109,6 +109,7 @@ object StartupErrorFailoverPolicy {
         currentUrl: String,
         normalizedCurrentHash: String?
     ): Boolean {
+        if (com.nuvio.tv.core.player.StreamAutoPlaySelector.isUtilityOrActionStream(candidate)) return false
         val candidateUrl = candidate.getStreamUrl()
         val candidateHash = candidate.infoHash?.trim()?.lowercase()
         val candidateClientHash = candidate.clientResolve?.infoHash?.trim()?.lowercase()

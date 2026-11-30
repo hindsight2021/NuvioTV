@@ -3,6 +3,8 @@ package com.nuvio.tv.ui.screens.player
 import androidx.media3.common.C
 import androidx.media3.common.TrackGroup
 import androidx.media3.ui.AspectRatioFrameLayout
+import com.nuvio.tv.core.ai.PauseSlideImage
+import com.nuvio.tv.core.ai.PauseTriviaFact
 import com.nuvio.tv.core.streams.StreamBadgePlacement
 import com.nuvio.tv.data.local.FrameRateMatchingMode
 import com.nuvio.tv.data.local.InternalPlayerEngine
@@ -84,6 +86,7 @@ data class PlayerUiState(
     val currentStreamFileIdx: Int? = null, // FileIdx of the currently playing stream (for debrid matching)
     val currentStreamAddonName: String? = null, // Addon name of the currently playing stream
     val backdrop: String? = null,
+    val backdropGallery: List<String> = emptyList(),
     val logo: String? = null,
     val description: String? = null,
     val castMembers: List<MetaCastMember> = emptyList(),
@@ -100,10 +103,16 @@ data class PlayerUiState(
     val loadingIssueReportVisible: Boolean = false,
     val loadingIssueElapsedMs: Long = 0L,
     val pauseOverlayEnabled: Boolean = true,
+    val pauseTriviaSlideshowEnabled: Boolean = true,
     val osdClockEnabled: Boolean = true,
     val playerStatsHudEnabled: Boolean = false,
     val playerStatsHudButtonAvailable: Boolean = false,
     val showPauseOverlay: Boolean = false,
+    val showPauseTriviaSlideshow: Boolean = false,
+    val pauseTriviaFacts: List<PauseTriviaFact> = emptyList(),
+    val pauseTriviaSlides: List<PauseSlideImage> = emptyList(),
+    val pauseTriviaIsGeneratingArt: Boolean = false,
+    val pauseTriviaActiveIndex: Int = 0,
     val audioTracks: List<TrackInfo> = emptyList(),
     val subtitleTracks: List<TrackInfo> = emptyList(),
     val selectedAudioTrackIndex: Int = -1,
@@ -352,6 +361,10 @@ sealed class PlayerEvent {
     data class OnShowDisplayModeInfo(val info: DisplayModeInfo) : PlayerEvent()
     data object OnHideDisplayModeInfo : PlayerEvent()
     data object OnDismissPauseOverlay : PlayerEvent()
+    data object OnDismissPauseTriviaSlideshow : PlayerEvent()
+    data object OnResumeFromPauseTriviaSlideshow : PlayerEvent()
+    data object OnPauseTriviaNext : PlayerEvent()
+    data object OnPauseTriviaPrevious : PlayerEvent()
     data object OnSkipIntro : PlayerEvent()
     data object OnDismissSkipIntro : PlayerEvent()
     data object OnPlayNextEpisode : PlayerEvent()

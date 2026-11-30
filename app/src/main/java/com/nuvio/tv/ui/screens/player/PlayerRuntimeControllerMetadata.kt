@@ -96,8 +96,17 @@ internal fun PlayerRuntimeController.updateEpisodeDescription() {
         video.season == currentSeason && video.episode == currentEpisode
     }?.overview
 
-    // Always update description when switching episodes - clear stale description
-    _uiState.update { it.copy(description = overview) }
+    // Always update description when switching episodes - clear stale description and trivia
+    cancelPauseTriviaSlideshow()
+    _uiState.update {
+        it.copy(
+            description = overview,
+            pauseTriviaFacts = emptyList(),
+            pauseTriviaSlides = emptyList(),
+            pauseTriviaActiveIndex = 0,
+            pauseTriviaIsGeneratingArt = false
+        )
+    }
 
     // Push episode metadata to the MediaSession so Google Home shows the new episode.
     updateMediaSessionMetadata()
@@ -156,7 +165,27 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
         }
     }
 
-    // Enrich logo from TMDB if artwork is enabled.
+    // Enrich logo & backdrop gallery from TMDB for the pause slideshow.
+    val enrichedBackdrops = buildList {
+        episodeEnrichment?.thumbnail?.takeIf { it.isNotBlank() }?.let { add(it) }
+        enrichment.backdrops.forEach { url ->
+            if (url.isNotBlank() && url !in this) add(url)
+        }
+        enrichment.backdrop?.takeIf { it.isNotBlank() && it !in this }?.let { add(it) }
+    }
+    if (enrichedBackdrops.isNotEmpty()) {
+        _uiState.update { state ->
+            val merged = (enrichedBackdrops + state.backdropGallery + listOfNotNull(state.backdrop))
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(8)
+            state.copy(
+                backdrop = state.backdrop ?: merged.firstOrNull(),
+                backdropGallery = merged
+            )
+        }
+    }
+
     if (settings.useArtwork) {
         val tmdbLogo = enrichment.logo
         if (!tmdbLogo.isNullOrBlank()) {

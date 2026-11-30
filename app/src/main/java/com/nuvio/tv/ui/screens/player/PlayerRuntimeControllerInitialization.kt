@@ -1360,7 +1360,14 @@ internal fun PlayerRuntimeController.initializePlayer(
                             tryShowParentalGuide()
                             emitScrobbleStart()
                         } else {
-                            if (userPausedManually) schedulePauseOverlay() else cancelPauseOverlay()
+                            if (userPausedManually) {
+                                schedulePauseOverlay()
+                            } else if (playbackState == Player.STATE_READY && !playWhenReady) {
+                                cancelPauseOverlay(cancelTrivia = false)
+                                schedulePauseTriviaSlideshow()
+                            } else {
+                                cancelPauseOverlay()
+                            }
                             if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
                                 stopProgressUpdates()
                                 cinemaLightingController.onPlaybackStopped()

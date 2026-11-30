@@ -469,6 +469,28 @@ private suspend fun HomeViewModel.fetchSeriesEpisodes(item: MetaPreview): List<c
     return episodes
 }
 
+private suspend fun HomeViewModel.filterPhantomSeasonsIfKnown(
+    contentId: String,
+    contentType: String,
+    episodes: List<com.nuvio.tv.domain.model.Video>
+): List<com.nuvio.tv.domain.model.Video> {
+    if (episodes.isEmpty()) return episodes
+    val tmdbSettings = runCatching { tmdbSettingsDataStore.settings.first() }.getOrNull()
+    if (tmdbSettings == null || !tmdbSettings.enabled) return episodes
+    val tmdbId = runCatching { tmdbService.ensureTmdbId(contentId, contentType) }.getOrNull() ?: return episodes
+    val enrichment = runCatching {
+        tmdbMetadataService.fetchEnrichment(
+            tmdbId = tmdbId,
+            contentType = com.nuvio.tv.domain.model.ContentType.SERIES,
+            language = tmdbSettings.language
+        )
+    }.getOrNull() ?: return episodes
+    val maxSeasons = enrichment.numberOfSeasons ?: return episodes
+    if (maxSeasons <= 0) return episodes
+    val bounded = episodes.filter { (it.season ?: 0) in 1..maxSeasons }
+    return if (bounded.isNotEmpty()) bounded else episodes
+}
+
 fun HomeViewModel.playRandomEpisode(
     contentId: String,
     contentType: String,
@@ -484,7 +506,8 @@ fun HomeViewModel.playRandomEpisode(
                 episodes = res.data.watchableEpisodes()
             }
         }
-        val validEpisodes = episodes.filter { it.season != null && it.episode != null && it.season!! > 0 }
+        val rawValidEpisodes = episodes.filter { it.season != null && it.episode != null && it.season!! > 0 }
+        val validEpisodes = filterPhantomSeasonsIfKnown(contentId, type, rawValidEpisodes)
         if (validEpisodes.isNotEmpty()) {
             val smartSelection = smartRandomEpisodeSelector?.selectRandomAndQueue(
                 contentId = contentId,
@@ -537,7 +560,8 @@ fun HomeViewModel.startChannel(
                 episodes = res.data.watchableEpisodes()
             }
         }
-        val validEpisodes = episodes.filter { it.season != null && it.episode != null && it.season!! > 0 }
+        val rawValidEpisodes = episodes.filter { it.season != null && it.episode != null && it.season!! > 0 }
+        val validEpisodes = filterPhantomSeasonsIfKnown(contentId, type, rawValidEpisodes)
         if (validEpisodes.isNotEmpty()) {
             val smartSelection = if (shuffle) {
                 smartRandomEpisodeSelector?.selectRandomAndQueue(

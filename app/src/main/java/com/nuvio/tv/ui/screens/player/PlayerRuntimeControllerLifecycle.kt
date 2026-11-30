@@ -41,6 +41,12 @@ internal fun PlayerRuntimeController.releasePlayer(
     mpvTrackRefreshJob = null
     mpvTrackRefreshInProgress = false
     hideControlsJob?.cancel()
+    pauseOverlayJob?.cancel()
+    pauseOverlayJob = null
+    pauseTriviaTimerJob?.cancel()
+    pauseTriviaTimerJob = null
+    pauseTriviaFetchJob?.cancel()
+    pauseTriviaFetchJob = null
     watchProgressSaveJob?.cancel()
     seekProgressSyncJob?.cancel()
     frameRateProbeJob?.cancel()

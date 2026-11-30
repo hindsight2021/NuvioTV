@@ -1041,6 +1041,8 @@ private fun PlaybackNavHost(
                     val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
                         ?.toBooleanStrictOrNull() == true
                     if (exitReason != PlayerExitReason.StillWatchingPrompt && com.nuvio.tv.core.playlist.PlaylistManager.hasQueuedItem()) {
+                        val isRandom = com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
+                        com.nuvio.tv.core.playlist.PlaylistManager.markQueuedTransitionInProgress()
                         val queued = com.nuvio.tv.core.playlist.PlaylistManager.popNext()
                         if (queued != null) {
                             val resolvedVideoId = queued.videoId ?: if (queued.season != null && queued.episode != null) {
@@ -1051,24 +1053,26 @@ private fun PlaybackNavHost(
                             val resolvedContentType = if (queued.mediaType.isNotBlank()) queued.mediaType else "series"
                             val resolvedTitle = queued.seriesTitle ?: queued.title
                             val resolvedEpisodeName = if (queued.seriesTitle != null) queued.title else null
+                            val sameShow = queued.contentId == contentId
                             val route = Screen.Stream.createRoute(
                                 videoId = resolvedVideoId,
                                 contentType = resolvedContentType,
                                 title = resolvedTitle,
-                                poster = queued.thumbnail,
-                                backdrop = queued.thumbnail,
-                                logo = null,
+                                poster = queued.thumbnail ?: if (sameShow) args?.getString("poster") else null,
+                                backdrop = queued.thumbnail ?: if (sameShow) args?.getString("backdrop") else null,
+                                logo = if (sameShow) args?.getString("logo") else null,
                                 season = queued.season,
                                 episode = queued.episode,
                                 episodeName = resolvedEpisodeName,
                                 genres = null,
-                                year = null,
+                                year = if (sameShow) args?.getString("year") else null,
                                 contentId = queued.contentId.takeIf { it.isNotBlank() },
                                 contentName = resolvedTitle,
                                 runtime = null,
                                 returnToDetailOnBack = false,
                                 returnToHomeOnBack = true,
-                                profileId = args?.getString("profileId")?.toIntOrNull()
+                                profileId = args?.getString("profileId")?.toIntOrNull(),
+                                isRandomEpisode = isRandom
                             )
                             navController.navigate(route) {
                                 popUpTo(Screen.Player.route) { inclusive = true }

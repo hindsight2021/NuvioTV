@@ -1675,7 +1675,13 @@ internal suspend fun PlayerRuntimeController.resolveDirectDebridStreamIfNeeded(
 }
 
 internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = false) {
-    if (com.nuvio.tv.core.playlist.PlaylistManager.hasQueuedItem()) {
+    val hasQueued = com.nuvio.tv.core.playlist.PlaylistManager.hasQueuedItem()
+    val sameShowQueued = if (hasQueued) {
+        com.nuvio.tv.core.playlist.PlaylistManager.peekNextForSameShow(contentId)
+    } else null
+    if (hasQueued && sameShowQueued == null) {
+        // Cross-show / thematic queue item: hand off to NuvioNavHost while preserving PlaylistManager.
+        com.nuvio.tv.core.playlist.PlaylistManager.markQueuedTransitionInProgress()
         _uiState.update { it.copy(playbackEnded = true) }
         return
     }
@@ -1927,6 +1933,13 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                         postPlayDismissedForCurrentEpisode = true,
                         playbackEnded = false,
                     )
+                }
+                val pendingSameShow = com.nuvio.tv.core.playlist.PlaylistManager.peekNextForSameShow(contentId)
+                if (pendingSameShow != null &&
+                    (pendingSameShow.videoId == nextVideo.id ||
+                        (pendingSameShow.season == nextVideo.season && pendingSameShow.episode == nextVideo.episode))
+                ) {
+                    com.nuvio.tv.core.playlist.PlaylistManager.popNext()
                 }
                 switchToEpisodeStream(
                     stream = streamToPlay,

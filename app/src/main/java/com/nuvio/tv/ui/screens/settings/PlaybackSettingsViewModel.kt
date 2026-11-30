@@ -154,6 +154,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setPauseOverlayEnabled(enabled)
     }
 
+    suspend fun setPauseTriviaSlideshowEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setPauseTriviaSlideshowEnabled(enabled)
+    }
+
     suspend fun setOsdClockEnabled(enabled: Boolean) {
         playerSettingsDataStore.setOsdClockEnabled(enabled)
     }

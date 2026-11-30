@@ -347,6 +347,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
                         false
                     },
                     pauseOverlayEnabled = settings.pauseOverlayEnabled,
+                    pauseTriviaSlideshowEnabled = settings.pauseTriviaSlideshowEnabled,
                     osdClockEnabled = settings.osdClockEnabled,
                     internalPlayerEngine = resolvedInternalPlayerEngine,
                     frameRateMatchingMode = settings.frameRateMatchingMode,
@@ -380,12 +381,20 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             }
 
             if (!settings.pauseOverlayEnabled) {
-                cancelPauseOverlay()
+                cancelPauseOverlay(cancelTrivia = false)
             } else if (!_uiState.value.isPlaying &&
-                !_uiState.value.showPauseOverlay && pauseOverlayJob == null &&
+                !_uiState.value.showPauseOverlay && !_uiState.value.showPauseTriviaSlideshow && pauseOverlayJob == null &&
                 userPausedManually && hasRenderedFirstFrame
             ) {
                 schedulePauseOverlay()
+            }
+            if (!settings.pauseTriviaSlideshowEnabled) {
+                cancelPauseTriviaSlideshow()
+            } else if (!_uiState.value.isPlaying &&
+                !_uiState.value.showPauseTriviaSlideshow && pauseTriviaTimerJob == null &&
+                (userPausedManually || hasRenderedFirstFrame)
+            ) {
+                schedulePauseTriviaSlideshow()
             }
             streamReuseLastLinkEnabled = settings.streamReuseLastLinkEnabled
             autoSwitchInternalPlayerOnErrorEnabled = settings.autoSwitchInternalPlayerOnError

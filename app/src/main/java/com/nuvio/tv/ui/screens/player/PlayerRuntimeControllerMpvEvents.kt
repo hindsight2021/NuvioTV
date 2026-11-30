@@ -290,6 +290,7 @@ internal fun PlayerRuntimeController.handleMpvPlaybackError(
                 showSwitchToMpvErrorAction = false,
                 showLoadingOverlay = false,
                 showPauseOverlay = false,
+                showPauseTriviaSlideshow = false,
                 isBuffering = false,
                 loadingIssueReportVisible = false,
                 loadingIssueElapsedMs = 0L,

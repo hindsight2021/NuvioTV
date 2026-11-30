@@ -141,6 +141,15 @@ internal fun PlayerRuntimeController.resetPostPlayStateAfterPlaybackEnded() {
     }
 
     if (com.nuvio.tv.core.playlist.PlaylistManager.hasQueuedItem()) {
+        val sameShowQueued = com.nuvio.tv.core.playlist.PlaylistManager.peekNextForSameShow(contentId)
+        if (sameShowQueued != null &&
+            _uiState.value.nextEpisode?.hasAired == true &&
+            nextEpisodeVideo != null
+        ) {
+            playNextEpisode()
+            return
+        }
+        com.nuvio.tv.core.playlist.PlaylistManager.markQueuedTransitionInProgress()
         _uiState.update { it.copy(playbackEnded = true) }
         return
     }
@@ -1367,6 +1376,7 @@ internal fun PlayerRuntimeController.scheduleHideSubtitleDelayOverlay() {
 
 internal fun PlayerRuntimeController.schedulePauseOverlay() {
     pauseOverlayJob?.cancel()
+    schedulePauseTriviaSlideshow()
 
     if (!_uiState.value.pauseOverlayEnabled || !hasRenderedFirstFrame || !userPausedManually) {
         _uiState.update { it.copy(showPauseOverlay = false) }
@@ -1380,25 +1390,186 @@ internal fun PlayerRuntimeController.schedulePauseOverlay() {
         val anyPanelOpen = s.showSubtitleOverlay || s.showSubtitleStylePanel ||
             s.showSpeedDialog || s.showMoreDialog || s.showEpisodesPanel ||
             s.showSourcesPanel || s.showAudioOverlay || s.showStreamInfoOverlay ||
-            s.showSubtitleTimingDialog || s.showSubtitleDelayOverlay
+            s.showSubtitleTimingDialog || s.showSubtitleDelayOverlay ||
+            s.showPauseTriviaSlideshow
         if (!s.isPlaying && s.pauseOverlayEnabled && s.error == null && !anyPanelOpen) {
             _uiState.update { it.copy(showPauseOverlay = true, showControls = false) }
         }
     }
 }
 
-internal fun PlayerRuntimeController.cancelPauseOverlay() {
+internal fun PlayerRuntimeController.cancelPauseOverlay(cancelTrivia: Boolean = true) {
     pauseOverlayJob?.cancel()
     pauseOverlayJob = null
     _uiState.update { it.copy(showPauseOverlay = false) }
+    if (cancelTrivia) {
+        cancelPauseTriviaSlideshow()
+    }
+}
+
+internal fun PlayerRuntimeController.schedulePauseTriviaSlideshow() {
+    pauseTriviaTimerJob?.cancel()
+
+    val current = _uiState.value
+    val canSchedule = current.pauseTriviaSlideshowEnabled &&
+        !current.isPlaying &&
+        !current.playbackEnded &&
+        !current.showLoadingOverlay &&
+        current.error == null &&
+        current.title.isNotBlank() &&
+        (userPausedManually || hasRenderedFirstFrame)
+
+    if (!canSchedule) {
+        _uiState.update { it.copy(showPauseTriviaSlideshow = false) }
+        return
+    }
+
+    pauseTriviaTimerJob = scope.launch {
+        val prefetchDelay = pauseTriviaPrefetchDelayMs.coerceAtMost(pauseTriviaShowDelayMs)
+        val remainingDelay = (pauseTriviaShowDelayMs - prefetchDelay).coerceAtLeast(0L)
+
+        if (prefetchDelay > 0L) {
+            delay(prefetchDelay)
+        }
+        val midState = _uiState.value
+        if (!midState.isPlaying && !midState.playbackEnded && midState.error == null &&
+            !midState.showLoadingOverlay && midState.pauseTriviaSlideshowEnabled
+        ) {
+            prefetchPauseTriviaDeck()
+        }
+
+        if (remainingDelay > 0L) {
+            delay(remainingDelay)
+        }
+        val s = _uiState.value
+        val anyPanelOpen = s.showSubtitleOverlay || s.showSubtitleStylePanel ||
+            s.showSpeedDialog || s.showMoreDialog || s.showEpisodesPanel ||
+            s.showSourcesPanel || s.showAudioOverlay || s.showStreamInfoOverlay ||
+            s.showSubtitleTimingDialog || s.showSubtitleDelayOverlay ||
+            s.showLiveTvMiniGuide || s.postPlayMode != null
+        if (!s.isPlaying && !s.isBuffering && !s.playbackEnded &&
+            s.pauseTriviaSlideshowEnabled && s.error == null &&
+            !s.showLoadingOverlay && !anyPanelOpen
+        ) {
+            ensurePauseTriviaInstantDeckPopulated()
+            _uiState.update {
+                it.copy(
+                    showPauseTriviaSlideshow = true,
+                    showPauseOverlay = false,
+                    showControls = false
+                )
+            }
+        }
+    }
+}
+
+internal fun PlayerRuntimeController.cancelPauseTriviaSlideshow(cancelFetch: Boolean = false) {
+    pauseTriviaTimerJob?.cancel()
+    pauseTriviaTimerJob = null
+    if (cancelFetch) {
+        pauseTriviaFetchJob?.cancel()
+        pauseTriviaFetchJob = null
+    }
+    if (_uiState.value.showPauseTriviaSlideshow) {
+        _uiState.update { it.copy(showPauseTriviaSlideshow = false) }
+    }
+}
+
+private fun PlayerRuntimeController.buildPauseTriviaRequest(): com.nuvio.tv.core.ai.PauseTriviaRequest {
+    val s = _uiState.value
+    val displayTitle = s.contentName?.takeIf { it.isNotBlank() } ?: s.title
+    val contentKey = buildString {
+        append(contentId ?: displayTitle)
+        if (s.currentSeason != null && s.currentEpisode != null) {
+            append(":S${s.currentSeason}E${s.currentEpisode}")
+        }
+    }
+    val episodeThumb = metaVideos.firstOrNull { video ->
+        video.season == s.currentSeason && video.episode == s.currentEpisode
+    }?.thumbnail
+    val backdropUrls = buildList {
+        episodeThumb?.takeIf { it.isNotBlank() }?.let { add(it) }
+        s.backdropGallery.forEach { url ->
+            if (url.isNotBlank() && url !in this) add(url)
+        }
+        s.backdrop?.takeIf { it.isNotBlank() && it !in this }?.let { add(it) }
+    }
+    return com.nuvio.tv.core.ai.PauseTriviaRequest(
+        contentKey = contentKey,
+        title = displayTitle,
+        episodeTitle = s.currentEpisodeTitle,
+        season = s.currentSeason,
+        episode = s.currentEpisode,
+        year = s.releaseYear,
+        contentType = s.contentType,
+        description = s.description,
+        genres = metaGenres,
+        cast = s.castMembers,
+        backdropUrls = backdropUrls
+    )
+}
+
+private fun PlayerRuntimeController.ensurePauseTriviaInstantDeckPopulated() {
+    val service = pauseTriviaService ?: return
+    val state = _uiState.value
+    if (state.pauseTriviaFacts.isNotEmpty() && state.pauseTriviaSlides.isNotEmpty()) return
+    val instant = service.buildInstantDeck(buildPauseTriviaRequest())
+    _uiState.update { cur ->
+        cur.copy(
+            pauseTriviaFacts = cur.pauseTriviaFacts.ifEmpty { instant.facts },
+            pauseTriviaSlides = cur.pauseTriviaSlides.ifEmpty { instant.slides }
+        )
+    }
+}
+
+private fun PlayerRuntimeController.prefetchPauseTriviaDeck() {
+    val service = pauseTriviaService ?: return
+    val request = buildPauseTriviaRequest()
+    if (request.title.isBlank()) return
+    if (pauseTriviaFetchJob?.isActive == true) return
+
+    pauseTriviaFetchJob = scope.launch {
+        service.loadTriviaAndArt(
+            context = context,
+            request = request,
+            onDeckUpdated = { deck ->
+                _uiState.update { cur ->
+                    val nextActiveIndex = if (deck.facts.isEmpty()) {
+                        0
+                    } else {
+                        cur.pauseTriviaActiveIndex.coerceIn(0, deck.facts.lastIndex)
+                    }
+                    cur.copy(
+                        pauseTriviaFacts = deck.facts,
+                        pauseTriviaSlides = deck.slides,
+                        pauseTriviaIsGeneratingArt = deck.isGeneratingArt,
+                        pauseTriviaActiveIndex = nextActiveIndex
+                    )
+                }
+            }
+        )
+    }
 }
 
 fun PlayerRuntimeController.onUserInteraction() {
-    if (_uiState.value.showPauseOverlay) {
-        cancelPauseOverlay()
+    if (_uiState.value.showPauseTriviaSlideshow) {
+        cancelPauseTriviaSlideshow()
         showControlsTemporarily()
-    } else if (pauseOverlayJob != null && !_uiState.value.isPlaying && userPausedManually) {
-        schedulePauseOverlay()
+        if (!_uiState.value.isPlaying && (userPausedManually || hasRenderedFirstFrame)) {
+            schedulePauseTriviaSlideshow()
+        }
+    } else if (_uiState.value.showPauseOverlay) {
+        cancelPauseOverlay(cancelTrivia = false)
+        showControlsTemporarily()
+        if (!_uiState.value.isPlaying && (userPausedManually || hasRenderedFirstFrame)) {
+            schedulePauseTriviaSlideshow()
+        }
+    } else if (!_uiState.value.isPlaying && (userPausedManually || hasRenderedFirstFrame)) {
+        if (pauseOverlayJob != null && userPausedManually) {
+            schedulePauseOverlay()
+        } else {
+            schedulePauseTriviaSlideshow()
+        }
     }
 }
 
@@ -1408,7 +1579,12 @@ fun PlayerRuntimeController.hideControls() {
 }
 
 fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
-    if (event != PlayerEvent.OnParentalGuideHide) {
+    val bypassUserInteractionReset = event == PlayerEvent.OnParentalGuideHide ||
+        event == PlayerEvent.OnPauseTriviaNext ||
+        event == PlayerEvent.OnPauseTriviaPrevious ||
+        event == PlayerEvent.OnDismissPauseTriviaSlideshow ||
+        event == PlayerEvent.OnResumeFromPauseTriviaSlideshow
+    if (!bypassUserInteractionReset) {
         onUserInteraction()
     }
     when (event) {
@@ -1935,7 +2111,61 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             _uiState.update { it.copy(showDisplayModeInfo = false) }
         }
         PlayerEvent.OnDismissPauseOverlay -> {
-            cancelPauseOverlay()
+            cancelPauseOverlay(cancelTrivia = false)
+            if (!_uiState.value.isPlaying && (userPausedManually || hasRenderedFirstFrame)) {
+                schedulePauseTriviaSlideshow()
+            }
+        }
+        PlayerEvent.OnDismissPauseTriviaSlideshow -> {
+            cancelPauseTriviaSlideshow()
+            showControlsTemporarily()
+            if (!_uiState.value.isPlaying && (userPausedManually || hasRenderedFirstFrame)) {
+                schedulePauseTriviaSlideshow()
+            }
+        }
+        PlayerEvent.OnResumeFromPauseTriviaSlideshow -> {
+            cancelPauseTriviaSlideshow()
+            cancelPauseOverlay(cancelTrivia = true)
+            if (isUsingMpvEngine()) {
+                if (!isPlaybackCurrentlyPlaying()) {
+                    userPausedManually = false
+                    setPlaybackPaused(false)
+                    startProgressUpdates()
+                    startWatchProgressSaving()
+                    hideControls()
+                    emitScrobbleStart()
+                    com.nuvio.tv.core.sound.AudioFeedbackManager.playPlaybackAction(
+                        context,
+                        com.nuvio.tv.core.sound.PlaybackSoundAction.PLAY
+                    )
+                }
+            } else {
+                _exoPlayer?.let { player ->
+                    if (!player.isPlaying) {
+                        userPausedManually = false
+                        hideControls()
+                        player.play()
+                        com.nuvio.tv.core.sound.AudioFeedbackManager.playPlaybackAction(
+                            context,
+                            com.nuvio.tv.core.sound.PlaybackSoundAction.PLAY
+                        )
+                    }
+                }
+            }
+        }
+        PlayerEvent.OnPauseTriviaNext -> {
+            _uiState.update { state ->
+                val count = state.pauseTriviaFacts.size
+                if (count <= 1) state
+                else state.copy(pauseTriviaActiveIndex = (state.pauseTriviaActiveIndex + 1) % count)
+            }
+        }
+        PlayerEvent.OnPauseTriviaPrevious -> {
+            _uiState.update { state ->
+                val count = state.pauseTriviaFacts.size
+                if (count <= 1) state
+                else state.copy(pauseTriviaActiveIndex = (state.pauseTriviaActiveIndex - 1 + count) % count)
+            }
         }
         PlayerEvent.OnSkipIntro -> {
             skipActiveInterval()

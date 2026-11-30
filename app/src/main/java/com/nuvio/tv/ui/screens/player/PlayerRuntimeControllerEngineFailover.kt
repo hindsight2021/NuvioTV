@@ -92,6 +92,7 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
 
     startupEngineFailoverTriggered = false
     userPausedManually = false
+    cancelPauseOverlay(cancelTrivia = true)
     resetErrorRetryState()
     hidePlayerEngineSwitchInfoJob?.cancel()
     _uiState.update {

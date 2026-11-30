@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
@@ -152,6 +153,7 @@ internal fun PlaybackSettingsSections(
     onSetShowPlayerLoadingStatus: (Boolean) -> Unit,
     onSetLoadingOverlayEnabled: (Boolean) -> Unit,
     onSetPauseOverlayEnabled: (Boolean) -> Unit,
+    onSetPauseTriviaSlideshowEnabled: (Boolean) -> Unit,
     onSetOsdClockEnabled: (Boolean) -> Unit,
     onSetSkipIntroEnabled: (Boolean) -> Unit,
     onSetParentalGuideEnabled: (Boolean) -> Unit,
@@ -368,6 +370,18 @@ internal fun PlaybackSettingsSections(
                     subtitle = stringResource(R.string.playback_pause_overlay_sub),
                     isChecked = playerSettings.pauseOverlayEnabled,
                     onCheckedChange = onSetPauseOverlayEnabled,
+                    onFocused = { focusedSection = PlaybackSection.GENERAL },
+                    enabled = !generalUi.isExternalPlayer
+                )
+            }
+
+            item(key = "general_pause_trivia_slideshow") {
+                ToggleSettingsItem(
+                    icon = Icons.Default.AutoAwesome,
+                    title = stringResource(R.string.playback_pause_trivia_slideshow),
+                    subtitle = stringResource(R.string.playback_pause_trivia_slideshow_sub),
+                    isChecked = playerSettings.pauseTriviaSlideshowEnabled,
+                    onCheckedChange = onSetPauseTriviaSlideshowEnabled,
                     onFocused = { focusedSection = PlaybackSection.GENERAL },
                     enabled = !generalUi.isExternalPlayer
                 )

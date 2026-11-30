@@ -107,7 +107,8 @@ class PlayerRuntimeController(
     internal val fourDCinemaAnalyzer: com.nuvio.tv.core.ha.FourDCinemaAnalyzer = com.nuvio.tv.core.ha.FourDCinemaAnalyzer(cinemaLightingController),
     internal val continueWatchingPreScrapeCoordinator: com.nuvio.tv.core.scraper.ContinueWatchingPreScrapeCoordinator? = null,
     internal val autopilotDecisionEngine: com.nuvio.tv.core.autopilot.AutopilotDecisionEngine? = null,
-    internal val randomEpisodeHistoryStore: com.nuvio.tv.data.local.RandomEpisodeHistoryStore? = null
+    internal val randomEpisodeHistoryStore: com.nuvio.tv.data.local.RandomEpisodeHistoryStore? = null,
+    internal val pauseTriviaService: com.nuvio.tv.core.ai.PauseTriviaService? = null
 ) {
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */
@@ -565,6 +566,10 @@ class PlayerRuntimeController(
     internal var mpvDelayStartAfterAfrSwitch: Boolean = false
     internal var pauseOverlayJob: Job? = null
     internal val pauseOverlayDelayMs = 5000L
+    internal var pauseTriviaTimerJob: Job? = null
+    internal var pauseTriviaFetchJob: Job? = null
+    internal val pauseTriviaPrefetchDelayMs = 15_000L
+    internal val pauseTriviaShowDelayMs = 60_000L
     internal val seekProgressSyncDebounceMs = 700L
     internal val audioDelayUs = AtomicLong(0L)
     internal val subtitleDelayUs = AtomicLong(0L)
@@ -734,7 +739,9 @@ class PlayerRuntimeController(
         sourceStreamsScope = null
         episodeStreamsScope?.cancel()
         episodeStreamsScope = null
-        if (com.nuvio.tv.core.playlist.PlaylistManager.channelMode.value != com.nuvio.tv.core.playlist.ChannelMode.NONE) {
+        if (!com.nuvio.tv.core.playlist.PlaylistManager.consumeQueuedTransitionInProgress() &&
+            com.nuvio.tv.core.playlist.PlaylistManager.channelMode.value != com.nuvio.tv.core.playlist.ChannelMode.NONE
+        ) {
             com.nuvio.tv.core.playlist.PlaylistManager.clear()
         }
     }

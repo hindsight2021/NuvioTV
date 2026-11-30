@@ -46,6 +46,21 @@ object PlaylistManager {
     val channelMode: StateFlow<ChannelMode> = _channelMode.asStateFlow()
 
     @Volatile var isRandomEpisode: Boolean = false
+    @Volatile private var pendingQueuedTransition: Boolean = false
+
+    fun markQueuedTransitionInProgress() {
+        synchronized(lock) {
+            pendingQueuedTransition = true
+        }
+    }
+
+    fun consumeQueuedTransitionInProgress(): Boolean {
+        synchronized(lock) {
+            val wasPending = pendingQueuedTransition
+            pendingQueuedTransition = false
+            return wasPending
+        }
+    }
 
     fun currentItem(): PlaylistItem? {
         val idx = _currentIndex.value
@@ -215,6 +230,7 @@ object PlaylistManager {
             _currentIndex.value = -1
             _channelMode.value = ChannelMode.NONE
             isRandomEpisode = false
+            pendingQueuedTransition = false
         }
     }
 
@@ -321,8 +337,25 @@ object PlaylistManager {
                 items.firstOrNull()
             } else {
                 val nextIdx = idx + 1
-                if (nextIdx in items.indices) items[nextIdx] else null
+                when {
+                    nextIdx in items.indices -> items[nextIdx]
+                    _channelMode.value == ChannelMode.RANDOM_SHUFFLE && items.size > 1 -> items.firstOrNull()
+                    else -> null
+                }
             }
+        }
+    }
+
+    /**
+     * Returns the next queued item only when it belongs to the same series [currentContentId],
+     * enabling seamless in-player episode transitions without tearing down the player.
+     */
+    fun peekNextForSameShow(currentContentId: String?): PlaylistItem? {
+        if (currentContentId.isNullOrBlank() || !hasQueuedItem()) return null
+        val next = peekNext() ?: return null
+        return next.takeIf {
+            it.contentId == currentContentId &&
+                it.mediaType.lowercase() in listOf("series", "tv")
         }
     }
 
