@@ -825,8 +825,15 @@ internal fun PlayerRuntimeController.markCurrentPlaybackCompleted() {
         logScrobbleDiagnostic("mark_completed_skipped", "reason=random_episode")
         return
     }
-    if (hasMarkedCurrentEpisodeCompleted) return
+    val completionKey = currentCompletionSessionKey()
+    if (hasMarkedCurrentEpisodeCompleted || (completionKey != null && completionKey in completedEpisodeKeysInSession)) {
+        hasMarkedCurrentEpisodeCompleted = true
+        return
+    }
     hasMarkedCurrentEpisodeCompleted = true
+    if (completionKey != null) {
+        completedEpisodeKeysInSession.add(completionKey)
+    }
     if (contentType.equals("cloud", ignoreCase = true)) {
         val duration = maxOf(currentPlaybackDurationMs(), lastKnownDuration)
         saveCloudLibraryProgress(duration, duration, completed = true)
@@ -926,8 +933,14 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(position: Long, d
             )
             val normalizedProgress = progress.copy(contentId = effectiveContentId)
             if (normalizedProgress.isCompleted()) {
-                if (!hasMarkedCurrentEpisodeCompleted) {
+                val completionKey = currentCompletionSessionKey()
+                val alreadyCompletedInSession =
+                    hasMarkedCurrentEpisodeCompleted || (completionKey != null && completionKey in completedEpisodeKeysInSession)
+                if (!alreadyCompletedInSession) {
                     hasMarkedCurrentEpisodeCompleted = true
+                    if (completionKey != null) {
+                        completedEpisodeKeysInSession.add(completionKey)
+                    }
                     watchProgressRepository.markAsCompleted(
                         normalizedProgress,
                         profileId = profileId,

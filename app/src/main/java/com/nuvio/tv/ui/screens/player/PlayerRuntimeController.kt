@@ -272,15 +272,11 @@ class PlayerRuntimeController(
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     init {
-        scope.launch {
-            _uiState
-                .map { it.isPlaying }
-                .distinctUntilChanged()
-                .collect { isPlaying ->
-                    com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = isPlaying
-                    continueWatchingPreScrapeCoordinator?.setPlaybackActive(isPlaying)
-                }
-        }
+        // Keep background CW/pre-scrape pipelines suppressed for the entire active player
+        // session (including pauses, seeks, rebuffers, and episode handoffs) rather than
+        // flapping on uiState.isPlaying.
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = true
+        continueWatchingPreScrapeCoordinator?.setPlaybackActive(true)
     }
 
     internal fun consumePendingExitReason() {
@@ -424,7 +420,13 @@ class PlayerRuntimeController(
     internal var lastSavedPosition: Long = 0L
     internal val saveThresholdMs = 5000L
     internal var hasMarkedCurrentEpisodeCompleted: Boolean = false
+    internal val completedEpisodeKeysInSession: MutableSet<String> = mutableSetOf()
     internal var lastKnownDuration: Long = 0L
+
+    internal fun currentCompletionSessionKey(): String? {
+        val parent = contentId?.takeIf { it.isNotBlank() } ?: return null
+        return "$parent|${currentSeason ?: -1}|${currentEpisode ?: -1}|${currentVideoId.orEmpty()}"
+    }
 
     internal var playbackStartedForParentalGuide = false
     internal var hasRenderedFirstFrame = false

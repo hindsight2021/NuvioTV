@@ -10,16 +10,27 @@ import com.google.gson.Gson
 import com.nuvio.tv.domain.model.WatchedItem
 import com.nuvio.tv.domain.model.WatchedMutationKey
 import com.nuvio.tv.domain.model.mutationKey
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.stateIn
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@OptIn(ExperimentalCoroutinesApi::class)
 class WatchedItemsPreferences @Inject constructor(
     private val factory: ProfileDataStoreFactory,
     private val profileManager: ProfileManager
@@ -37,6 +48,25 @@ class WatchedItemsPreferences @Inject constructor(
     private val lastSuccessfulPushMsKey = longPreferencesKey("last_successful_watched_push_ms")
     private val deltaCursorKey = longPreferencesKey("watched_items_delta_cursor")
     private val deltaInitializedKey = booleanPreferencesKey("watched_items_delta_initialized")
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val hotWatchedItems = ConcurrentHashMap<Int, StateFlow<List<WatchedItem>?>>()
+    private val parsedCache = ConcurrentHashMap<Int, Pair<Set<String>, List<WatchedItem>>>()
+
+    internal val parseCountForTesting = AtomicInteger(0)
+
+    private fun parseRawItems(profileId: Int, raw: Set<String>): List<WatchedItem> {
+        val cached = parsedCache[profileId]
+        if (cached != null && (cached.first === raw || (cached.first.size == raw.size && cached.first == raw))) {
+            return cached.second
+        }
+        parseCountForTesting.incrementAndGet()
+        val parsed = raw.mapNotNull { json ->
+            runCatching { gson.fromJson(json, WatchedItem::class.java) }.getOrNull()
+        }
+        parsedCache[profileId] = raw to parsed
+        return parsed
+    }
 
     suspend fun getLastSuccessfulPushMs(profileId: Int = profileManager.activeProfileId.value): Long {
         val prefs = store(profileId).data.first()
@@ -78,12 +108,16 @@ class WatchedItemsPreferences @Inject constructor(
     }
 
     fun observeAllItems(profileId: Int): Flow<List<WatchedItem>> {
-        return store(profileId).data.map { preferences ->
-            val raw = preferences[watchedItemsKey] ?: emptySet()
-            raw.mapNotNull { json ->
-                runCatching { gson.fromJson(json, WatchedItem::class.java) }.getOrNull()
-            }
-        }.flowOn(Dispatchers.Default)
+        return hotWatchedItems.computeIfAbsent(profileId) {
+            store(profileId).data
+                .map { preferences -> preferences[watchedItemsKey] ?: emptySet() }
+                .distinctUntilChanged { old, new ->
+                    old === new || (old.size == new.size && old == new)
+                }
+                .map { raw -> parseRawItems(profileId, raw) }
+                .flowOn(Dispatchers.Default)
+                .stateIn(scope, SharingStarted.Eagerly, null)
+        }.mapNotNull { it }
     }
 
     fun isWatched(contentId: String, season: Int? = null, episode: Int? = null): Flow<Boolean> {
@@ -197,9 +231,8 @@ class WatchedItemsPreferences @Inject constructor(
 
     suspend fun getAllItems(profileId: Int = profileManager.activeProfileId.value): List<WatchedItem> {
         val preferences = store(profileId).data.first()
-        return (preferences[watchedItemsKey] ?: emptySet()).mapNotNull { raw ->
-            runCatching { gson.fromJson(raw, WatchedItem::class.java) }.getOrNull()
-        }
+        val raw = preferences[watchedItemsKey] ?: emptySet()
+        return parseRawItems(profileId, raw)
     }
 
     suspend fun mergeRemoteItems(remoteItems: List<WatchedItem>, profileId: Int = profileManager.activeProfileId.value) {

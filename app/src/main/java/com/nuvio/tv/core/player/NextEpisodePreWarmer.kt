@@ -38,8 +38,8 @@ object NextEpisodePreWarmer {
     /** Size of the read buffer used while streaming bytes into the cache (32 KB). */
     private const val READ_BUFFER_BYTES: Int = 32 * 1024
 
-    /** Fragment size for [CacheDataSink] (1 MB). */
-    private const val SINK_FRAGMENT_BYTES: Long = 1024L * 1024L
+    /** Fragment size for [CacheDataSink] (2 MB, Media3 minimum recommended value). */
+    private const val SINK_FRAGMENT_BYTES: Long = 2L * 1024L * 1024L
 
     /** Fraction of the target that counts as already warm enough. */
     private const val READY_THRESHOLD_FRACTION: Double = 0.85

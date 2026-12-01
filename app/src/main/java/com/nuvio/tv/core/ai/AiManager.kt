@@ -219,8 +219,7 @@ class AiManager @Inject constructor(
         }
 
         val imagenModels = listOf(
-            "imagen-3.0-generate-002",
-            "imagen-4.0-fast-generate-001"
+            "imagen-3.0-generate-002"
         )
         for (model in imagenModels) {
             val attempt = runCatching { executeImagenPredict(prompt, apiKey, model) }

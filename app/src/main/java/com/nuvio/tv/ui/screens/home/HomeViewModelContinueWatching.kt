@@ -381,7 +381,9 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 watchedItems = watchedItems,
                 libraryItemIds = emptySet()
             )
-        }.debounce(CW_PROGRESS_DEBOUNCE_MS).collectLatestCwSnapshot { snapshot ->
+        }.debounce { snapshot ->
+            if (snapshot == null) 0L else CW_PROGRESS_DEBOUNCE_MS
+        }.collectLatestCwSnapshot { snapshot ->
             if (snapshot == null) return@collectLatestCwSnapshot
             if (com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value) {
                 Log.d("ContinueWatching", "Playback is currently active; aborting snapshot execution")

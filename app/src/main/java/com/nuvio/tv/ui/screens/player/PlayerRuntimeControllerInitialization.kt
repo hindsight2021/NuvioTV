@@ -99,6 +99,20 @@ private const val PLAYER_RELEASE_TIMEOUT_MS = 3000L
 private const val PLAYER_REBUILD_SETTLE_DELAY_MS = 120L
 private const val ADAPTIVE_QUALITY_INCREASE_MIN_DURATION_MS = 2_000
 private const val ADAPTIVE_INITIAL_BITRATE_ESTIMATE_BPS = 25_000_000L
+private const val STOCK_LOAD_CONTROL_MIN_TARGET_BYTES = 32 * 1024 * 1024
+private const val STOCK_LOAD_CONTROL_MAX_TARGET_BYTES = 96 * 1024 * 1024
+private const val STOCK_LOAD_CONTROL_MIN_BUFFER_MS = 15_000
+private const val STOCK_LOAD_CONTROL_MAX_BUFFER_MS = 30_000
+private const val STOCK_LOAD_CONTROL_PLAYBACK_MS = 2_500
+private const val STOCK_LOAD_CONTROL_REBUFFER_MS = 4_000
+
+internal fun computeStockLoadControlTargetBufferBytes(maxHeapBytes: Long): Int {
+    if (maxHeapBytes <= 0L) return STOCK_LOAD_CONTROL_MIN_TARGET_BYTES
+    val quarterHeap = maxHeapBytes / 4L
+    return quarterHeap
+        .coerceIn(STOCK_LOAD_CONTROL_MIN_TARGET_BYTES.toLong(), STOCK_LOAD_CONTROL_MAX_TARGET_BYTES.toLong())
+        .toInt()
+}
 
 internal data class StartupSubtitlePreparation(
     val fetchedSubtitles: List<Subtitle>,
@@ -161,6 +175,8 @@ internal fun PlayerRuntimeController.initializePlayer(
         return
     }
     mpvMediaLoadPrepared = false
+    com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = true
+    continueWatchingPreScrapeCoordinator?.setPlaybackActive(true)
     val afrPreflightToken = afrPreflightGate.token()
 
     scope.launch {
@@ -572,15 +588,28 @@ internal fun PlayerRuntimeController.initializePlayer(
                     allocator = allocator
                 ).also { currentBitrateAwareLoadControl = it }
             } else {
-                // Stock LoadControl: DefaultLoadControl configured with 1.5s back buffer so 1s rewind doesn't clear buffer.
+                // Stock LoadControl: cap Java-heap buffer allocation to preserve GC headroom
+                // on memory-constrained Android TV devices (e.g. 512MB max heap on Shield TV)
+                // while keeping 1.5s back buffer so 1s rewind doesn't clear buffer.
+                val stockTargetBufferBytes = computeStockLoadControlTargetBufferBytes(Runtime.getRuntime().maxMemory())
                 effectiveBackBufferDurationMs = 1_500
                 currentBitrateAwareLoadControl = null
                 Log.i(
                     PlayerRuntimeController.TAG,
                     "BUFFER_GATE: engine=exo-stock master=off; DefaultLoadControl " +
-                            "(1.5s back buffer, no VOD cache) host=${url.safeHost()}"
+                            "(targetBufferMb=${stockTargetBufferBytes / (1024 * 1024)}, " +
+                            "bufferMs=$STOCK_LOAD_CONTROL_MIN_BUFFER_MS/$STOCK_LOAD_CONTROL_MAX_BUFFER_MS, " +
+                            "1.5s back buffer, no VOD cache) host=${url.safeHost()}"
                 )
                 DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        STOCK_LOAD_CONTROL_MIN_BUFFER_MS,
+                        STOCK_LOAD_CONTROL_MAX_BUFFER_MS,
+                        STOCK_LOAD_CONTROL_PLAYBACK_MS,
+                        STOCK_LOAD_CONTROL_REBUFFER_MS
+                    )
+                    .setTargetBufferBytes(stockTargetBufferBytes)
+                    .setPrioritizeTimeOverSizeThresholds(false)
                     .setBackBuffer(1_500, /* retainBackBufferFromKeyframe = */ true)
                     .build()
             }
@@ -2096,7 +2125,9 @@ internal fun PlayerRuntimeController.resetLoadingOverlayForNewStream() {
     endDetectionArmed = false
     mpvEofSeenClear = false
     exoEndOverrunHandled = false
-    hasMarkedCurrentEpisodeCompleted = false
+    val currentSessionCompletionKey = currentCompletionSessionKey()
+    hasMarkedCurrentEpisodeCompleted =
+        currentSessionCompletionKey != null && currentSessionCompletionKey in completedEpisodeKeysInSession
     shouldEnforceAutoplayOnFirstReady = true
     userPausedManually = false
     timeoutRecoveryAttempts = 0

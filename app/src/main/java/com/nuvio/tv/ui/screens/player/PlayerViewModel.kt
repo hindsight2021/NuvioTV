@@ -110,6 +110,7 @@ class PlayerViewModel @Inject constructor(
         // Release trailer player codec resources so the full-screen player can
         // claim hardware decoders without contention (prevents black screen).
         trailerPlayerPool.yield()
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = true
         continueWatchingPreScrapeCoordinator.setPlaybackActive(true)
         // Release image memory cache to maximize Java heap headroom during video playback
         try {
@@ -218,6 +219,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun stopAndRelease() {
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
+        continueWatchingPreScrapeCoordinator.setPlaybackActive(false)
         playerPlaybackBridge.unregister(controller)
         postPlayRecommendationController.stop()
         controller.stopAndRelease()
@@ -295,6 +298,7 @@ class PlayerViewModel @Inject constructor(
         if (com.nuvio.tv.core.player.MiniPlayerManager.isMiniPlayerActive.value) {
             return
         }
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
         continueWatchingPreScrapeCoordinator.setPlaybackActive(false)
         playerPlaybackBridge.unregister(controller)
         postPlayRecommendationController.stop()
