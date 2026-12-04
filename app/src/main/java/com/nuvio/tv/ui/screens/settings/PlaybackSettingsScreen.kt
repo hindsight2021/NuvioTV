@@ -224,6 +224,7 @@ fun PlaybackSettingsContent(
                 onShowContinueWatchingPreScrapeCountDialog = { openDialog { showContinueWatchingPreScrapeCountDialog = true } },
                 onSetContinueWatchingPreScrapeEnabled = { enabled -> coroutineScope.launch { viewModel.setContinueWatchingPreScrapeEnabled(enabled) } },
                 onSetContinueWatchingPreScrapeCount = { count -> coroutineScope.launch { viewModel.setContinueWatchingPreScrapeCount(count) } },
+                onSetSpeculativePreWarmEnabled = { enabled -> coroutineScope.launch { viewModel.setSpeculativePreWarmEnabled(enabled) } },
                 onSetPostPlayRecommendationsEnabled = { enabled ->
                     coroutineScope.launch { viewModel.setPostPlayRecommendationsEnabled(enabled) }
                 },
@@ -280,6 +281,7 @@ fun PlaybackSettingsContent(
                 onSetShowPlayerLoadingStatus = { enabled -> coroutineScope.launch { viewModel.setShowPlayerLoadingStatus(enabled) } },
                 onSetLoadingOverlayEnabled = { enabled -> coroutineScope.launch { viewModel.setLoadingOverlayEnabled(enabled) } },
                 onSetPauseOverlayEnabled = { enabled -> coroutineScope.launch { viewModel.setPauseOverlayEnabled(enabled) } },
+                onSetPauseTriviaSlideshowEnabled = { enabled -> coroutineScope.launch { viewModel.setPauseTriviaSlideshowEnabled(enabled) } },
                 onSetOsdClockEnabled = { enabled -> coroutineScope.launch { viewModel.setOsdClockEnabled(enabled) } },
                 onSetSkipIntroEnabled = { enabled -> coroutineScope.launch { viewModel.setSkipIntroEnabled(enabled) } },
                 onSetParentalGuideEnabled = { enabled -> coroutineScope.launch { viewModel.setParentalGuideEnabled(enabled) } },

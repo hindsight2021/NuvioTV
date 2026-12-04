@@ -16,11 +16,11 @@ internal fun PlayerRuntimeController.releasePlayer(
 ) {
     logScrobbleDiagnostic("release_player", "flushPlaybackState=$flushPlaybackState")
     isReleasingPlayer = true
-    com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
-    continueWatchingPreScrapeCoordinator?.setPlaybackActive(false)
-    cinemaLightingController.onPlaybackStopped()
-    com.nuvio.tv.core.sound.AudioFeedbackManager.playPlaybackAction(context, com.nuvio.tv.core.sound.PlaybackSoundAction.STOP)
     if (flushPlaybackState) {
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
+        continueWatchingPreScrapeCoordinator?.setPlaybackActive(false)
+        cinemaLightingController.onPlaybackStopped()
+        com.nuvio.tv.core.sound.AudioFeedbackManager.playPlaybackAction(context, com.nuvio.tv.core.sound.PlaybackSoundAction.STOP)
         if (!keepTorrentStream) stopTorrentStream()
         flushPlaybackSnapshotForSwitchOrExit()
     }
@@ -41,6 +41,12 @@ internal fun PlayerRuntimeController.releasePlayer(
     mpvTrackRefreshJob = null
     mpvTrackRefreshInProgress = false
     hideControlsJob?.cancel()
+    pauseOverlayJob?.cancel()
+    pauseOverlayJob = null
+    pauseTriviaTimerJob?.cancel()
+    pauseTriviaTimerJob = null
+    pauseTriviaFetchJob?.cancel()
+    pauseTriviaFetchJob = null
     watchProgressSaveJob?.cancel()
     seekProgressSyncJob?.cancel()
     frameRateProbeJob?.cancel()
@@ -62,6 +68,12 @@ internal fun PlayerRuntimeController.releasePlayer(
     mpvMediaLoadPrepared = false
     nextEpisodeAutoPlayJob?.cancel()
     nextEpisodeAutoPlayJob = null
+    preResolveNextEpisodeJob?.cancel()
+    preResolveNextEpisodeJob = null
+    preWarmJob?.cancel()
+    preWarmJob = null
+    preWarmedTargetKey = null
+    com.nuvio.tv.core.player.NextEpisodePreWarmer.resetStatus()
     debridResolveJob?.cancel()
     debridResolveJob = null
     stillWatchingPromptJob?.cancel()

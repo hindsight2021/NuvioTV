@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.search
 
 import androidx.compose.runtime.Immutable
+import com.nuvio.tv.core.tmdb.ChristmasMovieSort
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.DiscoverLocation
@@ -36,6 +37,7 @@ data class SearchUiState(
     val selectedDiscoverType: String = "movie",
     val selectedDiscoverCatalogKey: String? = null,
     val selectedDiscoverGenre: String? = null,
+    val selectedDiscoverChristmasSort: ChristmasMovieSort = ChristmasMovieSort.RECENTLY_RELEASED,
     val discoverResults: List<MetaPreview> = emptyList(),
     val pendingDiscoverResults: List<MetaPreview> = emptyList(),
     val discoverHasMore: Boolean = true,
@@ -66,5 +68,6 @@ data class DiscoverCatalog(
     val type: String,
     val genres: List<String>,
     val supportsSkip: Boolean,
-    val skipStep: Int
+    val skipStep: Int,
+    val isChristmasCatalog: Boolean = false
 )

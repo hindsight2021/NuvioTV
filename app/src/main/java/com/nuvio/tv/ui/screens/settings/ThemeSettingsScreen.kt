@@ -259,6 +259,23 @@ fun ThemeSettingsContent(
 
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.appearance_holiday_theme_title),
+                subtitle = stringResource(R.string.appearance_holiday_theme_subtitle)
+            ) {
+                SettingsToggleRow(
+                    title = stringResource(R.string.appearance_holiday_theme_toggle),
+                    subtitle = stringResource(R.string.appearance_holiday_theme_subtitle),
+                    checked = uiState.holidayThemeEnabled,
+                    onToggle = {
+                        viewModel.onEvent(
+                            ThemeSettingsEvent.ToggleHolidayTheme(!uiState.holidayThemeEnabled)
+                        )
+                    }
+                )
+            }
+
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.appearance_app_dimmer_title),
                 subtitle = stringResource(R.string.appearance_app_dimmer_subtitle)
             ) {

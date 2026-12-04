@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
@@ -69,6 +70,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -347,6 +349,12 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var playerPlaybackBridge: com.nuvio.tv.core.control.PlayerPlaybackBridge
+
+    @Inject
+    lateinit var eclipseSettingsDataStore: com.nuvio.tv.data.local.EclipseSettingsDataStore
+
+    @Inject
+    lateinit var eclipseAudioPlayer: com.nuvio.tv.core.music.EclipseAudioPlayer
 
     private val pendingDeepLinkUrl = MutableStateFlow<String?>(null)
     private val pendingLaunchIntent = MutableStateFlow<Intent?>(null)
@@ -745,6 +753,30 @@ open class MainActivity : ComponentActivity() {
                     )
                 }
                 val appDimPercent by themeDataStore.appDimPercent.collectAsState(initial = ThemeDataStore.DEFAULT_APP_DIM_PERCENT)
+                val cachedHolidayThemeEnabled = remember(activeProfileId) {
+                    splashPrefs.getBoolean(
+                        "holiday_theme_$activeProfileId",
+                        ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
+                    )
+                }
+                val holidayThemeEnabled by themeDataStore.holidayThemeEnabled.collectAsState(
+                    initial = cachedHolidayThemeEnabled
+                )
+                LaunchedEffect(activeProfileId, holidayThemeEnabled) {
+                    splashPrefs.edit()
+                        .putBoolean("holiday_theme_$activeProfileId", holidayThemeEnabled)
+                        .putBoolean("holiday_theme_enabled", holidayThemeEnabled)
+                        .apply()
+                }
+                val holidaySeasonDate = java.time.LocalDate.now()
+                val holidaySeasonMode = remember(holidayThemeEnabled, holidaySeasonDate) {
+                    com.nuvio.tv.ui.components.resolveHolidaySeasonMode(
+                        enabled = holidayThemeEnabled,
+                        date = holidaySeasonDate
+                    )
+                }
+                val isPlaybackActiveForHoliday by com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.collectAsState()
+                val ambientUiState by ambientCoordinator.uiState.collectAsState()
                 CompositionLocalProvider(
                     LocalDensity provides clampedFontScaleDensity,
                     LocalBringIntoViewSpec provides bringIntoViewSpec,
@@ -1137,8 +1169,26 @@ open class MainActivity : ComponentActivity() {
                     val selectedHomeTab = mainUiPrefs.selectedHomeTab
                     val liveTvEnabled = mainUiPrefs.liveTvEnabled
                     val calendarEnabled = mainUiPrefs.calendarEnabled
+                    val eclipseSettings by eclipseSettingsDataStore.settings.collectAsState(
+                        initial = com.nuvio.tv.data.local.EclipseSettings()
+                    )
+                    val eclipseAudioTelemetry by eclipseAudioPlayer.telemetry.collectAsState()
+                    val videoPlaybackSnapshot by playerPlaybackBridge.playbackSnapshot.collectAsState()
+                    val musicSidebarEnabled = eclipseSettings.enabled && eclipseSettings.showMusicInSidebar
 
-                    val rootRoutes = remember(discoverLocation, separateMoviesTvEnabled, liveTvEnabled, calendarEnabled) {
+                    LaunchedEffect(videoPlaybackSnapshot?.isActive) {
+                        if (videoPlaybackSnapshot?.isActive == true && eclipseAudioPlayer.telemetry.value.isPlaying) {
+                            eclipseAudioPlayer.pauseForVideo()
+                        }
+                    }
+
+                    val rootRoutes = remember(
+                        discoverLocation,
+                        separateMoviesTvEnabled,
+                        liveTvEnabled,
+                        calendarEnabled,
+                        musicSidebarEnabled
+                    ) {
                         buildSet {
                             add(Screen.Home.route)
                             if (separateMoviesTvEnabled) {
@@ -1150,6 +1200,9 @@ open class MainActivity : ComponentActivity() {
                             }
                             if (calendarEnabled) {
                                 add(Screen.Calendar.route)
+                            }
+                            if (musicSidebarEnabled) {
+                                add(Screen.Music.route)
                             }
                             add(Screen.Search.route)
                             add(Screen.Library.route)
@@ -1165,6 +1218,7 @@ open class MainActivity : ComponentActivity() {
                     val strNavMovies = stringResource(R.string.home_tab_movies)
                     val strNavLiveTv = stringResource(R.string.nav_live_tv)
                     val strNavCalendar = stringResource(R.string.nav_calendar)
+                    val strNavMusic = stringResource(R.string.nav_music)
                     val strNavDiscover = stringResource(R.string.nav_discover)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
@@ -1175,6 +1229,7 @@ open class MainActivity : ComponentActivity() {
                         strNavMovies,
                         strNavLiveTv,
                         strNavCalendar,
+                        strNavMusic,
                         strNavDiscover,
                         strNavSearch,
                         strNavLibrary,
@@ -1182,7 +1237,8 @@ open class MainActivity : ComponentActivity() {
                         discoverLocation,
                         separateMoviesTvEnabled,
                         liveTvEnabled,
-                        calendarEnabled
+                        calendarEnabled,
+                        musicSidebarEnabled
                     ) {
                         buildList {
                             if (separateMoviesTvEnabled) {
@@ -1224,6 +1280,15 @@ open class MainActivity : ComponentActivity() {
                                         route = Screen.Calendar.route,
                                         label = strNavCalendar,
                                         icon = Icons.Default.CalendarToday
+                                    )
+                                )
+                            }
+                            if (musicSidebarEnabled) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.Music.route,
+                                        label = strNavMusic,
+                                        icon = Icons.Default.MusicNote
                                     )
                                 )
                             }
@@ -1366,6 +1431,57 @@ open class MainActivity : ComponentActivity() {
                                 )
                             }
 
+                            val miniAudioScope = rememberCoroutineScope()
+                            val showMiniNowPlaying = eclipseAudioTelemetry.isActive &&
+                                currentRoute != Screen.NowPlaying.route &&
+                                currentRoute?.startsWith("player/") != true &&
+                                currentRoute?.startsWith("stream") != true
+                            if (showMiniNowPlaying) {
+                                com.nuvio.tv.ui.screens.music.MiniNowPlayingBar(
+                                    telemetry = eclipseAudioTelemetry,
+                                    onOpenNowPlaying = {
+                                        navController.navigate(Screen.NowPlaying.route) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onTogglePlayPause = {
+                                        miniAudioScope.launch {
+                                            eclipseAudioPlayer.control("toggle_play_pause")
+                                        }
+                                    },
+                                    onNext = {
+                                        miniAudioScope.launch {
+                                            eclipseAudioPlayer.control("next")
+                                        }
+                                    },
+                                    onClose = {
+                                        miniAudioScope.launch {
+                                            eclipseAudioPlayer.control("stop")
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 28.dp, bottom = 24.dp),
+                                )
+                            }
+
+                            if (
+                                com.nuvio.tv.ui.components.shouldRenderHolidayAtmosphere(
+                                    enabled = holidayThemeEnabled,
+                                    isPlaybackActive = isPlaybackActiveForHoliday,
+                                    currentRoute = currentRoute,
+                                    isAmbientActive = ambientUiState.isAmbientActive,
+                                    isTransparentPlayerBackdrop = transparentPlayerBackdrop
+                                )
+                            ) {
+                                com.nuvio.tv.ui.components.HolidayAtmosphereOverlay(
+                                    enabled = holidayThemeEnabled,
+                                    showTopLights = com.nuvio.tv.ui.components.shouldRenderHomeHolidayLights(currentRoute),
+                                    seasonMode = holidaySeasonMode,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
                             val autoNextOverlay by externalPlaybackTracker.autoNextOverlay.collectAsState()
                             autoNextOverlay?.let { ov ->
                                 com.nuvio.tv.ui.screens.player.LoadingOverlay(
@@ -1418,10 +1534,11 @@ open class MainActivity : ComponentActivity() {
                             backgroundCacheKey = splashBackground.backgroundCacheKey,
                             skipGradient = splashBackground.skipGradient,
                             brandWordmarkRes = splashBackground.brandWordmarkRes,
+                            holidayThemeEnabled = holidayThemeEnabled,
+                            holidaySeasonMode = holidaySeasonMode,
                             modifier = Modifier.graphicsLayer { alpha = splashAlpha }
                         )
                     }
-                    val ambientUiState by ambientCoordinator.uiState.collectAsState()
                     if (ambientUiState.isAmbientActive) {
                         com.nuvio.tv.ambient.ui.AmbientScreen(
                             playerPool = ambientPlayerPool,
@@ -1829,7 +1946,7 @@ private fun LegacySidebarScaffold(
             } else {
                 NuvioTheme.spacing.none
             },
-            animationSpec = tween(NuvioMotion.tokens.durations.medium),
+            animationSpec = tween(NuvioMotion.tokens.durations.quick),
             label = "contentStartPadding"
         )
         Box(

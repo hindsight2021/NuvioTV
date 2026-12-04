@@ -45,6 +45,8 @@ fun StartupSplashScreen(
     backgroundCacheKey: String? = null,
     skipGradient: Boolean = false,
     brandWordmarkRes: Int? = null,
+    holidayThemeEnabled: Boolean = false,
+    holidaySeasonMode: HolidaySeasonMode = HolidaySeasonMode.OFF,
     modifier: Modifier = Modifier
 ) {
     val avatarColor = remember(profileColorHex) {
@@ -67,7 +69,62 @@ fun StartupSplashScreen(
     val hasProfileBackground = !profileBackgroundUrl.isNullOrBlank()
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        if (hasProfileBackground) {
+        if (holidayThemeEnabled) {
+            // Holiday Cinema Edition splash: bespoke frosted obsidian/gold/ice-cyan Titanium Lotus + live snow/fireworks
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = bgScale
+                        scaleY = bgScale
+                    }
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.splash_holiday_nuvio),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+
+            HolidayAtmosphereOverlay(
+                enabled = true,
+                showTopLights = false,
+                seasonMode = if (holidaySeasonMode == HolidaySeasonMode.OFF) {
+                    HolidaySeasonMode.HOLIDAY
+                } else {
+                    holidaySeasonMode
+                }
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                Text(
+                    text = if (holidaySeasonMode == HolidaySeasonMode.NEW_YEAR) {
+                        "NEW YEAR CINEMA EDITION"
+                    } else {
+                        "HOLIDAY CINEMA EDITION"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 4.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color(0xE6FFE099)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                LoadingIndicator(
+                    modifier = Modifier.size(36.dp),
+                    color = Color(0xFFFFD678)
+                )
+            }
+        } else if (hasProfileBackground) {
             val imageData: Any = if (profileBackgroundUrl!!.startsWith("file:")) {
                 java.io.File(java.net.URI(profileBackgroundUrl))
             } else {

@@ -154,6 +154,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setPauseOverlayEnabled(enabled)
     }
 
+    suspend fun setPauseTriviaSlideshowEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setPauseTriviaSlideshowEnabled(enabled)
+    }
+
     suspend fun setOsdClockEnabled(enabled: Boolean) {
         playerSettingsDataStore.setOsdClockEnabled(enabled)
     }
@@ -534,6 +538,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setContinueWatchingPreScrapeCount(count: Int) {
         playerSettingsDataStore.setContinueWatchingPreScrapeCount(count)
+    }
+
+    suspend fun setSpeculativePreWarmEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setSpeculativePreWarmEnabled(enabled)
     }
 
     suspend fun setVodCacheSizeMode(mode: VodCacheSizeMode) {

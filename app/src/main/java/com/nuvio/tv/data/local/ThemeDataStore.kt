@@ -26,6 +26,7 @@ class ThemeDataStore @Inject constructor(
         private const val FEATURE = "theme_settings"
         const val DEFAULT_APP_DIM_PERCENT = 0
         const val MAX_APP_DIM_PERCENT = 90
+        const val DEFAULT_HOLIDAY_THEME_ENABLED = true
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -38,6 +39,7 @@ class ThemeDataStore @Inject constructor(
     private val amoledSurfacesModeKey = booleanPreferencesKey("amoled_surfaces_mode")
     private val settingsUiStyleKey = stringPreferencesKey("settings_ui_style")
     private val appDimPercentKey = intPreferencesKey("app_dim_percent")
+    private val holidayThemeEnabledKey = booleanPreferencesKey("holiday_theme_enabled")
 
     val themeSelection: Flow<ThemeSelection> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
@@ -132,6 +134,18 @@ class ThemeDataStore @Inject constructor(
         val clamped = percent.coerceIn(0, MAX_APP_DIM_PERCENT)
         store(profileId).edit { prefs ->
             prefs[appDimPercentKey] = clamped
+        }
+    }
+
+    val holidayThemeEnabled: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { prefs ->
+            prefs[holidayThemeEnabledKey] ?: DEFAULT_HOLIDAY_THEME_ENABLED
+        }
+    }
+
+    suspend fun setHolidayThemeEnabled(enabled: Boolean, profileId: Int = profileManager.activeProfileId.value) {
+        store(profileId).edit { prefs ->
+            prefs[holidayThemeEnabledKey] = enabled
         }
     }
 
