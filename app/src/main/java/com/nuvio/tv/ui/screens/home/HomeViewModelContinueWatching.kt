@@ -8,6 +8,7 @@ import com.nuvio.tv.core.util.BROADCAST_AIR_BUFFER_HOURS
 import com.nuvio.tv.core.util.POST_BROADCAST_AIR_BUFFER_HOURS
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
+import com.nuvio.tv.core.util.reconcileEpisodeReleaseTimestamp
 import com.nuvio.tv.data.local.SeriesAirStatus
 import com.nuvio.tv.data.local.SeriesValidationInput
 import com.nuvio.tv.core.util.selectEpisodeReleaseValue
@@ -444,7 +445,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 }
                 cwLastShowIdSiblings = buildShowIdSiblingsFromSeeds(allSeedRefs, initialSiblings)
 
-                // Load cached CW snapshots for instant render before Trakt responds
+                // Load cached CW snapshots + warm Simkl episode air-time index in parallel
                 val (cachedNextUp, cachedInProgress) = coroutineScope {
                     val nextUpDeferred = async(Dispatchers.IO) {
                         runCatching { cwEnrichmentCache.getNextUpSnapshot() }.getOrDefault(emptyList())
@@ -452,6 +453,12 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     val inProgressDeferred = async(Dispatchers.IO) {
                         runCatching { cwEnrichmentCache.getInProgressSnapshot() }.getOrDefault(emptyList())
                     }
+                    val simklAirTimesDeferred = async(Dispatchers.IO) {
+                        withTimeoutOrNull(2_500L) {
+                            simklCalendarRepository?.ensureEpisodeAirTimesLoaded()
+                        }
+                    }
+                    simklAirTimesDeferred.await()
                     nextUpDeferred.await() to inProgressDeferred.await()
                 }
 
@@ -628,10 +635,20 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     // Skip if this show is already in-progress (suppression)
                     if (inProgressOnly.any { it.progress.contentId == cached.contentId }) return@mapNotNull null
                     // Skip dismissed items
-                    // Recalculate release alert flags from persisted timestamps so that
-                    // badges appear correctly even when the cache was written before the
-                    // new season aired (fixes stale isNewSeasonRelease/isReleaseAlert/hasAired).
-                    val (freshHasAired, freshIsReleaseAlert, freshIsNewSeasonRelease) = recalculateCachedReleaseBadge(cached)
+                    // Recalculate release alert flags from persisted timestamps (reconciled with
+                    // authoritative Simkl air times when available) so badges appear accurately even
+                    // when the cache held Cinemeta's synthetic T20:00:00Z placeholder or pre-air state.
+                    val simklReleased = lookupSimklEpisodeRelease(cached.contentId, cached.season, cached.episode)
+                    val effectiveReleased = reconcileEpisodeReleaseTimestamp(cached.released, simklReleased)
+                    val effectiveReleaseTimestamp = if (effectiveReleased != cached.released && effectiveReleased != null) {
+                        parseEpisodeReleaseInstant(effectiveReleased)?.toEpochMilli() ?: cached.releaseTimestamp
+                    } else {
+                        cached.releaseTimestamp
+                    }
+                    val (freshHasAired, freshIsReleaseAlert, freshIsNewSeasonRelease) = recalculateCachedReleaseBadge(
+                        cached = cached,
+                        simklReleased = simklReleased
+                    )
                     val cachedHasActiveProgress = snapshot.items.any { areContentIdsSiblings(it.contentId, cached.contentId, cwLastShowIdSiblings) }
                     if (isContinueWatchingNextUpDismissed(cached.contentId, cached.season, cached.episode,
                             freshIsReleaseAlert, dismissedNextUp, cachedHasActiveProgress)) return@mapNotNull null
@@ -675,16 +692,16 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             episodeTitle = cached.episodeTitle,
                             episodeDescription = cached.episodeDescription,
                             thumbnail = cached.thumbnail,
-                            released = cached.released,
+                            released = effectiveReleased,
                             hasAired = freshHasAired,
-                            airDateLabel = cached.airDateLabel,
+                            airDateLabel = if (freshHasAired) null else cached.airDateLabel,
                             lastWatched = cached.lastWatched,
                             imdbRating = cached.imdbRating,
                             tmdbRating = cached.tmdbRating,
                             genres = cached.genres,
                             releaseInfo = cached.releaseInfo,
-                            sortTimestamp = if (freshIsReleaseAlert && cached.releaseTimestamp != null) cached.releaseTimestamp else cached.lastWatched,
-                            releaseTimestamp = cached.releaseTimestamp,
+                            sortTimestamp = if (freshIsReleaseAlert && effectiveReleaseTimestamp != null) effectiveReleaseTimestamp else cached.lastWatched,
+                            releaseTimestamp = effectiveReleaseTimestamp,
                             isReleaseAlert = freshIsReleaseAlert,
                             isNewSeasonRelease = freshIsNewSeasonRelease,
                             seedSeason = cached.seedSeason,
@@ -1729,7 +1746,8 @@ private fun HomeViewModel.isKnownReleaseAlert(
     val cached = cachedNextUp.firstOrNull { it.contentId in ids }
     if (cached != null) {
         if (cached.isReleaseAlert) return true
-        val (freshHasAired, freshIsReleaseAlert, _) = recalculateCachedReleaseBadge(cached)
+        val simklReleased = lookupSimklEpisodeRelease(cached.contentId, cached.season, cached.episode)
+        val (freshHasAired, freshIsReleaseAlert, _) = recalculateCachedReleaseBadge(cached, simklReleased)
         if (freshIsReleaseAlert && freshHasAired) return true
     }
 
@@ -1789,7 +1807,11 @@ private fun HomeViewModel.isKnownReleaseAlert(
             val e = video.episode ?: return@any false
             val isAfterSeed = s > seedS || (s == seedS && e > seedE)
             if (!isAfterSeed) return@any false
-            val relMs = video.released?.let { parseEpisodeReleaseInstant(it)?.toEpochMilli() }
+            val effectiveReleased = reconcileEpisodeReleaseTimestamp(
+                video.released,
+                lookupSimklEpisodeRelease(progress.contentId, s, e)
+            )
+            val relMs = effectiveReleased?.let { parseEpisodeReleaseInstant(it)?.toEpochMilli() }
             if (relMs == null) return@any false
             relMs <= nowMs && (nowMs - relMs in 0..(60L * 24 * 60 * 60 * 1000))
         }
@@ -1811,11 +1833,19 @@ private fun HomeViewModel.computeSeedEffectiveSortTimestamp(
 
     // 1. Check cachedNextUp from disk for an active release alert or newer release
     val cached = cachedNextUp.firstOrNull { it.contentId == seed.contentId }
-    val fromCached = cached?.releaseTimestamp
-    if (fromCached != null && fromCached > effective) {
-        val (freshHasAired, freshIsReleaseAlert, _) = recalculateCachedReleaseBadge(cached)
-        if (cached.isReleaseAlert || (freshIsReleaseAlert && freshHasAired)) {
-            effective = fromCached
+    if (cached != null) {
+        val simklReleased = lookupSimklEpisodeRelease(cached.contentId, cached.season, cached.episode)
+        val effectiveReleased = reconcileEpisodeReleaseTimestamp(cached.released, simklReleased)
+        val fromCached = if (effectiveReleased != cached.released && effectiveReleased != null) {
+            parseEpisodeReleaseInstant(effectiveReleased)?.toEpochMilli() ?: cached.releaseTimestamp
+        } else {
+            cached.releaseTimestamp
+        }
+        if (fromCached != null && fromCached > effective) {
+            val (freshHasAired, freshIsReleaseAlert, _) = recalculateCachedReleaseBadge(cached, simklReleased)
+            if (cached.isReleaseAlert || (freshIsReleaseAlert && freshHasAired)) {
+                effective = fromCached
+            }
         }
     }
 
@@ -1890,7 +1920,15 @@ private fun HomeViewModel.computeSeedEffectiveSortTimestamp(
                 val e = v.episode ?: return@filter false
                 s > seedS || (s == seedS && e > seedE)
             }
-            .mapNotNull { v -> v.released?.let { parseEpisodeReleaseInstant(it)?.toEpochMilli() } }
+            .mapNotNull { v ->
+                val s = v.season
+                val e = v.episode
+                val effectiveReleased = reconcileEpisodeReleaseTimestamp(
+                    v.released,
+                    lookupSimklEpisodeRelease(seed.contentId, s, e, seedSiblings)
+                )
+                effectiveReleased?.let { parseEpisodeReleaseInstant(it)?.toEpochMilli() }
+            }
             .filter { relMs ->
                 (relMs + POST_BROADCAST_AIR_BUFFER_HOURS * 3600_000L) <= nowMs &&
                     relMs > seed.lastWatched &&
@@ -2661,8 +2699,15 @@ private suspend fun HomeViewModel.enrichNextUpItem(
     } else {
         null
     }
-    val released = selectEpisodeReleaseValue(
+    val targetSeason = video?.season ?: item.info.season
+    val targetEpisode = video?.episode ?: item.info.episode
+    val simklReleased = lookupSimklEpisodeRelease(item.info.contentId, targetSeason, targetEpisode)
+    val reconciledAddonReleased = reconcileEpisodeReleaseTimestamp(
         addonReleased = video?.released ?: item.info.released,
+        simklReleased = simklReleased
+    )
+    val released = selectEpisodeReleaseValue(
+        addonReleased = reconciledAddonReleased,
         tmdbAirDate = tmdbData?.airDate,
         useTmdbReleaseDates = currentTmdbSettings.useReleaseDates
     )
@@ -2744,21 +2789,24 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
                         resolved = true,
                         showUnairedNextUp = showUnairedNextUp
                     )
-                    // Recompute hasAired from the release date so a resolution cached
-                    // while the episode was still unaired does not stay stuck as
-                    // "unaired" after the episode drops (same-session / same-day).
-                    val freshHasAired = hasEpisodeAired(cached.released, fallback = cached.hasAired)
-                    val releaseAlert = resolveNextUpReleaseState(progress, cached.season, cached.released, freshHasAired).isReleaseAlert
+                    // Recompute hasAired from the release date (reconciled with Simkl air times)
+                    // so a resolution cached while the episode was still unaired or carrying
+                    // Cinemeta's synthetic T20:00:00Z timestamp updates immediately.
+                    val simklReleased = lookupSimklEpisodeRelease(progress.contentId, cached.season, cached.episode)
+                    val effectiveReleased = reconcileEpisodeReleaseTimestamp(cached.released, simklReleased)
+                    val freshHasAired = hasEpisodeAired(effectiveReleased, fallback = cached.hasAired)
+                    val releaseAlert = resolveNextUpReleaseState(progress, cached.season, effectiveReleased, freshHasAired).isReleaseAlert
                     if (!isContinueWatchingNextUpDismissed(progress.contentId, cached.season, cached.episode,
                             releaseAlert, dismissedKeys, hasActiveProgress)) {
-                        if (freshHasAired == cached.hasAired) return cached
+                        if (freshHasAired == cached.hasAired && effectiveReleased == cached.released) return cached
                         val refreshed = cached.copy(
+                            released = effectiveReleased,
                             hasAired = freshHasAired,
                             airDateLabel = if (freshHasAired) {
                                 null
                             } else {
                                 cached.airDateLabel
-                                    ?: cached.released?.let(::parseEpisodeReleaseDate)?.let(::formatEpisodeAirDateLabel)
+                                    ?: effectiveReleased?.let(::parseEpisodeReleaseDate)?.let(::formatEpisodeAirDateLabel)
                             }
                         )
                         cwNextUpResolutionCache[cacheKey] = refreshed
@@ -2904,7 +2952,10 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
                         .filterNotNull()
                 }
 
-                com.nuvio.tv.domain.model.MetaMerger.mergeAll(primary, others).toCwSummary()
+                applySimklAirTimes(
+                    com.nuvio.tv.domain.model.MetaMerger.mergeAll(primary, others).toCwSummary(),
+                    progress.contentId
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2973,7 +3024,10 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
                 }
 
                 if (newVideos.isNotEmpty()) {
-                    val updatedMeta = currentMeta.copy(videos = currentMeta.videos + newVideos)
+                    val updatedMeta = applySimklAirTimes(
+                        currentMeta.copy(videos = currentMeta.videos + newVideos),
+                        progress.contentId
+                    )
                     currentMeta = updatedMeta
                     synchronized(cwMetaCache) {
                         cwMetaCache["${progress.contentType}:${progress.contentId}"] = updatedMeta
@@ -3006,7 +3060,10 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
 
     val nextSeason = nextVideo.season ?: return null
     val nextEpisode = nextVideo.episode ?: return null
-    val rawReleased = nextVideo.released?.trim()?.takeIf { it.isNotBlank() }
+    val rawReleased = reconcileEpisodeReleaseTimestamp(
+        addonReleased = nextVideo.released,
+        simklReleased = lookupSimklEpisodeRelease(progress.contentId, nextSeason, nextEpisode)
+    )
     val computedHasAired = hasEpisodeAired(rawReleased, fallback = true)
     val resolution = NextUpResolution(
         season = nextSeason,
@@ -3215,7 +3272,11 @@ private suspend fun HomeViewModel.resolveMetaForProgress(
             val cached = metaCache[cacheKey]
             if (cached != null) {
                 debug?.recordMetaCacheHit(progress)
-                return cached
+                val reconciled = applySimklAirTimes(cached, progress.contentId)
+                if (reconciled !== cached) {
+                    metaCache[cacheKey] = reconciled
+                }
+                return reconciled
             }
             val negativeCachedAt = cwMetaNegativeCacheTimestamps[cacheKey]
             if (negativeCachedAt != null &&
@@ -3363,7 +3424,7 @@ private suspend fun HomeViewModel.resolveMetaForProgress(
             success = summary != null,
             attempts = attempts
         )
-        summary
+        summary?.let { applySimklAirTimes(it, progress.contentId, siblings) }
     }
 
     synchronized(metaCache) {
@@ -3423,7 +3484,7 @@ private suspend fun HomeViewModel.resolveBadgeEpisodes(
     }
     val existingSummary = synchronized(cwMetaCache) {
         cwMetaCache[cacheKey] ?: cwMetaCache["series:$contentId"] ?: cwMetaCache["tv:$contentId"]
-    }
+    }?.let { applySimklAirTimes(it, contentId) }
     if (existingSummary != null) {
         val episodes = existingSummary.watchableEpisodes()
             .mapNotNull { v -> v.season?.let { s -> v.episode?.let { e -> s to e } } }
@@ -3458,7 +3519,7 @@ private suspend fun HomeViewModel.resolveBadgeEpisodes(
                 }
             } ?: continue
             val meta = (result as? NetworkResult.Success<*>)?.data as? Meta ?: continue
-            val summary = meta.toCwSummary()
+            val summary = applySimklAirTimes(meta.toCwSummary(), contentId)
             val episodes = summary.watchableEpisodes()
                 .mapNotNull { v -> v.season?.let { s -> v.episode?.let { e -> s to e } } }
                 .toSet()
@@ -4057,19 +4118,72 @@ private fun resolveNextUpReleaseState(
     )
 }
 
+internal fun HomeViewModel.lookupSimklEpisodeRelease(
+    contentId: String,
+    season: Int?,
+    episode: Int?,
+    siblings: Collection<String> = emptyList()
+): String? {
+    if (season == null || episode == null || season <= 0 || episode <= 0) return null
+    val repo = simklCalendarRepository ?: return null
+    val expandedSiblings = if (siblings.isEmpty()) cwLastShowIdSiblings[contentId].orEmpty() else siblings
+    return repo.lookupCachedEpisodeAirTime(contentId, season, episode, expandedSiblings)
+}
+
+internal fun HomeViewModel.applySimklAirTimes(
+    summary: CwMetaSummary,
+    contentId: String,
+    siblings: Collection<String> = emptyList()
+): CwMetaSummary {
+    val repo = simklCalendarRepository ?: return summary
+    val baseSiblings = if (siblings.isEmpty()) cwLastShowIdSiblings[contentId].orEmpty() else siblings
+    val expandedSiblings = if (summary.id.isNotBlank() && summary.id != contentId && summary.id !in baseSiblings) {
+        baseSiblings + summary.id
+    } else {
+        baseSiblings
+    }
+    var changed = false
+    val updatedVideos = summary.videos.map { video ->
+        val s = video.season
+        val e = video.episode
+        if (s == null || e == null || s <= 0 || e <= 0) {
+            video
+        } else {
+            val simklDate = repo.lookupCachedEpisodeAirTime(contentId, s, e, expandedSiblings)
+            val reconciled = reconcileEpisodeReleaseTimestamp(video.released, simklDate)
+            if (reconciled != video.released) {
+                changed = true
+                video.copy(released = reconciled)
+            } else {
+                video
+            }
+        }
+    }
+    return if (changed) summary.copy(videos = updatedVideos) else summary
+}
+
 /**
  * Recalculates release alert badge flags from persisted timestamps in a cached next-up item.
  * This ensures that badges are correct even when the cache was written before the
- * new season actually aired (the cached flags would be stale in that case).
+ * new season actually aired (the cached flags would be stale in that case) or when Simkl
+ * provides a more accurate air timestamp than Cinemeta's synthetic placeholder.
  *
  * Returns a triple of (hasAired, isReleaseAlert, isNewSeasonRelease).
  */
-internal fun recalculateCachedReleaseBadge(cached: com.nuvio.tv.data.local.CachedNextUpItem): Triple<Boolean, Boolean, Boolean> {
-    val releaseTimestamp = cached.releaseTimestamp
+internal fun recalculateCachedReleaseBadge(
+    cached: com.nuvio.tv.data.local.CachedNextUpItem,
+    simklReleased: String? = null
+): Triple<Boolean, Boolean, Boolean> {
+    val effectiveReleased = reconcileEpisodeReleaseTimestamp(cached.released, simklReleased)
+    val releaseTimestamp = if (effectiveReleased != cached.released && effectiveReleased != null) {
+        parseEpisodeReleaseInstant(effectiveReleased)?.toEpochMilli() ?: cached.releaseTimestamp
+    } else {
+        cached.releaseTimestamp
+    }
     val nowMs = System.currentTimeMillis()
     // Recalculate hasAired: prefer hasEpisodeAired if released string is present; fallback to checking releaseTimestamp with broadcast buffer
-    val hasAired = if (cached.released != null) {
-        hasEpisodeAired(cached.released, fallback = cached.hasAired)
+    val hasAired = if (effectiveReleased != null) {
+        hasEpisodeAired(effectiveReleased, fallback = cached.hasAired)
     } else if (releaseTimestamp != null) {
         nowMs >= releaseTimestamp
     } else {

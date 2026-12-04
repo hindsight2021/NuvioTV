@@ -94,7 +94,8 @@ class HomeViewModel @Inject constructor(
     internal val simklTrendingRepository: com.nuvio.tv.data.simkl.trending.SimklTrendingRepository? = null,
     internal val localMediaRepository: com.nuvio.tv.domain.repository.LocalMediaRepository? = null,
     internal val smartRandomEpisodeSelector: com.nuvio.tv.core.playlist.SmartRandomEpisodeSelector? = null,
-    internal val newReleasesCatalogService: com.nuvio.tv.core.tmdb.NewReleasesCatalogService? = null
+    internal val newReleasesCatalogService: com.nuvio.tv.core.tmdb.NewReleasesCatalogService? = null,
+    internal val simklCalendarRepository: com.nuvio.tv.data.simkl.calendar.SimklCalendarRepository? = null
 ) : ViewModel() {
     companion object {
         internal const val TAG = "HomeViewModel"

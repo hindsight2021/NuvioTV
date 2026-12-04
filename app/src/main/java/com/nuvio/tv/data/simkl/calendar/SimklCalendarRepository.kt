@@ -90,6 +90,60 @@ class SimklCalendarRepository @Inject constructor(
             val episode = match.groupValues[2].toIntOrNull() ?: return null
             return Pair(season, episode)
         }
+
+        private const val AIR_TIME_FAILURE_BACKOFF_MS = 5 * 60 * 1000L
+
+        internal fun buildEpisodeAirTimeIndex(items: List<SimklTvCalendarItem>): Map<String, String> {
+            val index = HashMap<String, String>(items.size * 2)
+            for (item in items) {
+                val date = item.date?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                val season = item.episode?.season ?: continue
+                val episode = item.episode?.episode ?: continue
+                if (season <= 0 || episode <= 0) continue
+
+                val imdb = item.ids.simklImdbId()?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+                if (imdb != null) {
+                    index.putIfAbsent("imdb:$imdb:$season:$episode", date)
+                }
+
+                val tmdb = item.ids.simklTmdbId()?.trim()?.takeIf { it.isNotEmpty() }
+                if (tmdb != null) {
+                    index.putIfAbsent("tmdb:$tmdb:$season:$episode", date)
+                }
+            }
+            return index
+        }
+
+        internal fun lookupEpisodeAirTime(
+            index: Map<String, String>,
+            contentId: String,
+            season: Int,
+            episode: Int,
+            siblings: Collection<String> = emptyList()
+        ): String? {
+            if (index.isEmpty() || season <= 0 || episode <= 0) return null
+
+            fun matchCandidate(raw: String): String? {
+                val id = raw.trim()
+                if (id.isEmpty() || id == "__ambiguous__") return null
+                val lower = id.lowercase(Locale.ROOT)
+                return when {
+                    lower.startsWith("tt") -> index["imdb:$lower:$season:$episode"]
+                    lower.startsWith("tmdb:") -> {
+                        val num = id.substring("tmdb:".length).trim()
+                        if (num.isNotEmpty()) index["tmdb:$num:$season:$episode"] else null
+                    }
+                    id.all { it.isDigit() } -> index["tmdb:$id:$season:$episode"]
+                    else -> null
+                }
+            }
+
+            matchCandidate(contentId)?.let { return it }
+            for (sib in siblings) {
+                matchCandidate(sib)?.let { return it }
+            }
+            return null
+        }
     }
 
     private val clientId: String =
@@ -129,6 +183,80 @@ class SimklCalendarRepository @Inject constructor(
     private val cacheMutex = Mutex()
     private var cachedData: CalendarData? = null
     private var cacheTimestamp: Long = 0L
+
+    private val episodeAirTimeMutex = Mutex()
+    @Volatile
+    private var cachedEpisodeAirTimes: Map<String, String> = emptyMap()
+    @Volatile
+    private var episodeAirTimesTimestamp: Long = 0L
+    @Volatile
+    private var episodeAirTimesLastAttemptMs: Long = 0L
+
+    internal fun updateEpisodeAirTimesFromRaw(items: List<SimklTvCalendarItem>) {
+        val index = buildEpisodeAirTimeIndex(items)
+        if (index.isNotEmpty()) {
+            cachedEpisodeAirTimes = index
+            episodeAirTimesTimestamp = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * Ensures the rolling Simkl TV calendar episode air-time index is populated and fresh
+     * (cached for [CACHE_TTL_MS]). Never throws on network errors.
+     */
+    suspend fun ensureEpisodeAirTimesLoaded(forceRefresh: Boolean = false): Map<String, String> {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            val cached = cachedEpisodeAirTimes
+            if (cached.isNotEmpty() && now - episodeAirTimesTimestamp < CACHE_TTL_MS) {
+                return cached
+            }
+            if (cached.isEmpty() && now - episodeAirTimesLastAttemptMs < AIR_TIME_FAILURE_BACKOFF_MS) {
+                return cached
+            }
+        }
+
+        return withContext(Dispatchers.IO) {
+            episodeAirTimeMutex.withLock {
+                val lockNow = System.currentTimeMillis()
+                if (!forceRefresh) {
+                    val cached = cachedEpisodeAirTimes
+                    if (cached.isNotEmpty() && lockNow - episodeAirTimesTimestamp < CACHE_TTL_MS) {
+                        return@withLock cached
+                    }
+                    if (cached.isEmpty() && lockNow - episodeAirTimesLastAttemptMs < AIR_TIME_FAILURE_BACKOFF_MS) {
+                        return@withLock cached
+                    }
+                }
+                episodeAirTimesLastAttemptMs = lockNow
+                try {
+                    val body = fetchBody(tvUrl) ?: return@withLock cachedEpisodeAirTimes
+                    val items = json.decodeFromString<List<SimklTvCalendarItem>>(body)
+                    val index = buildEpisodeAirTimeIndex(items)
+                    if (index.isNotEmpty()) {
+                        cachedEpisodeAirTimes = index
+                        episodeAirTimesTimestamp = System.currentTimeMillis()
+                    }
+                    cachedEpisodeAirTimes
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to refresh Simkl episode air-time index", t)
+                    cachedEpisodeAirTimes
+                }
+            }
+        }
+    }
+
+    /**
+     * Non-blocking lookup of an authoritative Simkl episode air timestamp from the cached index.
+     */
+    fun lookupCachedEpisodeAirTime(
+        contentId: String,
+        season: Int,
+        episode: Int,
+        siblings: Collection<String> = emptyList()
+    ): String? = lookupEpisodeAirTime(cachedEpisodeAirTimes, contentId, season, episode, siblings)
 
     internal data class ShowWatchStatus(
         val isActivelyWatching: Boolean = false,
@@ -452,7 +580,9 @@ class SimklCalendarRepository @Inject constructor(
         try {
             val body = fetchBody(tvUrl)
             if (body != null) {
-                allRawItems.addAll(json.decodeFromString<List<SimklTvCalendarItem>>(body))
+                val primaryItems = json.decodeFromString<List<SimklTvCalendarItem>>(body)
+                updateEpisodeAirTimesFromRaw(primaryItems)
+                allRawItems.addAll(primaryItems)
             }
         } catch (ce: CancellationException) {
             throw ce
