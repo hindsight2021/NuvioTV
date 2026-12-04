@@ -42,6 +42,7 @@ class ThemeSettingsViewModelTest {
         every { amoledSurfacesMode } returns flowOf(false)
         every { settingsUiStyle } returns flowOf(SettingsUiStyle.CLASSIC)
         every { appDimPercent } returns flowOf(ThemeDataStore.DEFAULT_APP_DIM_PERCENT)
+        every { holidayThemeEnabled } returns flowOf(ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED)
         coEvery { setCustomTheme(any()) } coAnswers {
             selection.value = ThemeSelection(AppTheme.CUSTOM, firstArg())
         }
