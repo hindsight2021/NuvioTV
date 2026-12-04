@@ -130,6 +130,23 @@ class WatchedItemsPreferences @Inject constructor(
         }
     }
 
+    fun isWatchedAny(
+        contentIds: Set<String>,
+        season: Int? = null,
+        episode: Int? = null
+    ): Flow<Boolean> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return kotlinx.coroutines.flow.flowOf(false)
+        if (normalized.size == 1) return isWatched(normalized.first(), season, episode)
+        return allItems.map { items ->
+            items.any { item ->
+                item.contentId in normalized &&
+                    item.season == season &&
+                    item.episode == episode
+            }
+        }
+    }
+
     fun getWatchedEpisodesForContent(
         contentId: String,
         profileId: Int = profileManager.activeProfileId.value
@@ -141,10 +158,47 @@ class WatchedItemsPreferences @Inject constructor(
         }
     }
 
+    fun getWatchedEpisodesForContents(
+        contentIds: Set<String>,
+        profileId: Int = profileManager.activeProfileId.value
+    ): Flow<Set<Pair<Int, Int>>> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return kotlinx.coroutines.flow.flowOf(emptySet())
+        if (normalized.size == 1) return getWatchedEpisodesForContent(normalized.first(), profileId)
+        return observeAllItems(profileId).map { items ->
+            items.asSequence()
+                .filter { it.contentId in normalized && it.season != null && it.episode != null }
+                .map { it.season!! to it.episode!! }
+                .toSet()
+        }
+    }
+
     fun getWatchedEpisodesWithTimestamps(contentId: String): Flow<Map<Pair<Int, Int>, Long>> {
         return allItems.map { items ->
             items.filter { it.contentId == contentId && it.season != null && it.episode != null }
                 .associate { (it.season!! to it.episode!!) to it.watchedAt }
+        }
+    }
+
+    fun getWatchedEpisodesWithTimestampsForContents(
+        contentIds: Set<String>
+    ): Flow<Map<Pair<Int, Int>, Long>> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return kotlinx.coroutines.flow.flowOf(emptyMap())
+        if (normalized.size == 1) return getWatchedEpisodesWithTimestamps(normalized.first())
+        return allItems.map { items ->
+            val result = LinkedHashMap<Pair<Int, Int>, Long>()
+            for (item in items) {
+                val season = item.season ?: continue
+                val episode = item.episode ?: continue
+                if (item.contentId !in normalized) continue
+                val key = season to episode
+                val existing = result[key]
+                if (existing == null || item.watchedAt > existing) {
+                    result[key] = item.watchedAt
+                }
+            }
+            result
         }
     }
 

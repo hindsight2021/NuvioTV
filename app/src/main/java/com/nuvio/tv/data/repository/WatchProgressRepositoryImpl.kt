@@ -466,6 +466,29 @@ class WatchProgressRepositoryImpl @Inject constructor(
             }
     }
 
+    override fun getProgressForContents(contentIds: Set<String>): Flow<WatchProgress?> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return flowOf(null)
+        if (normalized.size == 1) return getProgress(normalized.first())
+        return profileManager.activeProfileId.flatMapLatest { profileId ->
+            profileProgressProviderFlow(profileId)
+                .flatMapLatest { provider ->
+                    if (provider != null) {
+                        val lowerIds = normalized.mapTo(HashSet(normalized.size)) { it.lowercase() }
+                        provider.allProgress.map { items ->
+                            items
+                                .filter { it.contentId.lowercase() in lowerIds }
+                                .reduceOrNull { acc, entry ->
+                                    com.nuvio.tv.domain.model.pickPreferredWatchProgress(acc, entry)
+                                }
+                        }
+                    } else {
+                        watchProgressPreferences.getProgressForContents(normalized, profileId)
+                    }
+                }
+        }
+    }
+
     override fun getEpisodeProgress(contentId: String, season: Int, episode: Int): Flow<WatchProgress?> {
         return profileManager.activeProfileId.flatMapLatest { profileId ->
             getEpisodeProgress(contentId, season, episode, profileId)
@@ -531,6 +554,48 @@ class WatchProgressRepositoryImpl @Inject constructor(
                     }.distinctUntilChanged()
                 } else {
                     watchProgressPreferences.getAllEpisodeProgress(contentId, profileId)
+                }
+            }
+    }
+
+    override fun getAllEpisodeProgressForContents(contentIds: Set<String>): Flow<Map<Pair<Int, Int>, WatchProgress>> {
+        return profileManager.activeProfileId.flatMapLatest { profileId ->
+            getAllEpisodeProgressForContents(contentIds, profileId)
+        }
+    }
+
+    override fun getAllEpisodeProgressForContents(
+        contentIds: Set<String>,
+        profileId: Int
+    ): Flow<Map<Pair<Int, Int>, WatchProgress>> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return flowOf(emptyMap())
+        if (normalized.size == 1) return getAllEpisodeProgress(normalized.first(), profileId)
+        return profileProgressProviderFlow(profileId)
+            .flatMapLatest { provider ->
+                if (provider != null) {
+                    val orderedIds = normalized.toList()
+                    val lowerIds = normalized.mapTo(HashSet(normalized.size)) { it.lowercase() }
+                    val remoteFlows = orderedIds.map { cid ->
+                        provider.episodeProgress(cid).onStart { emit(emptyMap()) }
+                    }
+                    val combinedRemoteFlow = combine(remoteFlows) { maps ->
+                        com.nuvio.tv.domain.model.mergeEpisodeProgressMaps(maps.asList())
+                    }
+                    combine(
+                        combinedRemoteFlow,
+                        provider.allProgress.map { items ->
+                            items.filter {
+                                it.contentId.lowercase() in lowerIds &&
+                                    it.season != null && it.episode != null
+                            }
+                        }
+                    ) { remoteMap, liveEpisodes ->
+                        val liveMap = com.nuvio.tv.domain.model.mergeEpisodeProgressEntries(liveEpisodes)
+                        com.nuvio.tv.domain.model.mergeEpisodeProgressMaps(listOf(remoteMap, liveMap))
+                    }.distinctUntilChanged()
+                } else {
+                    watchProgressPreferences.getAllEpisodeProgressForContents(normalized, profileId)
                 }
             }
     }
@@ -748,6 +813,46 @@ class WatchProgressRepositoryImpl @Inject constructor(
                 }
 
                 provider.isWatched(contentId, videoId, season, episode)
+            }
+    }
+
+    override fun isWatchedAny(
+        contentIds: Set<String>,
+        videoId: String?,
+        season: Int?,
+        episode: Int?
+    ): Flow<Boolean> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return flowOf(false)
+        if (normalized.size == 1) return isWatched(normalized.first(), videoId, season, episode)
+        return activeProgressProviderFlow()
+            .flatMapLatest { provider ->
+                if (provider == null) {
+                    val progressFlow = if (season != null && episode != null) {
+                        watchProgressPreferences.getEpisodeProgressForContents(normalized, season, episode)
+                    } else {
+                        watchProgressPreferences.getProgressForContents(normalized)
+                    }
+                    return@flatMapLatest combine(
+                        progressFlow,
+                        watchedItemsPreferences.isWatchedAny(normalized, season, episode)
+                    ) { progressEntry, itemWatched ->
+                        val hasStartedReplay = progressEntry?.let { entry ->
+                            !entry.isCompleted() &&
+                                (entry.position > 0L || entry.progressPercent?.let { it > 0f } == true)
+                        } == true
+
+                        if (hasStartedReplay) {
+                            false
+                        } else {
+                            (progressEntry?.isCompleted() == true) || itemWatched
+                        }
+                    }
+                }
+
+                combine(normalized.map { cid ->
+                    provider.isWatched(cid, videoId, season, episode)
+                }) { flags -> flags.any { it } }
             }
     }
 
