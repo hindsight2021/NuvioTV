@@ -753,6 +753,30 @@ open class MainActivity : ComponentActivity() {
                     )
                 }
                 val appDimPercent by themeDataStore.appDimPercent.collectAsState(initial = ThemeDataStore.DEFAULT_APP_DIM_PERCENT)
+                val cachedHolidayThemeEnabled = remember(activeProfileId) {
+                    splashPrefs.getBoolean(
+                        "holiday_theme_$activeProfileId",
+                        ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
+                    )
+                }
+                val holidayThemeEnabled by themeDataStore.holidayThemeEnabled.collectAsState(
+                    initial = cachedHolidayThemeEnabled
+                )
+                LaunchedEffect(activeProfileId, holidayThemeEnabled) {
+                    splashPrefs.edit()
+                        .putBoolean("holiday_theme_$activeProfileId", holidayThemeEnabled)
+                        .putBoolean("holiday_theme_enabled", holidayThemeEnabled)
+                        .apply()
+                }
+                val holidaySeasonDate = java.time.LocalDate.now()
+                val holidaySeasonMode = remember(holidayThemeEnabled, holidaySeasonDate) {
+                    com.nuvio.tv.ui.components.resolveHolidaySeasonMode(
+                        enabled = holidayThemeEnabled,
+                        date = holidaySeasonDate
+                    )
+                }
+                val isPlaybackActiveForHoliday by com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.collectAsState()
+                val ambientUiState by ambientCoordinator.uiState.collectAsState()
                 CompositionLocalProvider(
                     LocalDensity provides clampedFontScaleDensity,
                     LocalBringIntoViewSpec provides bringIntoViewSpec,
@@ -1441,6 +1465,23 @@ open class MainActivity : ComponentActivity() {
                                 )
                             }
 
+                            if (
+                                com.nuvio.tv.ui.components.shouldRenderHolidayAtmosphere(
+                                    enabled = holidayThemeEnabled,
+                                    isPlaybackActive = isPlaybackActiveForHoliday,
+                                    currentRoute = currentRoute,
+                                    isAmbientActive = ambientUiState.isAmbientActive,
+                                    isTransparentPlayerBackdrop = transparentPlayerBackdrop
+                                )
+                            ) {
+                                com.nuvio.tv.ui.components.HolidayAtmosphereOverlay(
+                                    enabled = holidayThemeEnabled,
+                                    showTopLights = com.nuvio.tv.ui.components.shouldRenderHomeHolidayLights(currentRoute),
+                                    seasonMode = holidaySeasonMode,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
                             val autoNextOverlay by externalPlaybackTracker.autoNextOverlay.collectAsState()
                             autoNextOverlay?.let { ov ->
                                 com.nuvio.tv.ui.screens.player.LoadingOverlay(
@@ -1493,10 +1534,11 @@ open class MainActivity : ComponentActivity() {
                             backgroundCacheKey = splashBackground.backgroundCacheKey,
                             skipGradient = splashBackground.skipGradient,
                             brandWordmarkRes = splashBackground.brandWordmarkRes,
+                            holidayThemeEnabled = holidayThemeEnabled,
+                            holidaySeasonMode = holidaySeasonMode,
                             modifier = Modifier.graphicsLayer { alpha = splashAlpha }
                         )
                     }
-                    val ambientUiState by ambientCoordinator.uiState.collectAsState()
                     if (ambientUiState.isAmbientActive) {
                         com.nuvio.tv.ambient.ui.AmbientScreen(
                             playerPool = ambientPlayerPool,

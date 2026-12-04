@@ -371,6 +371,9 @@
     <string name="appearance_app_dimmer_title">App Dimmer</string>
     <string name="appearance_app_dimmer_subtitle">Adjust overall app and video brightness across all screens and menus</string>
     <string name="appearance_app_dimmer_off">Off (100% Brightness)</string>
+    <string name="appearance_holiday_theme_title">Holiday Theme</string>
+    <string name="appearance_holiday_theme_subtitle">Glowing top lights on Home, light snow across menus, Holiday Nuvio splash screen, and a New Year\'s surprise (off during playback)</string>
+    <string name="appearance_holiday_theme_toggle">Enable Holiday Theme</string>
     <string name="player_dimmer_title">App Dimmer</string>
     <string name="player_dimmer_subtitle">Dim overall display brightness</string>
     <string name="cd_app_dimmer">App Dimmer</string>
@@ -2325,7 +2328,12 @@
     <string name="discover_loading">Loading...</string>
     <string name="discover_filter_type">Type</string>
     <string name="discover_filter_catalog">Catalog</string>
+    <string name="discover_filter_sort">Sort by</string>
     <string name="discover_filter_genre">Genre</string>
+    <string name="discover_christmas_movies">Christmas Movies</string>
+    <string name="discover_christmas_sort_recent">Recently Released</string>
+    <string name="discover_christmas_sort_popular">Most Popular</string>
+    <string name="discover_christmas_sort_top_rated">Top Rated</string>
     <string name="discover_select_catalog">Select</string>
     <string name="discover_genre_default">Default</string>
     <string name="discover_empty_no_catalog_title">Select a catalog</string>
