@@ -3,9 +3,10 @@ package com.nuvio.tv.core.control
 import android.content.Context
 import com.nuvio.tv.core.ai.AiManager
 import com.nuvio.tv.core.ai.ThematicChannelGenerator
-import com.nuvio.tv.core.livetv.AiBroadcastNetwork
-import com.nuvio.tv.core.livetv.AiBroadcastTuneCoordinator
 import com.nuvio.tv.core.playlist.PlaylistItem
+import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
+import com.nuvio.tv.retrotv.ui.RetroTvSessionState
+import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.core.playlist.PlaylistManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -81,24 +82,15 @@ class AiOperatorEngine @Inject constructor(
 
     private suspend fun handleTuneChannel(intent: ParsedIntent, originalPrompt: String): CommandResult {
         val query = intent.channelQuery ?: intent.title ?: originalPrompt
-        val channels = AiBroadcastNetwork.resolveChannels(context)
-        val normalized = query.lowercase()
-        val match = channels.firstOrNull { ch ->
-            normalized.contains(ch.number.lowercase()) ||
-                normalized.contains(ch.name.lowercase()) ||
-                normalized.contains(ch.callSign.lowercase()) ||
-                normalized.contains(ch.id.lowercase())
-        } ?: AiBroadcastNetwork.findChannelById(context, query)
-
+        val match = RetroChannelCatalog.findChannelByQuery(query)
         return if (match != null) {
-            AiBroadcastTuneCoordinator.tuneAiChannel(
-                context = context,
-                channelId = match.id,
-                startFromBeginning = false,
-                justPlayCoordinator = justPlayCoordinator
-            )
+            RetroTvSessionState.requestTuneChannel(match.formattedNumber)
+            if (!RetroTvSessionState.isActive) {
+                navigationCommander.navigateTo(Screen.LiveTv.route)
+            }
+            CommandResult.Success("Tuned Retro TV CH ${match.formattedNumber} — ${match.name}")
         } else {
-            CommandResult.Unavailable("No AI Broadcast channel matched '$query'")
+            CommandResult.Unavailable("No Retro TV channel matched '$query'")
         }
     }
 

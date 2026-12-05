@@ -13,9 +13,9 @@ import com.nuvio.tv.core.control.PlayerPlaybackBridge
 import com.nuvio.tv.core.control.QueueItemSnapshot
 import com.nuvio.tv.core.control.QueueSnapshot
 import com.nuvio.tv.core.control.RemoteControlSettingsDataStore
-import com.nuvio.tv.core.livetv.AiBroadcastNetwork
-import com.nuvio.tv.core.livetv.LiveTvManager
 import com.nuvio.tv.core.music.EclipseAudioPlayer
+import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
+import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
 import com.nuvio.tv.core.music.EclipseTrack
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.playlist.PlaylistItem
@@ -707,25 +707,18 @@ class NuvioControlServer(
     }
 
     private fun handleLiveTvChannels(): Response {
-        LiveTvManager.refreshAiChannels(context)
         val nowMs = System.currentTimeMillis()
-        val channels = LiveTvManager.channels.value.map { ch ->
-            val nowProgTitle = ch.aiConfigId?.let { cfgId ->
-                AiBroadcastNetwork.findChannelById(context, cfgId)?.let { cfg ->
-                    AiBroadcastNetwork.buildScheduleForChannel(cfg, nowMs, slotCount = 1)
-                        .firstOrNull { it.isOnAirNow }
-                        ?.program?.title
-                }
-            } ?: ch.currentProgram.title
+        val channels = RetroChannelCatalog.buildDial(nowMs = nowMs).map { ch ->
+            val nowProgTitle = BroadcastClockEngine.resolveNow(ch, nowMs)?.clip?.title
             mapOf(
                 "id" to ch.id,
-                "number" to ch.number,
+                "number" to ch.formattedNumber,
                 "name" to ch.name,
-                "callSign" to (ch.callSign ?: ""),
-                "category" to ch.category.name,
-                "isAiNetwork" to ch.isAiNetwork,
-                "djHostName" to ch.djHostName,
-                "nowPlaying" to (nowProgTitle.takeIf { it.isNotBlank() } ?: ch.tagline)
+                "callSign" to ch.callSign,
+                "category" to ch.category,
+                "isAiNetwork" to ch.isHoliday,
+                "djHostName" to null,
+                "nowPlaying" to (nowProgTitle ?: ch.tagline)
             )
         }
         return jsonResponse(gson.toJson(mapOf("channels" to channels)))

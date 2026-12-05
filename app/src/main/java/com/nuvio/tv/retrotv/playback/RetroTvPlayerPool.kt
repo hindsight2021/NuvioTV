@@ -1,0 +1,198 @@
+package com.nuvio.tv.retrotv.playback
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultAllocator
+import com.nuvio.tv.data.local.PlayerSettingsDataStore
+import com.nuvio.tv.data.trailer.TrailerPlaybackSource
+import com.nuvio.tv.data.trailer.YoutubeChunkedDataSourceFactory
+import com.nuvio.tv.retrotv.model.RetroPlayerSlot
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Dual-slot [ExoPlayer] pool dedicated exclusively to Retro TV.
+ *
+ * - Completely isolated from the main player, Continue Watching, Trakt, and Simkl.
+ * - Lazily allocates players ONLY when Retro TV is opened.
+ * - Caps resolution to 720p (480p on low-RAM devices) and buffer memory to 24–32 MB per slot
+ *   for authentic 90s broadcast feel and lightning-fast channel lock.
+ * - [releaseAll] immediately frees both ExoPlayers and all hardware MediaCodec handles on exit.
+ */
+@Singleton
+@OptIn(UnstableApi::class)
+class RetroTvPlayerPool @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val playerSettingsDataStore: PlayerSettingsDataStore
+) {
+    companion object {
+        private const val TAG = "RetroTvPlayerPool"
+        private const val LOW_RAM_BUFFER_BYTES = 24 * 1024 * 1024
+        private const val STANDARD_BUFFER_BYTES = 32 * 1024 * 1024
+        private const val ALLOCATION_SIZE = 65_536
+    }
+
+    private val lock = Any()
+    private var playerA: ExoPlayer? = null
+    private var playerB: ExoPlayer? = null
+
+    @Volatile
+    private var cachedForceNative: Boolean = false
+
+    @Volatile
+    private var forceNativeLoaded: Boolean = false
+
+    val preferredMaxVideoHeight: Int
+        get() = if (MemoryBudget.isLowRamTier) 480 else 720
+
+    private fun ensureForceNativeLoaded() {
+        if (forceNativeLoaded) return
+        forceNativeLoaded = true
+        cachedForceNative = runCatching {
+            runBlocking(Dispatchers.IO) {
+                playerSettingsDataStore.nuvioPerformanceModeEnabled.first()
+            }
+        }.getOrDefault(false)
+    }
+
+    fun getPlayer(slot: RetroPlayerSlot): ExoPlayer {
+        synchronized(lock) {
+            val existing = when (slot) {
+                RetroPlayerSlot.SLOT_A -> playerA
+                RetroPlayerSlot.SLOT_B -> playerB
+            }
+            if (existing != null) return existing
+
+            val created = buildPlayer()
+            when (slot) {
+                RetroPlayerSlot.SLOT_A -> playerA = created
+                RetroPlayerSlot.SLOT_B -> playerB = created
+            }
+            return created
+        }
+    }
+
+    fun peekPlayer(slot: RetroPlayerSlot): ExoPlayer? = synchronized(lock) {
+        when (slot) {
+            RetroPlayerSlot.SLOT_A -> playerA
+            RetroPlayerSlot.SLOT_B -> playerB
+        }
+    }
+
+    fun stopSlot(slot: RetroPlayerSlot) {
+        synchronized(lock) {
+            val player = when (slot) {
+                RetroPlayerSlot.SLOT_A -> playerA
+                RetroPlayerSlot.SLOT_B -> playerB
+            } ?: return
+            runCatching {
+                player.playWhenReady = false
+                player.stop()
+                player.clearMediaItems()
+            }.onFailure { Log.w(TAG, "Failed stopping $slot", it) }
+        }
+    }
+
+    fun stopAll() {
+        stopSlot(RetroPlayerSlot.SLOT_A)
+        stopSlot(RetroPlayerSlot.SLOT_B)
+    }
+
+    /**
+     * Releases BOTH ExoPlayer instances so zero hardware decoders or RAM remain allocated
+     * after leaving Retro TV. Subsequent calls to [getPlayer] lazily recreate fresh players.
+     */
+    fun releaseAll() {
+        synchronized(lock) {
+            listOf(playerA, playerB).forEach { player ->
+                if (player != null) {
+                    runCatching {
+                        player.playWhenReady = false
+                        player.stop()
+                        player.clearMediaItems()
+                        player.release()
+                    }.onFailure { Log.w(TAG, "Failed releasing RetroTv ExoPlayer", it) }
+                }
+            }
+            playerA = null
+            playerB = null
+            Log.d(TAG, "Released all RetroTv ExoPlayers")
+        }
+    }
+
+    fun buildMediaSource(source: TrailerPlaybackSource): MediaSource {
+        val dataSourceFactory = YoutubeChunkedDataSourceFactory()
+        val factory = DefaultMediaSourceFactory(dataSourceFactory)
+        val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.videoUrl)))
+        val audioUrl = source.audioUrl
+        return if (!audioUrl.isNullOrBlank()) {
+            val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(audioUrl)))
+            MergingMediaSource(videoSource, audioSource)
+        } else {
+            videoSource
+        }
+    }
+
+    private fun buildPlayer(): ExoPlayer {
+        ensureForceNativeLoaded()
+        val isLowRam = MemoryBudget.isLowRamTier
+        val targetBytes = if (isLowRam) LOW_RAM_BUFFER_BYTES else STANDARD_BUFFER_BYTES
+        val maxHeight = preferredMaxVideoHeight
+
+        val loadControlBuilder = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 8_000,
+                /* maxBufferMs = */ 25_000,
+                /* bufferForPlaybackMs = */ 600,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_500
+            )
+            .setTargetBufferBytes(targetBytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+
+        if (cachedForceNative) {
+            loadControlBuilder.setAllocator(
+                DefaultAllocator(
+                    /* trimOnReset = */ true,
+                    /* individualAllocationSize = */ ALLOCATION_SIZE,
+                    /* initialAllocationCount = */ 0,
+                    /* forceNativeAllocation = */ true
+                )
+            )
+        }
+
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(
+                buildUponParameters()
+                    .setMaxVideoSize(maxHeight * 16 / 9, maxHeight)
+                    .setForceLowestBitrate(false)
+            )
+        }
+
+        return ExoPlayer.Builder(context)
+            .setLoadControl(loadControlBuilder.build())
+            .setTrackSelector(trackSelector)
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+            .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_OFF
+                videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+            }
+    }
+}

@@ -2362,10 +2362,10 @@
     <string name="nav_movies">Movies</string>
     <string name="nav_series">Series</string>
     <string name="nav_settings">Settings</string>
-    <string name="nav_live_tv">Live TV</string>
+    <string name="nav_live_tv">Retro TV</string>
     <string name="nav_calendar">Calendar</string>
-    <string name="layout_live_tv">Live TV Guide</string>
-    <string name="layout_live_tv_sub">Show Canadian Bell Fibe TV channel lineup with live EPG and instant tuning in sidebar</string>
+    <string name="layout_live_tv">Retro TV (90s Channel Surfing)</string>
+    <string name="layout_live_tv_sub">Show 90s CRT Retro TV in sidebar — YouTube-powered surfing with zero Continue Watching or Trakt/Simkl history</string>
     <string name="layout_calendar">Upcoming Calendar</string>
     <string name="layout_calendar_sub">Show upcoming TV &amp; movie releases with digital streaming dates powered by Simkl</string>
     <string name="layout_hero_landscape">Hero in Landscape Layout</string>

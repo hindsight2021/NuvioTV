@@ -2,10 +2,9 @@ package com.nuvio.tv.core.control
 
 import android.content.Context
 import com.nuvio.tv.core.ai.ThematicChannelGenerator
-import com.nuvio.tv.core.livetv.AiBroadcastNetwork
-import com.nuvio.tv.core.livetv.AiBroadcastTuneCoordinator
-import com.nuvio.tv.core.livetv.LiveTvManager
 import com.nuvio.tv.core.music.EclipseAudioPlayer
+import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
+import com.nuvio.tv.retrotv.ui.RetroTvSessionState
 import com.nuvio.tv.core.playlist.PlaylistItem
 import com.nuvio.tv.core.playlist.PlaylistManager
 import com.nuvio.tv.ui.navigation.Screen
@@ -164,36 +163,13 @@ class AppCommandBus @Inject constructor(
             is AppCommand.TuneLiveChannel -> {
                 dropScreensaver()
                 eclipseAudioPlayer?.pauseForVideo()
-                val aiConfig = AiBroadcastNetwork.findChannelById(context, command.channelId)
-                if (aiConfig != null) {
-                    AiBroadcastTuneCoordinator.tuneAiChannel(
-                        context = context,
-                        channelId = aiConfig.id,
-                        startFromBeginning = command.startFromBeginning,
-                        justPlayCoordinator = justPlayCoordinator
-                    )
-                } else {
-                    val channel = LiveTvManager.getChannelById(command.channelId)
-                        ?: return CommandResult.Unavailable("Channel not found: ${command.channelId}")
-                    val url = channel.streamUrl
-                    if (!url.isNullOrBlank()) {
-                        navigationCommander.navigateTo(
-                            Screen.Player.createRoute(
-                                streamUrl = url,
-                                title = channel.name,
-                                contentName = channel.currentProgram.title,
-                                contentType = "live",
-                                poster = channel.currentProgram.posterUrl,
-                                backdrop = channel.currentProgram.backdropUrl,
-                                videoId = channel.id
-                            )
-                        )
-                        CommandResult.Success("Tuned ${channel.name}")
-                    } else {
-                        LiveTvManager.tuneToChannel(context, channel)
-                        CommandResult.Success("Launched ${channel.name}")
-                    }
+                val match = RetroChannelCatalog.findChannelByQuery(command.channelId)
+                    ?: return CommandResult.Unavailable("Retro TV channel not found: ${command.channelId}")
+                RetroTvSessionState.requestTuneChannel(match.formattedNumber)
+                if (!RetroTvSessionState.isActive) {
+                    navigationCommander.navigateTo(Screen.LiveTv.route)
                 }
+                CommandResult.Success("Tuned Retro TV CH ${match.formattedNumber} (${match.name})")
             }
 
             // --- Thematic channel commands ---

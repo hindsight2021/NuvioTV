@@ -224,13 +224,13 @@ nav#tabs button .ico{font-size:17px;line-height:1}
           <button class="chip" data-screen="home" type="button">Home</button>
           <button class="chip" data-screen="search" type="button">Search</button>
           <button class="chip" data-screen="library" type="button">Library</button>
-          <button class="chip" data-screen="livetv" type="button">Live TV &amp; AI Guide</button>
+          <button class="chip" data-screen="livetv" type="button">Retro TV (90s CRT)</button>
           <button class="chip" data-screen="settings" type="button">Settings</button>
         </div>
       </div>
 
       <div class="card">
-        <div class="label"><span>AI Broadcast &amp; Live Channels</span><button id="livetv-refresh" type="button" class="sm">Refresh</button></div>
+        <div class="label"><span>Retro TV Dial &amp; Holiday Channels</span><button id="livetv-refresh" type="button" class="sm">Refresh</button></div>
         <div id="livetv-list" class="chips"></div>
       </div>
     </div>

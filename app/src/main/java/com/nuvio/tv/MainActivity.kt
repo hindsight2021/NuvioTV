@@ -410,7 +410,8 @@ open class MainActivity : ComponentActivity() {
         ambientIdleController.setPlaybackActiveProvider {
             playerPlaybackBridge.playbackSnapshot.value != null ||
                 externalPlaybackTracker.pendingMetadata != null ||
-                trailerPlayerPool.isPlaying
+                trailerPlayerPool.isPlaying ||
+                com.nuvio.tv.retrotv.ui.RetroTvSessionState.isActive
         }
         ambientIdleController.start {
             ambientCoordinator.startAmbient()
@@ -1194,9 +1195,6 @@ open class MainActivity : ComponentActivity() {
                             if (separateMoviesTvEnabled) {
                                 add("home_tv")
                                 add("home_movies")
-                            }
-                            if (liveTvEnabled) {
-                                add(Screen.LiveTv.route)
                             }
                             if (calendarEnabled) {
                                 add(Screen.Calendar.route)

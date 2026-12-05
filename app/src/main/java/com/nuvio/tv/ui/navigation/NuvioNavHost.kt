@@ -1399,41 +1399,12 @@ private fun PlaybackNavHost(
         }
 
         composable(Screen.LiveTv.route) {
-            val liveTvContext = androidx.compose.ui.platform.LocalContext.current
-            val liveTvScope = androidx.compose.runtime.rememberCoroutineScope()
-            com.nuvio.tv.ui.screens.livetv.LiveTvScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onPlayChannelStream = { channel ->
-                    val streamUrl = channel.streamUrl ?: return@LiveTvScreen
-                    if (channel.isAiNetwork || com.nuvio.tv.core.livetv.AiBroadcastNetwork.isAiBroadcastUrl(streamUrl)) {
-                        liveTvScope.launch {
-                            com.nuvio.tv.core.livetv.AiBroadcastTuneCoordinator.tuneAiChannel(
-                                context = liveTvContext,
-                                channelId = channel.id,
-                                startFromBeginning = false
-                            )
+            com.nuvio.tv.retrotv.ui.RetroTvScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Home.route) {
+                            launchSingleTop = true
                         }
-                        return@LiveTvScreen
-                    }
-                    navController.navigate(
-                        Screen.Player.createRoute(
-                            streamUrl = streamUrl,
-                            title = channel.name,
-                            contentName = channel.currentProgram.title,
-                            contentType = "live",
-                            poster = channel.currentProgram.posterUrl,
-                            backdrop = channel.currentProgram.backdropUrl,
-                            videoId = channel.id
-                        )
-                    )
-                },
-                onTuneAiChannel = { channel, startFromBeginning ->
-                    liveTvScope.launch {
-                        com.nuvio.tv.core.livetv.AiBroadcastTuneCoordinator.tuneAiChannel(
-                            context = liveTvContext,
-                            channelId = channel.id,
-                            startFromBeginning = startFromBeginning
-                        )
                     }
                 }
             )

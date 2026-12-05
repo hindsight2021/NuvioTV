@@ -1,6 +1,5 @@
 package com.nuvio.tv.core.control
 
-import com.nuvio.tv.core.livetv.AiBroadcastTuneCoordinator
 import com.nuvio.tv.core.player.NextEpisodePreWarmer
 import com.nuvio.tv.domain.model.ProxyHeaders
 import com.nuvio.tv.domain.model.Stream
@@ -109,12 +108,6 @@ class PlayerPlaybackBridge @Inject constructor(
                     )
                 }.collect { snapshot ->
                     _playbackSnapshot.value = snapshot
-                    if (snapshot.isPlaying && !snapshot.isBuffering) {
-                        val pendingSeek = AiBroadcastTuneCoordinator.consumePendingSeekIfMatches(snapshot.contentId)
-                        if (pendingSeek != null && pendingSeek > 0L) {
-                            controller.onEvent(PlayerEvent.OnSeekTo(pendingSeek))
-                        }
-                    }
                 }
             }
         }
@@ -167,7 +160,6 @@ class PlayerPlaybackBridge @Inject constructor(
                 }
 
                 AppCommand.Stop -> {
-                    AiBroadcastTuneCoordinator.clearOnAir()
                     controller.stopAndRelease()
                     navigationCommander.popBack()
                     CommandResult.Success()
