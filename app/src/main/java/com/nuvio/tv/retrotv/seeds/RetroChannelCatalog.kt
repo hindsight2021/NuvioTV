@@ -1,0 +1,803 @@
+package com.nuvio.tv.retrotv.seeds
+
+import com.nuvio.tv.retrotv.model.RetroChannel
+import com.nuvio.tv.retrotv.model.RetroChannelKind
+import com.nuvio.tv.retrotv.model.RetroClip
+import com.nuvio.tv.retrotv.model.RetroSeasonMode
+import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
+
+/**
+ * 45-channel 1980s/1990s Retro Cable TV & Seasonal Holiday catalog backed by 430+ verified
+ * YouTube broadcast archives and 7 zero-latency procedural fake channels.
+ *
+ * In Holiday season (Nov 15 – Jan 5) or Holiday override, 13 dedicated Christmas channels
+ * (Movies, Sitcoms, Stop-Motion, Toy Ads, Nick/Disney Christmas, MTV Pop Christmas, Jazz
+ * Vinyl, Holiday Game Shows, Golden Age Variety, Winter Village, Specials, Ads & Toons,
+ * WPIX Yule Log) are richly interleaved with 25 classic 80s/90s channels. On Jan 6 it
+ * automatically transitions to the Classic 90s lineup with the Christmas Vault on CH 25.
+ */
+object RetroChannelCatalog {
+
+    private val xmasSpecialsClips = listOf(
+        RetroClip("CmSMHEYPw5Y", "Over 8 hours of 1980s Christmas Commercials", 31065, "80s/90s"),
+        RetroClip("p2L3fTuH8t0", "3 Hours of Retro Christmas Horror Anthology TV With Commercials (1980s199...", 10694, "80s/90s"),
+        RetroClip("aMby6mX8Q2g", "80's 90s Christmas Cartoon Compilation with commercials and bumpers |", 13299, "80s/90s"),
+        RetroClip("VzIttv2eyy0", "MTV Christmas EVE with commercials and bumps | 1982", 7543, "1982"),
+        RetroClip("KXPMH_u6Z8w", "Abc/Fox Family 25 Days of Christmas | 1998 | Full Episodes With Commercials", 14661, "1998"),
+        RetroClip("ixCCEp2wr0o", "Christmas Cartoons From The 1980's!!", 11012, "1980"),
+        RetroClip("IRbgaWKSvWE", "8 Hours MARATHON of Christmas Specials! with Vintage Holiday Retro X-Mas...", 30088, "80s/90s"),
+        RetroClip("aemC50UeX1o", "Remembering the 90s: The Year in Christmas, 1992", 5735, "1992"),
+        RetroClip("OpU00y0cM6U", "The Most Aired Christmas Specials on HBO in the 1980s.", 447, "80s/90s"),
+        RetroClip("ftyhHQjnScE", "25 Christmas TV Specials From the 1960s | That No Longer Exist", 1774, "80s/90s"),
+        RetroClip("Mzw1I06DcXw", "The 10 Greatest Christmas TV Episodes of All Time! (Perfect Holiday TV)", 1248, "80s/90s"),
+        RetroClip("MCbCye_z6Xk", "Retro Christmas TV Commercials: 1978-2005", 3200, "1978")
+    )
+    private val xmasCommercialsClips = listOf(
+        RetroClip("hYkiqjhtzgE", "Old Christmas Commercials from the 1990's | Travel Back in Time", 1337, "1990"),
+        RetroClip("zX5qoPlgIg8", "Christmas Commercials from the 90s Compilation", 4339, "80s/90s"),
+        RetroClip("HfVDpOL3gbk", "The BEST 90s Christmas Commercials (Mega Pack!)", 6612, "80s/90s"),
+        RetroClip("2uRke1NcCG8", "10+ Hours of Vintage Christmas Commercials - 1300 Ads - No Repeats. 1960s...", 37204, "80s/90s"),
+        RetroClip("EwbfEJMWZIA", "Christmas Commercials from the 90s Compilation", 4435, "80s/90s"),
+        RetroClip("VgazcJhCwQU", "90s Christmas Commercials | Holiday Nostalgia Marathon", 4861, "80s/90s"),
+        RetroClip("u_KxHUEmg_E", "1980s VINTAGE CHRISTMAS TELEVISION COMMERCIALS", 2550, "80s/90s"),
+        RetroClip("AVw2cW3u38g", "6 Hours of 80s Christmas Commercials", 21405, "80s/90s"),
+        RetroClip("nxUkP7kb4q8", "1 hour of 80's Christmas Commercials", 3613, "80s/90s"),
+        RetroClip("4q30XrLNkKw", "70s & 80s Christmas Commercials Part 1", 2804, "80s/90s"),
+        RetroClip("cWDipuRg8W8", "120 Minutes Of 1980s Christmas Commercials", 7395, "80s/90s"),
+        RetroClip("7CXT_vISgFc", "RAD 90s Toy Commercials!! (Vol. 1)", 815, "80s/90s")
+    )
+    private val xmasCartoonsClips = listOf(
+        RetroClip("cu-x-WbjmS8", "Classic Oldies Christmas Cartoons: A 1930s1940s Holiday Collection of Car...", 4012, "80s/90s"),
+        RetroClip("46JnWfWAiic", "Classic Christmas Cartoons #vintage #cartoon #old #christmas #movie", 7098, "80s/90s"),
+        RetroClip("IJ3SFd8vsq4", "Classic Christmas Movies [Compilation] | MEGA CLASSIC CHRISTMAS COMPILATI...", 9131, "80s/90s"),
+        RetroClip("oGsWQhRlVVw", "Best Christmas Cartoon Movies For Children 2015 /Mickey, Donald Duck, Chi...", 4047, "80s/90s"),
+        RetroClip("W3RcSp0hvrc", "THE NIGHT BEFORE CHRISTMAS (1933) Disney Silly Symphony", 474, "80s/90s"),
+        RetroClip("tJb0HXH4ZFw", "LOONEY TUNES CHRISTMAS CARTOONS COMPILATION (4 Hours): Santa Claus, Rudolph", 11967, "80s/90s"),
+        RetroClip("rr3CXEZ3Pfw", "Christmas Cartoons from the 1980s 3 Hours of Classic Holiday Nostalgia!", 10745, "80s/90s"),
+        RetroClip("-x7Pr5wgz78", "NICKELODEON 90s/2000s CHRISTMAS LINEUP | FULL Episodes with Commercials |...", 12917, "80s/90s"),
+        RetroClip("ipMIgN09aeo", "ABC 90s/2000s CHRISTMAS SATURDAY MORNING CARTOONS | FULL Episodes with Co...", 13745, "80s/90s"),
+        RetroClip("LRcVZi-x3bw", "Cabbage Patch Kids' First Christmas Special (1984) | Original ABC Broadca...", 1955, "1984"),
+        RetroClip("hmNyAZZZMnA", "Vintage Christmas Cartoons from the 80's with original commercials", 10356, "80s/90s"),
+        RetroClip("gKd5b10FUzM", "Vintage Christmas Village Animated Screensaver with Snowmen and Children...", 14401, "80s/90s")
+    )
+    private val xmasMusicClips = listOf(
+        RetroClip("JC-mqVvjf9Q", "Classic Christmas Songs & Fireside Dean Martin, Bing Crosby, Frank Sinatr...", 6480, "Classic"),
+        RetroClip("_4eBFv5U6Xw", "Classic Christmas Songs & Carols Bing Crosby, Frank Sinatra, Nat king Col...", 6403, "Classic"),
+        RetroClip("3tB9v3GAAig", "Top 20 Most Legendary Christmas Songs of All Time! | Vintage Holiday Vibe...", 43125, "Classic"),
+        RetroClip("W4TGp94HBe4", "Top All Time Greatest Christmas Songs Timeless Holiday Classics 4K Ultima...", 29741, "Classic"),
+        RetroClip("KLjwysUBSJs", "A good hour of good old classic christmas songs", 4086, "Classic"),
+        RetroClip("cEooMIoUu7c", "Christmas Classics 2026 Best Old Christmas Songs | Bing Crosby, Frank Sin...", 5873, "Classic"),
+        RetroClip("nJ6cCgBrd9Y", "2 HOURS Classic Christmas Song with Fireplace Bing Crosby, Frank Sinatra,...", 6881, "Classic"),
+        RetroClip("WfuZv0uTXaM", "cozy fireplace crackling, christmas ambience and you're listening to vint...", 21267, "Classic"),
+        RetroClip("hOHW8uX1QwQ", "1950's vintage christmas with oldies playing in another room (crackling f...", 13173, "1950"),
+        RetroClip("pdpdqVxHAck", "a 1950s living room with a fireplace on a snowy christmas | winter oldies...", 9819, "Classic"),
+        RetroClip("3WsufJe4YN8", "Classic Christmas Music with a Fireplace and Beautiful Background Classic...", 7201, "Classic"),
+        RetroClip("y42moiz5CQ4", "Vintage Christmas Classics Bing Crosby, Frank Sinatra, Nat King Cole, Dea...", 6246, "Classic")
+    )
+    private val xmasYuleLogClips = listOf(
+        RetroClip("00DZPdEI3Z4", "WPIX Yule Log", 14308, "WPIX"),
+        RetroClip("8-Qx2kpTImA", "Classic Christmas Music with an Amazing Fireplace and Beautiful Backgroun...", 21622, "WPIX"),
+        RetroClip("q5x31Watsos", "Traditional Christmas Music Fireplace Victorian Christmas Carols Instrume...", 43200, "WPIX"),
+        RetroClip("VnkIt5AlPvA", "A Cozy Fireplace with Timeless Christmas Music", 18252, "WPIX"),
+        RetroClip("aFF35zv6g38", "Classic Christmas Music with a Fireplace and Beautiful Background Classic...", 7201, "WPIX"),
+        RetroClip("18Fy0OZ-T1E", "Best Classic Christmas Songs of All Time [Original] Christmas Music Playl...", 11443, "WPIX"),
+        RetroClip("5d647cJBGac", "The Coziest Christmas Playlist On YouTube (No AI)", 3626, "WPIX"),
+        RetroClip("PKmFw4eYYbY", "Smooth Christmas Jazz (NO MID-ROLL ADS) Fireplace Glow, Snowy Windows & H...", 22680, "WPIX"),
+        RetroClip("frFtCNEQiI8", "No AdsCozy Christmas Ambience With Falling Snow & Crackling Fireplace For...", 29235, "WPIX"),
+        RetroClip("SO_PdDmUdxI", "Let It Snow on Trolley Lane Vintage Christmas Jazz & Fireplace Ambience w...", 12535, "WPIX"),
+        RetroClip("Bj6yPSoQCDk", "Vintage Christmas Fireplace Ambience Smooth Piano Jazz & Crackling Fire f...", 12736, "WPIX"),
+        RetroClip("a5MkQi86E0I", "Silent Snowy Christmas Night 1940s with oldies playing in another room Re...", 42899, "WPIX")
+    )
+    private val xmasMoviesClips = listOf(
+        RetroClip("XM7CHL9XQa8", "Miracle on 34th Street (1947 Full Movie)", 5800, "1947"),
+        RetroClip("vKbK-R5jsSI", "A Christmas Carol: Scrooge (1951 Alastair Sim Full Movie)", 5192, "1951"),
+        RetroClip("h4aowWANoXg", "Scrooge (1970 Albert Finney Musical Full Movie)", 6840, "1970"),
+        RetroClip("Tvs6H7JvDPA", "A Christmas Carol (1984 George C. Scott Full Movie)", 6069, "1984"),
+        RetroClip("WIn1SFsu3K4", "A Christmas Carol (1999 Patrick Stewart Full Movie)", 5622, "1999"),
+        RetroClip("y4CKmmikN0s", "Laurel & Hardy: March of the Wooden Soldiers (1934 Full Movie)", 4627, "1934"),
+        RetroClip("bW1P4w2W4XQ", "Beyond Tomorrow (1940 Classic Christmas Full Movie)", 5002, "1940"),
+        RetroClip("FCtbEKOI1kI", "The Little Princess (1939 Shirley Temple Full Movie)", 5567, "1939"),
+        RetroClip("3ZOV4YhquXI", "Meet John Doe (1941 Frank Capra Full Movie)", 7373, "1941"),
+        RetroClip("ecaUTGRlP9o", "The Great Rupert (1950 Jimmy Durante Christmas Full Movie)", 5129, "1950"),
+        RetroClip("raUJEeQqYPw", "Miracle on 34th Street (1955 TV Movie)", 2760, "1955"),
+        RetroClip("THnRZDi4-jU", "Santa Claus (1959 Classic Holiday Fantasy Full Movie)", 5617, "1959"),
+        RetroClip("L4SZyeUGSM4", "Santa Claus Conquers the Martians (1964 Full Movie)", 4800, "1964"),
+        RetroClip("sd_NklaAc4w", "MST3K 321: Santa Claus Conquers the Martians", 5820, "1991"),
+        RetroClip("zUojzFfje68", "One Snowy Christmas (Family Holiday Full Movie)", 5007, "Classic"),
+        RetroClip("GCr6jAdUe1U", "Holiday Hope in Hard Times (Christmas Full Movie)", 3801, "Classic")
+    )
+    private val xmasSitcomsClips = listOf(
+        RetroClip("zsN0W3NPPAE", "Nick@Nite 6 Hour Christmas Nite 90's Broadcast Reimagined", 18082, "80s/90s"),
+        RetroClip("oxgsQdxF4qE", "Daves Archives Annual Christmas Special | 45 Minutes of 80s & 90s Holiday...", 2655, "80s/90s"),
+        RetroClip("gRRYDAVyDto", "TGIF Christmas 1993", 321, "1993"),
+        RetroClip("5gciAOftNv8", "TGIF Christmas 1993 - Remember When", 1026, "1993"),
+        RetroClip("0XX0dgyHHgE", "1992 ABC Christmas - TGIF - Making of Muppets Christmas Carol - Disney Se...", 2048, "1992"),
+        RetroClip("D6qWwemsn-I", "1997 TGIF Magic Special (ABC) | Full Broadcast w/ Original Commercials", 4150, "1997"),
+        RetroClip("2lx2w-FDP6Q", "Nick@Nite 90's Broadcast Reimagined Volume 14", 14338, "80s/90s"),
+        RetroClip("SX8AJDmwDQI", "Nick@Nite 6 Hour Christmas Nite 90's Broadcast Reimagined", 16024, "80s/90s"),
+        RetroClip("tbOIi69dUPI", "Nick@Nite Christmas at Grandma's 1991 Broadcast Reimagined", 14093, "1991"),
+        RetroClip("FrrKUoLFKcY", "Nick@Nite 90's Broadcast Reimagined Christmas Marython Season 1", 21598, "80s/90s")
+    )
+    private val xmasStopMotionClips = listOf(
+        RetroClip("ok5M1-qVEDQ", "Santa Claus Is Comin' to Town - 4k - Full Movie - 1970 - ABC", 3043, "1970"),
+        RetroClip("kW-2EJKKuN0", "All 17 Rankin/Bass Christmas Specials Ranked (#1 Will Make You Cry)", 2135, "Classic"),
+        RetroClip("h9hdOorXKCc", "The History of Rankin and Bass Christmas Specials", 991, "Classic"),
+        RetroClip("olac7d3fw8E", "Ranking All 18 Rankin Bass Christmas Specials", 3798, "Classic"),
+        RetroClip("K_vxZQlA3Yc", "Top Christmas Specials Too Weird to Make Today", 1461, "Classic"),
+        RetroClip("mndX-k2Rt4k", "Claymation Christmas Celebration", 1468, "Classic"),
+        RetroClip("5s9ex1QY1xw", "A Christmas Gift (1981) Claymation, Animated Film", 525, "1981"),
+        RetroClip("9_ClQblh988", "Davey and Goliath | Christmas Lost and Found | Full Episode", 1777, "Classic"),
+        RetroClip("NBa6M-euWbI", "A Claymation Christmas Night Vintage Holiday Ambience with Gentle Winter...", 28801, "Classic"),
+        RetroClip("8w-0iDZlJNY", "Rankin & Bass: The Art of Animagic | Stop-Motion Christmas Classics", 516, "Classic")
+    )
+    private val xmasToysClips = listOf(
+        RetroClip("taww-dMWKUM", "Relive 500 Iconic 80s Christmas Commercials! Toys, Tech & Festive Ads Gal...", 13684, "80s/90s"),
+        RetroClip("7OqEDrMCOQI", "Epic Huge 80s/Early 90s Commercial Mix", 15217, "80s/90s"),
+        RetroClip("b7IgyMfBqDM", "Vintage 1980s Christmas Commercials - 500+ Retro Throwback Toy, Candy, Me...", 13684, "80s/90s"),
+        RetroClip("gspcv_r5DGE", "toys r us UK advert compilation", 386, "80s/90s"),
+        RetroClip("8kdDrtCAW3c", "Walking Through a 1985 Toys R Us at Christmas", 680, "1985"),
+        RetroClip("vkzwJ6oXRsQ", "Every Toys R Us Commercial Ever Made (1972-2026)", 3608, "1972"),
+        RetroClip("ZT8LVHV8gmM", "Toys R US 1980s Commercials Tv Ads", 1336, "80s/90s"),
+        RetroClip("hpoFrA4nDD8", "9 Minutes of Holiday Gaming Commercials from the 80s / 90s", 572, "80s/90s"),
+        RetroClip("eHtw1nADT_Y", "The Console Wars -- Christmas 1990", 304, "1990"),
+        RetroClip("cqa5YuV_Buo", "Sega Ultimate Commercials Tv Ads (Over 4 Hours)", 16433, "80s/90s")
+    )
+    private val xmasNickDisneyClips = listOf(
+        RetroClip("DIPWAtBJYJM", "A Holiday Retrospective into the Best Disney Channel Christmas Specials", 639, "90s"),
+        RetroClip("cPUnw_fJriw", "3+ hours of Christmas TV commercials from the 90s | 1990s holiday nostalg...", 11571, "90s"),
+        RetroClip("JdAozscTp-Y", "Retro Commercials Christmas Extravaganza!! 80s & 90s", 5122, "90s"),
+        RetroClip("rUDTCFWbejw", "90s Christmas TV Commercials | Ultimate Nostalgia Compilation", 6123, "90s"),
+        RetroClip("PZ5LWW6M0cU", "90s Christmas TV Commercials | Ultimate Nostalgia Compilation", 6123, "90s"),
+        RetroClip("Ghb1M8ly7g0", "FOX KIDS 1994-1995 SATURDAY MORNING CARTOONS | CHRISTMAS Episodes with Co...", 12265, "1994"),
+        RetroClip("6NZZIwbM7y8", "FOX KIDS 1996-1997 SATURDAY MORNING CARTOONS | CHRISTMAS Episodes with Co...", 12430, "1996"),
+        RetroClip("nn0FeZWeNms", "(December 25, 1993) Commercials during Fox Kids Christmas Party [FOX WKBD...", 4309, "1993"),
+        RetroClip("o_ujLEUBHLA", "Fox Kids Christmas Special | Commercial-Free", 8750, "90s"),
+        RetroClip("ZI5Zzn9lVKI", "Throwback 90s and 2000s Cartoon Network Christmas Promos & Bumpers", 530, "90s")
+    )
+    private val xmasMtvPopClips = listOf(
+        RetroClip("m8nX-wUZF2o", "Now That's What I Call Christmas (FULL ALBUM): Trying Out Your Presents", 6865, "80s/90s"),
+        RetroClip("IDeWr19aNL8", "Old Christmas Songs 50s 60s with Fireside Bing Crosby, Frank Sinatra, Nat...", 6356, "80s/90s"),
+        RetroClip("08YhLKB1b9E", "MTV Christmas Day with commercials and bumps | 1985", 10323, "1985"),
+        RetroClip("nlgvjalZ3FQ", "MTV Annual Christmas Videos 1981-86.", 1392, "1981"),
+        RetroClip("LecubLv36xU", "Christmas Day 1985 on BBC1 | Hour by Hour Nostalgia", 599, "1985"),
+        RetroClip("FgD0efmuT0Q", "Best old Christmas songs | A Christmas Advent playlist", 3654, "80s/90s"),
+        RetroClip("52p4L7f3DZQ", "Old Classic Christmas Songs All Time Vintage Old Christmas Playlist Class...", 4568, "80s/90s")
+    )
+    private val xmasJazzLoungeClips = listOf(
+        RetroClip("CmZu4Kr2AZ0", "Vintage Christmas Manor Cozy Christmas Jazz & Crackling Fireplace Ambienc...", 14295, "Classic"),
+        RetroClip("yUL_krTp0WE", "Christmas Jazz Music and Crackling Fireplace Ambience for a Peaceful Holiday", 43200, "Classic"),
+        RetroClip("JdjNJ4SmlyM", "Vintage Christmas Jazz | A Cozy Caf in the 1950s & Snowy Winter Nights", 11365, "Classic"),
+        RetroClip("kQ0LWl1o3oo", "Christmas in the Village | Vintage Christmas Jazz & Cozy Snowy Town Ambience", 9119, "Classic"),
+        RetroClip("7j3GtMN8lBc", "Charlie Brown Christmas Jazz Stroll Soft Jazz Music for Relaxation, Readi...", 6507, "Classic"),
+        RetroClip("xDhc-cJ-rkc", "Snoopy & Charlie Brown Christmas Jazz Holiday Jazz Music for Relaxing & W...", 6167, "Classic"),
+        RetroClip("fHWPWAIR5x0", "Charlie Brown Christmas with snow ambiance! Full album! over 3 hours of r...", 10796, "Classic"),
+        RetroClip("KOEU0h6nOG4", "Snoopys Peaceful Christmas Snow Ride Relaxing Christmas Jazz for Stress R...", 10826, "Classic"),
+        RetroClip("QF_HxpwthKY", "The Snoopy Show Cozy Winter Ambiance | Apple TV", 7208, "Classic"),
+        RetroClip("cjtYpc7toYs", "Waiting for Christmas with Snoopy Cozy Christmas Jazz by the Fireplace fo...", 12466, "Classic")
+    )
+    private val xmasGameShowsClips = listOf(
+        RetroClip("ACHWR-bQGSc", "Phillip Foreman's Top 25 Game Shows of All Time: Wheel of Fortune (Christ...", 1305, "80s/90s"),
+        RetroClip("A6C7BMd-RSE", "Wheel Of Fortune - December 25, 1986", 1255, "1986"),
+        RetroClip("AOkKNuapC-o", "Wheel of Fortune UK (22.12.1988) Christmas Special", 1465, "1988"),
+        RetroClip("-mhusKHDXv8", "The Last Analog Puzzle on Wheel of Fortune (Full Episode)", 1379, "80s/90s"),
+        RetroClip("enVyeoncp5E", "Wheel of Fortune with Chuck Woolery; aired on Christmas Day 1979", 1881, "1979"),
+        RetroClip("ebM1nc4Fpro", "Wheel of Fortune 2026 \$54,580 BIG WIN! | Amazing Full Episode | 3 Decembe...", 5959, "80s/90s"),
+        RetroClip("XNIYaq5F5tA", "The Price is Right | (Christmas 1990)", 2435, "1990"),
+        RetroClip("nWRob9SSxBU", "The Price is Right: Christmas Day 1979", 3600, "1979"),
+        RetroClip("og1Pp0GriQI", "The Price is Right | (Christmas 1992)", 2445, "1992"),
+        RetroClip("XT4H8uOP_g8", "The Price is Right | (Christmas 1991)", 2489, "1991")
+    )
+    private val xmasGoldenAgeClips = listOf(
+        RetroClip("idRzDE25t1w", "Bing Crosbys White Christmas - December 1, 1976", 1969, "1976"),
+        RetroClip("6PrsE1AJb0o", "Bing Crosby's Sun Valley Christmas Show TV Special 1973", 3517, "1973"),
+        RetroClip("QLcTEg4ybWQ", "Frank Sinatra & Bing Crosby: The Complete 1957 Holiday Special (Official...", 1564, "1957"),
+        RetroClip("FatS9od0cks", "Bing Crosby Hollywood Palace 1968 Christmas Special w/ Original Commercials", 3553, "1968"),
+        RetroClip("ftzoVer9IcE", "Bing Crosby's Merrie Olde Christmas (1977) - Enhanced - David Bowie / Sta...", 2941, "1977"),
+        RetroClip("hbe80kApBlc", "Bing Crosby & Fred Astaire 1975", 3495, "1975"),
+        RetroClip("Fg5NWK0mWjE", "Dean Martin & Frank Sinatra Family Christmas Show (1967) | Full Vintage H...", 2914, "1967"),
+        RetroClip("tiOGW5rE81M", "The Dean Martin Christmas Show 1967", 2967, "1967"),
+        RetroClip("y7UMlreMp-0", "Christmas with The Martins and The Sinatras - FULL EPISODE", 4169, "50s-70s"),
+        RetroClip("-LHl0zf09pE", "The Dean Martin Christmas Show 1968 - FULL EPISODE", 2895, "1968")
+    )
+    private val xmasWinterVillageClips = listOf(
+        RetroClip("fMbnQNtjfUc", "(NO ADS) A Peaceful Christmas Village & Vintage Train Calm Jazz, Cozy Caf...", 5587, "Cozy"),
+        RetroClip("QlXnOJXDHKc", "Take a Magical Christmas Train Through the Snowy Village (8 Hours)", 30452, "Cozy"),
+        RetroClip("h45oQSX7jTw", "Christmas Train Ambience Snowy Vintage Village & Relaxing Christmas Music", 7604, "Cozy"),
+        RetroClip("QjSDW1Ik0KE", "Christmas in a Snowy Village Vintage Classics from the 1940s1960s & Railw...", 12589, "Cozy"),
+        RetroClip("3oghnrprrbI", "Cozy 1950s Christmas: Main Street & Vintage Train Ride Oldies Jazz Holida...", 14403, "Cozy"),
+        RetroClip("9-YdS9pzl90", "Fall Asleep Quickly and Relax Crackling Fire and Gentle Snowstorm Sounds...", 28800, "Cozy"),
+        RetroClip("3PXUO_7Pj5o", "Winter Cozy Cabin in Snowfall with Crackling Fireplace Sound, Relaxing Wi...", 28801, "Cozy"),
+        RetroClip("1J0ZTEbewI4", "I Fell Asleep in 3 Minutes Inside a Blizzard Cabin", 43200, "Cozy"),
+        RetroClip("AUKrVrZNCVI", "Hidden Away From the Winter Storm Fireplace & Snowstorm Sounds | Blizzard...", 10832, "Cozy"),
+        RetroClip("peBWWaN0OfM", "[NO ADS] Cozy Christmas Fireplace & Howling Snowstorm Sounds Fall Asleep...", 36001, "Cozy")
+    )
+    private val xmasClassicTvClips = listOf(
+        RetroClip("L3_Et9hDcxo", "Beverly Hillbillies: Home for Christmas | Full Episode | Buddy Ebsen | Ir...", 1529, "50s-70s"),
+        RetroClip("1nMAkgOPCKw", "Classic TV Christmas Special The Beverly Hillbillies Holiday Celebration...", 2875, "50s-70s"),
+        RetroClip("y4Gh3C2AcYM", "Beverly Hillbillies Christmas | Christmas Episodes | Full Movie | A Hillb...", 4284, "50s-70s"),
+        RetroClip("X93syA8EEEg", "The Beverly Hillbillies 2026 The Week Before Christmas The Best Sitcom TV...", 11067, "50s-70s"),
+        RetroClip("jAQ8KHxb-e0", "The Dick Van Dyke Show - Season 3, Episode 13 - The Alan Brady Show Prese...", 1543, "50s-70s"),
+        RetroClip("TCYHVXhsz3U", "The Lucy Show Season 1 Episode 13.Together for Christmas", 1549, "50s-70s"),
+        RetroClip("gAzha8255I0", "The Lucy Show | S1 E13 | Together For Christmas (Full Episode)", 1367, "50s-70s"),
+        RetroClip("4MOmFy6XsaU", "I Love Lucy: \"The I Love Lucy Christmas Show\" (17 of 25) : Sitcom All Ye...", 2469, "50s-70s"),
+        RetroClip("q9WNjqD83UA", "The Lucy Show | Full Episodes | Classic TV Sitcom | Lucy the Choirmaster #38", 4321, "50s-70s"),
+        RetroClip("ag0q4iWzbuE", "The Lucy Show S04E13 Lucy, the Choirmaster", 1686, "50s-70s"),
+        RetroClip("LspdNyBOnMg", "The Lucy Show, Season 1 Episode 13 - 15 | Together for Christmas | Full E...", 3874, "50s-70s"),
+        RetroClip("8zClDxZLl4U", "Ozzie And Harriet Christmas Episodes Compilation Remastered HD", 7300, "50s-70s"),
+        RetroClip("czdQZxlI3Nc", "Festive Fun and Family Chaos! | Ricky Nelsons Holiday Cheer! | Ozzie & Ha...", 7343, "50s-70s"),
+        RetroClip("A_CMKsg5Jn0", "A Very Special Christmas Episode of BEWITCHED", 1596, "50s-70s"),
+        RetroClip("jXeuUvsATZc", "Merry Christmas! | Bewitched", 626, "50s-70s"),
+        RetroClip("PWakHbDvP3I", "Jeannie Fiddles The Christmas Fund | I Dream Of Jeannie", 311, "50s-70s"),
+        RetroClip("S5FwGkFQ_Uw", "The \"Hidden\" Gilligan's Island Christmas Episode You Probably Never Saw!", 475, "50s-70s"),
+        RetroClip("D51ypjawV4c", "GULLIGAN'S ISLAND CHRISTMAS PLAY PART 1", 1503, "50s-70s"),
+        RetroClip("FcNheswJSlk", "Amos 'N Andy - The Christmas Story (1952)", 1629, "1952"),
+        RetroClip("-uuhV7DepYg", "The Andy Griffith Show: The Christmas Story (8 of 25) : Sitcom All Ye Fai...", 1191, "50s-70s")
+    )
+    private val gameShowsClips = listOf(
+        RetroClip("xCHOoSsy-XU", "Wheel of Fortune with commercials (WJLA-TV Aired: October 9, 1990)", 1830, "1990"),
+        RetroClip("vm3ewTxsvEI", "Wheel September 10, 1997", 1651, "1997"),
+        RetroClip("9MJExoUm0x0", "1985-03-07 | Wheel of Fortune | Full Episode with Commercials | KDRV 12 M...", 1802, "1985"),
+        RetroClip("G4_muG0u-b8", "Wheel of Fortune on WBNG-TV Binghamton NY May 28, 1987", 1974, "1987"),
+        RetroClip("stNXaiB9pkE", "Wheel Of Fortune [1991] | Juzar VS. Joe VS. Tom", 1391, "1991"),
+        RetroClip("8aQOBhBmNnk", "Wheel Of Fortune [1990] - A. VS. Vinny & Peter", 1522, "1990"),
+        RetroClip("3WyUpmeg7ro", "The Price is Right (#9643D): September 13, 1995", 3445, "1995"),
+        RetroClip("0ZWLKqmwno0", "Price is Right #8382D - April 7, 1992", 2539, "1992"),
+        RetroClip("9lUblNFEfJY", "3-Hours of \"The Price Is Right\" - Taped Between 1994 and 1995 With Commer...", 13691, "1994"),
+        RetroClip("2o68rP5gSpY", "The Price is Right (#9673D): October 4, 1995 (HQ)", 3447, "1995"),
+        RetroClip("EFa-hVu3_TY", "The Price Is Right with Bob Barker FULL EPISODE September 13, 1982 | 9/13...", 2564, "1982"),
+        RetroClip("amA74ldQJPY", "The Price Is Right 3/2/94 | CBS Full Episode | Bob Barker TPIR 1994 | Cha...", 3570, "1994")
+    )
+    private val sitcomsPrimetimeClips = listOf(
+        RetroClip("hb5u3UD-A1k", "ABC (TGIF) Commercials from 1994-1996", 4308, "1994"),
+        RetroClip("c9Xu28DI_OY", "90s TGIF with commercials", 933, "90s"),
+        RetroClip("QrY6C9Y-qjc", "'90s Commercials - ABC7 - TGIF Sabrina The Teenage Witch rerun on Friday,...", 670, "90s"),
+        RetroClip("MT-CiZHU1SE", "Remember TGIF on ABC? | The Ultimate 90s Friday Night Throwback", 7111, "90s"),
+        RetroClip("U6oBy-LeN4Y", "TGIF Lineup On ABC 1995-1996 Intros", 331, "1995"),
+        RetroClip("0MhTH8h9T9I", "ABC - \"TGIF Tribute\" - TV Theme Songs - 1980s, 1990s, 2000s - TV Show Ope...", 690, "90s"),
+        RetroClip("oemoqEuJdFE", "Over Four Hours of 1990s Commercials", 14574, "90s"),
+        RetroClip("1APXZy5tnQ0", "Nick at Nite 90s Block: Full Broadcast & Retro Commercials", 19618, "90s"),
+        RetroClip("t5XYI9VrT0U", "UPN | 1995 - Full Episodes W/ Commercials VOL. 13 #tv #television", 14413, "1995"),
+        RetroClip("awGOHxQumrY", "NBC Saturday Morning Cartoon Lineup with commercials (1990)", 10778, "1990"),
+        RetroClip("OwzxYLa3APc", "NBC's Must See TV: 9 Shows That Nobody Watched", 1073, "90s"),
+        RetroClip("Nb45Z6zjCJ0", "NBC - Must See TV Thursday - Network Promo Compilation - 1993-94 Season", 950, "1993")
+    )
+    private val saturdayCartoonsClips = listOf(
+        RetroClip("hVqHvnh2uAI", "Saturday Morning Cartoons LIVE Birthday Special | Power Rangers, Transfor...", 34616, "90s"),
+        RetroClip("DTXRhN14rAk", "90s & 2000s CHRISTMAS SATURDAY MORNING CARTOONS | Full Episodes with Comm...", 13623, "90s"),
+        RetroClip("OpMg3UIQBJI", "CHRISTMAS | Saturday Morning Cartoons | #111 #saturdaymorningcartoons #ca...", 33813, "90s"),
+        RetroClip("5M_qImsWjy0", "Toonami Rising Sun - Saturday Morning Cartoons | Week 91 | Full Episodes", 11808, "90s"),
+        RetroClip("0y_hBbHM8-A", "Captain Simian & The Space Monkeys W/Commercials 90s TV Marathon PART 3/3", 10520, "90s"),
+        RetroClip("v9EdW9ADEZQ", "8 Hour Broadcast of Cartoon Network shows VOL1 1992 - 97 | Full Episodes...", 28819, "1992"),
+        RetroClip("zdEfYmZ5NCE", "Fox Kids Saturday Morning Cartoons |1998-1999 | Full Episodes with Commer...", 26660, "1998"),
+        RetroClip("mMunorcrju0", "Fox Kids Cartoon Cabana | Mid to Late 1990's | Full Episodes with Commerc...", 36413, "1990"),
+        RetroClip("uoeIg1H4i1A", "Fox Kids Saturday Morning Cartoons |1996 |Full Episodes with Commercials...", 34768, "1996"),
+        RetroClip("LHW3tsKfgfY", "Fox Kids Saturday Morning Cartoons |1998 -1999 | Full Episodes with Comme...", 18717, "1998"),
+        RetroClip("v3mEk1iwfQ8", "Fox Kids | Early Morning Cartoons | 1999-2000 | Full Episodes With Commer...", 20306, "1999"),
+        RetroClip("_iAWC5nCDLc", "FOX Kids Commercials 1998 Part 1", 2925, "1998")
+    )
+    private val kidsNostalgiaClips = listOf(
+        RetroClip("qILHE6rugyI", "Disney Channel (1990s - Early 2000s)", 35787, "90s"),
+        RetroClip("CpTda77-QSs", "90s Disney Cartoons | Full Episodes with Commercials", 16788, "90s"),
+        RetroClip("2khotUHPvpo", "The Disney Afternoon (1990s) | Full Weekday Cartoon Block w/ Original Com...", 7187, "90s"),
+        RetroClip("PZ0V-z7rgEU", "The Disney Channel Commercial Breaks (August 1990)", 3274, "1990"),
+        RetroClip("3CfiGJ5oAn0", "90s Disney Channel Subscription Commercials", 2044, "90s"),
+        RetroClip("8MMU5AjzwqQ", "4/28/1990 Disney Channel \"Spring Preview Weekend\" TV COmmercial", 1337, "1990"),
+        RetroClip("JBXtMdQVfLU", "Nickelodeon - SNICK | 1996 | Full Episodes with Commercials", 7007, "1996"),
+        RetroClip("kL579Gsr9u4", "SNICK - Saturday Night Nickelodeon | 1997 | Full Episodes with Commercials", 7281, "1997"),
+        RetroClip("9V4d2C_MmW4", "1993 SNICK Full Block: Clarissa, Pete & Pete, Welcome Freshman + 90s Comm...", 7156, "1993"),
+        RetroClip("EBDov_GKMGU", "Even More SNICK Commercials and Bumpers (Nickelodeon, 1996) #nickelodeon...", 405, "1996"),
+        RetroClip("DrHsqpIf2Vw", "Saturday Night Nickelodeon Snick (1997)", 7169, "1997"),
+        RetroClip("b3TgR3L4g4Q", "Nickelodeon SNICK Full VHS Program With Commercials And Slime", 4264, "90s")
+    )
+    private val commercialsVaultClips = listOf(
+        RetroClip("PKBwVEJnXKk", "70 Minutes of Decade Defining 1990s TV Commercials Retro Commercials VOL 513", 4456, "90s"),
+        RetroClip("OatUMBSDQyo", "75 minutes of late 90s nostalgia - 1990s Commercial Compilation #50", 4526, "90s"),
+        RetroClip("YIUcP_paBNY", "An Hour Collection of 1990's Toy and Game TV Commercials", 3598, "1990"),
+        RetroClip("pQ2jtyVKWhc", "90 Minutes of Pure Nostalgia Retro TV Commercials VOL 500!", 5064, "90s"),
+        RetroClip("2nVloLjvOn8", "Over 45 Minutes of 90s Television Ads Retro Commercials VOL 512", 2819, "90s"),
+        RetroClip("odFa4sENWXA", "1995 American Commercials", 24594, "1995"),
+        RetroClip("UspnuAphzN8", "Half-Hour of 1996 TV Commercials - 90s Commercial Compilation #11", 2034, "1996"),
+        RetroClip("8t5HROVIFkM", "One Hour of 1997 TV Commercials - 90s Commercial Compilation #1", 3672, "1997"),
+        RetroClip("ib3csdQVpS8", "Over 50 minutes of 1998 TV Commercials - 90s Commercial Compilation #44", 3115, "1998"),
+        RetroClip("-9r1zF9sCb0", "Half-Hour of 1996 TV Commercials - 90s Commercial Compilation #5", 1701, "1996"),
+        RetroClip("UqGk6ki17oE", "40 Minutes of 1997 TV Commercials 90s Commercial Compilation #6", 2430, "1997"),
+        RetroClip("Rmhvh7YiZ4Y", "~Nearly~ Every McDonald's Toy Commercial Ever! (1979-2025)", 19615, "1979")
+    )
+    private val mtvMusicClips = listOf(
+        RetroClip("NEesmx9xBo8", "MTV Late Night - May 1990 Music Videos with Commercials", 12186, "1990"),
+        RetroClip("3TEgDkzdYwY", "MTV After Hours - February 1998 Music Videos with Commercials", 3728, "1998"),
+        RetroClip("0Yhm-MX2wFo", "I Want My MTV: 90's Edition", 32937, "90s"),
+        RetroClip("MUJmQnyHoqE", "MTV Dreamtime - June 1996 Music Videos with Commercials", 5296, "1996"),
+        RetroClip("-LUDYe2oUJ0", "Nirvana - MTV Unplugged (1997 re-air w/commercials)", 3761, "1997"),
+        RetroClip("1cAoLB7Z0xU", "Vintage MTV News and Commercials from MTV - February 1996", 2774, "1996"),
+        RetroClip("xwCtooTPpEs", "VH1 Music Block - November 1997 Music Videos with Commercials", 4025, "1997"),
+        RetroClip("Q7zFErI7kFI", "MTV Stopless Sunday - April 28, 1991 80s & 90s Music Videos", 10475, "1991"),
+        RetroClip("IR1WrTmvoXs", "MTV Evening - August 31, 1997 Music Videos with Commercials", 2251, "1997"),
+        RetroClip("mRoL9zPr9-4", "1.5 Hours of Vintage MTV Best Music Videos of 1986 with 80s Commercials", 5683, "1986"),
+        RetroClip("euJiPVtiKIc", "1985 MTV Music Videos and VJ Commentary with Commercials", 5116, "1985"),
+        RetroClip("MBerxcLp-Dc", "MTV Late Night - June 17, 1989 Music Videos with Commercials", 4217, "1989")
+    )
+    private val lateNightClips = listOf(
+        RetroClip("_q471WB5Tgw", "The First Episode Of \"Late Night With Conan O'Brien\" | Late Night with Co...", 2280, "90s"),
+        RetroClip("GS39vMhag-A", "Conan Plays Old Timey Baseball | Late Night with Conan OBrien", 514, "90s"),
+        RetroClip("VcJMSpfumCI", "Joe Rogan Explains Ultimate Fighting | Late Night with Conan OBrien", 405, "90s"),
+        RetroClip("hsOzksa7Xes", "Late Night with Conan O'Brien Oct 28th 1993 Full Episode Spalding Gray; L...", 3494, "1993"),
+        RetroClip("Dsi7x6yVjPU", "Conan Gives A Tour Of The \"Late Night\" Offices | Late Night with Conan OB...", 452, "90s"),
+        RetroClip("bKmadR4Ye54", "Norm Macdonald & Courtney Thorne-Smith | Late Night with Conan OBrien", 466, "90s"),
+        RetroClip("cfgi_H10lMM", "1993 Late Show With David Letterman - Full 1st CBS Show With Original Com...", 3816, "1993"),
+        RetroClip("Q7uwbYQQZLE", "1997 Classic Late Show with David Letterman Aired Over CBS Tampa with Com...", 3743, "1997"),
+        RetroClip("eT6ZHkrGrc4", "Late Night with David Letterman, July 12, 1990", 2861, "1990"),
+        RetroClip("C_jpLkGWDtc", "Late Night w/ David Letterman 8th Anniversary Special | 1990 NBC Full Sho...", 5292, "1990"),
+        RetroClip("3FC1H4jj-5c", "Late Night with David Letterman - May 16, 1990 (with commercials)", 3475, "1990"),
+        RetroClip("k8ZWZw8kykw", "Cher Calls Dave An A**hole! | Letterman", 1045, "90s")
+    )
+    private val retroGamingClips = listOf(
+        RetroClip("V8zIZrY0tiM", "Nintendo Promotional VHS part 1 of 10: Donkey Kong Country Exposed (1994)", 1058, "1994"),
+        RetroClip("k5FjiZyznzg", "Nintendo 64 Promotional VHS tape (Change The System Launch Date Sept 29)...", 1024, "90s"),
+        RetroClip("QDX4yjRv2RI", "Sega For The 90s - The New Generation", 408, "90s"),
+        RetroClip("YmkAQBzUPp0", "NINTENDO Vs. SEGA 90s VHS Tape Showdown", 1351, "90s"),
+        RetroClip("ec_w8eX4Dz4", "Promo tape - Sega Genesis Capcom Street Figher", 523, "90s"),
+        RetroClip("RZvwLlL0g3s", "A Glimpse into the Future: SEGA's Rare UK SEGA Saturn Promotional VHS.", 607, "90s"),
+        RetroClip("I7PkhPulA3s", "Nintendo E3 1995 Gameplay Footage (VHS)", 1449, "1995"),
+        RetroClip("uMuJWADkMYY", "The First E3", 3399, "90s"),
+        RetroClip("fC9ZJWHFjhc", "E3 1995 - first show ever! Full length documentary. Great history!", 6925, "1995"),
+        RetroClip("cCsW3gD4Q3w", "The First E3 (1995) - Scott The Woz", 379, "1995"),
+        RetroClip("AxVOwzqr-Qo", "New E3 1999 Footage | Nintendo, Sony, SEGA Show Floor (1 HOUR)", 3615, "1999"),
+        RetroClip("vEbKnlCDDo4", "Nintendo of America E3 1996 Promotional Video - Retro N64/SNES Games", 1325, "1996")
+    )
+    private val scifiMysteryClips = listOf(
+        RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
+        RetroClip("IYMoSwmfTHY", "Unsolved Mysteries | Robert Stack | S2 E18 | UPDATED EPISODE #truestory", 2575, "90s"),
+        RetroClip("FMSOh0gQrtM", "Unsolved Mysteries | Robert Stack | S3 E10 | UPDATED EPISODE #truestory", 2774, "90s"),
+        RetroClip("UKJUeCjzQw8", "Unsolved Mysteries | Robert Stack | S2 E12 | UPDATED EPISODE #truestory", 2875, "90s"),
+        RetroClip("m-svGQbrJmE", "Unsolved Mysteries | Robert Stack | S2 E5 | UPDATED EPISODE #truestory", 2866, "90s"),
+        RetroClip("GlNEj7k0zkA", "Unsolved Mysteries | Robert Stack | S3 E19 | UPDATED EPISODE #truestory", 3112, "90s"),
+        RetroClip("jfLoF4WVNuw", "It's Frank Friday!! | MST3K Episodes with the Greatest Frank of All | Vol...", 22776, "90s"),
+        RetroClip("ZebKhabJItE", "MST3K: The Touch of Satan (FULL MOVIE)", 5527, "90s"),
+        RetroClip("qhsS4OdeQbU", "Cozy Sunday | A MST3K Marathon Featuring Comfort Classics and Easy Watchi...", 33080, "90s"),
+        RetroClip("AE5RDDk0-DQ", "MST3K 611: Last of the Wild Horses (FULL MOVIE)", 5530, "90s"),
+        RetroClip("LNq_zBuBBhE", "MST3K 816: Prince of Space (FULL MOVIE)", 5514, "90s"),
+        RetroClip("rFgUhwnYjds", "MST3K S10E12 Squirm", 5527, "90s")
+    )
+    private val animeToonamiClips = listOf(
+        RetroClip("SOjLXY38Xuo", "Cartoon Network Toonami Full Cycle Part 2 | 2000 | Full Episodes with Com...", 28869, "2000"),
+        RetroClip("kxKO-A3X_xw", "Toonami | Cartoon Network | 2003 | Full Episodes with commercials", 14533, "2003"),
+        RetroClip("MDrlFiOXndE", "Toonami | Cartoon Network | 2004-2005 | Classic Broadcast | Full Episodes...", 18330, "2004"),
+        RetroClip("3PJ6AL6_dMk", "Toonami VHS 2000/2001 | Full Episodes with Commercials | Rerun Network", 5052, "2000"),
+        RetroClip("xLpSdrhdZP8", "Toonami | Cartoon Network | 1999-2000 | Full Episodes with Commercials &...", 4864, "1999"),
+        RetroClip("dcPNrJe6hUQ", "Toonami | Cartoon Network | 2005 | Classic Broadcast | Full Episodes | Wi...", 14432, "2005"),
+        RetroClip("W0_ymAenMho", "Toonami promos and intros hd", 3511, "90s"),
+        RetroClip("QPKAqXxWyus", "Toonami - Various 1999/2000 Bumps/Intros", 839, "1999"),
+        RetroClip("TuhjkX-Bl7U", "Toonami 03-07 Ultimate Bumper and Promo Set", 2778, "90s"),
+        RetroClip("NyHil0AXEIU", "Toonami - Midnight Run Fan Edition Bumper & Lineup Collection (4K)", 684, "90s"),
+        RetroClip("6zE5kElv7sc", "Toonami | Kids WB Promos/Bumpers Collection (2001-2002)", 318, "2001"),
+        RetroClip("tEO_U-Gpch8", "Toonami - \"Full Cycle\" - Promos & Commercials (4/8/2000)", 3604, "2000")
+    )
+    private val retroSportsClips = listOf(
+        RetroClip("CwhU-qlm7QM", "2/11/90 | CBS Sports - 1990 NBA All-Star Game", 11233, "1990"),
+        RetroClip("tWOFhgKokGU", "The 1996 NBA All Star Game. Original broadcast with commercials and the M...", 9882, "1996"),
+        RetroClip("bGne9PonewE", "Suns @ Bulls January 1996 (NBA On NBC)", 6277, "1996"),
+        RetroClip("m7sJGvMJawo", "Classic NBA Games Full HD - Detroit Pistons at Minnesota Timberwolves, Ma...", 5540, "90s"),
+        RetroClip("fRFD4VNrcIk", "The Greatest Era In NBA History (Entire 1990's Recap)", 2896, "1990"),
+        RetroClip("ZAh8ht81aL8", "The Ultimate 1990s NBA Video", 11219, "90s"),
+        RetroClip("hUZCW9WVv8k", "Classic: Nordiques @ Canadiens 04/26/93 | Game 5 Quarter Finals 1993", 7849, "1993"),
+        RetroClip("bXlGnXL1BtA", "Classic: Avalanche @ Red Wings 05/19/96 | Game 1 Conference Finals 1996", 4980, "1996"),
+        RetroClip("iNF3k-C9jjA", "FULL GAME - Edmonton Oilers vs Boston Bruins, Stanley Cup Finals, GAME 5...", 10776, "90s"),
+        RetroClip("K1YQfNILBPw", "1990 smythe finals game 2", 23400, "1990"),
+        RetroClip("U_2vFXRn_qM", "20 WILDEST Moments In NHL History", 808, "90s"),
+        RetroClip("-iL7e-q7T4o", "ASN - AHL Hockey - Halifax Citadels VS Moncton Hawks 1993 (Halifax Metro...", 11961, "1993")
+    )
+    private val afterHoursClips = listOf(
+        RetroClip("vywqnuVXZkU", "Infomercial Compilation: Volume 1", 2104, "90s"),
+        RetroClip("L9BUC2QbYYU", "Late 1990s - Early 2000s Nostalgic Commercials", 1214, "90s"),
+        RetroClip("E-iBU5zsa4o", "Drift off to sleep with classic infomercials | ASMR | Relax and unwind |...", 16783, "90s"),
+        RetroClip("OxUeQJFlO3k", "Poorly Aged 90s Commercials", 414, "90s"),
+        RetroClip("F13M8ebkY54", "Vintage Late Night Infomercials for Sleep", 12100, "90s"),
+        RetroClip("1s58rW0_LN4", "Bob Ross - Towering Peaks (Season 10 Episode 1)", 1683, "90s"),
+        RetroClip("mT0RNrTDHkI", "Bob Ross - One Hour Special - The Grandeur of Summer", 3583, "90s"),
+        RetroClip("8ysFkNYwhAE", "Bob Ross - Winter Night (Season 3 Episode 4)", 1609, "90s"),
+        RetroClip("j8Jf7QVKLgQ", "Bob Ross - Country Life (Season 6 Episode 10)", 1589, "90s"),
+        RetroClip("LiKCzeqn-kg", "Bob Ross - Bubbling Brook (Season 5 Episode 7)", 1587, "90s"),
+        RetroClip("gYuH4Ilqdhs", "Bob Ross - Peaceful Reflections (Season 15 Episode 4)", 1645, "90s"),
+        RetroClip("YeUE1G07yH8", "3 Hours of 90s Weather Channel Vibes", 10721, "90s")
+    )
+    private val retroMoviesClips = listOf(
+        RetroClip("i3gSfaQEQEg", "VHS Logos from the 80s and 90s", 918, "80s/90s"),
+        RetroClip("61Va6kpY6rc", "Without Warning (1980) | Full Sci-Fi Horror Movie | Jack Palance & Martin...", 5792, "1980"),
+        RetroClip("f2brfaHBZmw", "Devil Man: The Birth Full Movie (VHS tape, Anime, 1994)", 3234, "1994"),
+        RetroClip("DSmIolKETsQ", "3 Hours of Retro Halloween Horror Anthology TV With Commercials (1980s199...", 11391, "80s/90s"),
+        RetroClip("lVhteQhrT1A", "UNSPEAKABLE ACTS - TV MOVIE 1990 - FULL VHS RIP LOST AND FOUND BEST ONLIN...", 6977, "1990"),
+        RetroClip("lyGy985663g", "The Ultimate VHS Movie Marathon - 80s & 90s TV & DAD Movies", 831, "80s/90s"),
+        RetroClip("MnSRbispKSg", "90s Disney VHS previews", 5887, "80s/90s"),
+        RetroClip("OBLby-KwVZU", "15 Minutes of Trailers, Commercials & Ads from the 1990s! | VHS Preview N...", 848, "80s/90s"),
+        RetroClip("WR45uKBPkbc", "1990 Movie TV Spots (Trailers) Compilation", 1272, "1990"),
+        RetroClip("yM7QKhysm4Q", "90s Horror Movie Trailers (Compilation) VOL.1 | Ian Lives", 2758, "80s/90s")
+    )
+    private val comedyStandupClips = listOf(
+        RetroClip("V8RCFW4PmhM", "1 Hour Of 90s Stand Up Comedy | #1", 4082, "90s"),
+        RetroClip("1U_lFasbIto", "Are You Afraid of the '90s? Roasting '90s TV and movies | Rob Anderson FU...", 4730, "90s"),
+        RetroClip("pPlfRlcakBE", "Norm Macdonald One Night Stand 1991 HBO Stand Up Special", 1615, "1991"),
+        RetroClip("coC4t7nCGPs", "Chris Rock - Bring The Pain (1996) FULL SHOW [Stand Up Comedy]", 3499, "1996"),
+        RetroClip("rz1FkcfGgbk", "1 Hour Of 90s Stand Up Comedy | #2", 3644, "90s"),
+        RetroClip("MzvjcIDxV2w", "Eddie Griffin: Voodoo Child (1997) | Full Stand-Up Comedy Special #comedy...", 3389, "1997"),
+        RetroClip("t8H-02tjdTo", "1990s Commercials Vol. 204: Comedy Central", 302, "90s"),
+        RetroClip("SUd78EsNbRE", "These Ads Are So 90s They Probably Called You Collect | Comedy Central -...", 1595, "90s"),
+        RetroClip("x6VxVRzvYOE", "Vintage TV Commercials from the 90s! 7 Hours!!", 25109, "90s"),
+        RetroClip("deX60ClSHZE", "Comedy central 2001 Full episodes W/ bumps/ Commercials", 7416, "2001")
+    )
+    private val proWrestlingClips = listOf(
+        RetroClip("tw0EYPrx4E8", "WWF Superstars - Dec. 23/1995 - TSN Canada Broadcast with Commercials", 3563, "1995"),
+        RetroClip("RjsuW-Vu6kc", "All of Jim Cornette's Shoot Promos From RAW 1997", 856, "1997"),
+        RetroClip("-413QnWncD4", "2+ Hours of 90s WWE Nostalgia To Fall Asleep To", 8066, "90s"),
+        RetroClip("OGdO9DrKS8g", "1999 Wrestling Commercials (The Rock, Steve Austin, Sting, Mankind, Goldb...", 2670, "1999"),
+        RetroClip("WYt8B8kNpis", "WWF RAW: November 17: 1997", 5213, "1997"),
+        RetroClip("nxEgAcsRgWo", "6/10/ 1989 WWF Superstars Full Broadcast w/ Commercials KTVU 2", 3666, "1989"),
+        RetroClip("ly-mM3tqTUM", "Looking Back at the First WCW Nitro", 1552, "90s"),
+        RetroClip("QDMVmAvDOZI", "FULL EPISODE: Lex Luger shocks the world in Nitro premiere: WCW Monday Ni...", 2705, "90s"),
+        RetroClip("r6wNuUBWbyI", "Saturn wins WCW TV Title: WCW Monday Nitro, Nov. 3, 1997", 552, "1997"),
+        RetroClip("fPrMbvFWnT8", "FULL HOME VIDEO: The Very Best of WCW Monday Nitro", 3336, "90s")
+    )
+    private val actionAdventureClips = listOf(
+        RetroClip("kxHQmRgcWis", "Matt Houston - 80's Private Detective tv series 1982 to 1985", 5628, "1982"),
+        RetroClip("vGi4JXIu54w", "Hunter: Episode 1 - Hunter | Full Episode", 5798, "80s/90s"),
+        RetroClip("Y6BXaGEuqxo", "Space: 1999: Season 1 Episode 1 - Breakaway (Full Episode)", 3052, "1999"),
+        RetroClip("CM9OlU8A1RU", "Unsolved Mysteries with Robert Stack - Season 1 Episode 1 - Full Episode", 2898, "80s/90s"),
+        RetroClip("j957HRELsSk", "Lost 80's Show! Automan S01 E01", 4552, "80s/90s"),
+        RetroClip("wfrxNtFw4YY", "The Octagon (1980) | Full Martial Arts Movie | Chuck Norris Ninja Action", 6214, "1980"),
+        RetroClip("22ZMKtFy6HI", "60 Minutes of 90s Commercials from Saturday Morning Cartoons Commercial N...", 3600, "80s/90s"),
+        RetroClip("TLV0qj067rc", "The Greatest Collection of Kids TV Commercials Ever From the Year 1995 V527", 2810, "1995"),
+        RetroClip("KyBcToJTHLU", "1996 SATURDAY MORNING CARTOONS | FULL Episodes with Commercials | JBuck's...", 15373, "1996"),
+        RetroClip("EwBX_9SXAJw", "Best 90's Cartoon Intros - Classic TV", 741, "80s/90s")
+    )
+    private val news90sClips = listOf(
+        RetroClip("ASuG1MPMwBw", "Late 90s KTVU News Clips and Retro Commercials", 5090, "90s"),
+        RetroClip("yLeZwmElpN8", "90's Commercials Vol. 300", 2614, "90s"),
+        RetroClip("AeRTwWCCRaA", "One hour of late 90s basic cable TV commercials - 1990s Commercial compil...", 3639, "90s"),
+        RetroClip("I2htks2D0aI", "90's Commercials - NBC December 1994 Part 2", 704, "1994"),
+        RetroClip("2OVny9f3TIk", "CBS Evening News with Walter Cronkite - WBBM Channel 2 (Complete Broadcas...", 1887, "90s"),
+        RetroClip("bV3pd-F1caQ", "CBS Evening News, April 29, 1986 (Part 1)", 835, "1986"),
+        RetroClip("L5v0Ug8Cxq0", "CBS Evening News, December 9, 1980 (Tape 1)", 386, "1980"),
+        RetroClip("dRfRINf-JXk", "CBS Evening News - 1981-12-30", 1772, "1981"),
+        RetroClip("q2sz0sDt-UI", "[OUTDATED] CBS Evening News Closing themes 1987-2026", 625, "1987"),
+        RetroClip("ERoKLr6nlN8", "CBS Evening News - 1981-12-19", 1679, "1981")
+    )
+    private val discoverySpaceClips = listOf(
+        RetroClip("sS7Pm-JQKoM", "\"Discovery Channel\" (Complete Broadcast, 1997) on cabletv from NYC, USA", 20594, "1997"),
+        RetroClip("jG6n79bNjbU", "1997 Discovery Channel Sunday Evening- Full Program Block - 3hours with #...", 10374, "1997"),
+        RetroClip("dRIRISqdebo", "Watergate Episode 1: \"Break-In,\" Discovery Channel, August 7, 1994", 3390, "1994"),
+        RetroClip("-K3g7rJ7YiE", "Discovery Channel - Paranormal Documentary from the series \"On the Inside...", 2646, "90s"),
+        RetroClip("VAi6U4ikt3Q", "Justice Files: Kids Who Kill (Early 90's true crime full documentary)", 3525, "90s"),
+        RetroClip("9d-f5og6ONk", "Discovery Channel Wonders of Nature - Polar Bears: Shadows on the Ice (1997)", 1890, "1997"),
+        RetroClip("uMlmL5GUThY", "1994 Space Shuttle Documentary HD", 5473, "1994"),
+        RetroClip("_6OTlK8LVu8", "The Columbia Disaster: CNN Live Coverage Part 1", 26287, "90s"),
+        RetroClip("wiBRt5bvDKc", "From the NBC4 archives: Jan. 28, 1986 Space Shuttle Challenger tragedy", 309, "1986"),
+        RetroClip("2etW3w9JwK4", "Shuttle Challenger full 4 hour live NASA feed 1986/1/28", 14422, "1986")
+    )
+    private val cookingHomeClips = listOf(
+        RetroClip("5fjKof-KjhE", "Julia Child's Kitchen Wisdom | Free Full Documentary", 4907, "80s/90s"),
+        RetroClip("N40qglGNRlA", "French Omelette | The French Chef Season 1 | Julia Child", 1743, "80s/90s"),
+        RetroClip("PeYsNMn_35E", "The Potato Show | The French Chef Season 1 | Julia Child", 1747, "80s/90s"),
+        RetroClip("aU8BhMYpJaQ", "French Onion Soup | The French Chef Season 1 | Julia Child", 1743, "80s/90s"),
+        RetroClip("vijibDontnU", "Lasagne a la Francaise | The French Chef Season 7 | Julia Child", 1720, "80s/90s"),
+        RetroClip("E5lviDEliVU", "Soup - Four Classics | Julia & Jacques Cooking at Home (S1E9) - Full Episode", 1479, "80s/90s"),
+        RetroClip("Jok7VlJxjos", "Recreate Chinese Restaurant Favorites at Home | Yan Can Cook | KQED", 1457, "80s/90s"),
+        RetroClip("irq6z5LX9oE", "Teriyaki Beef with Rainbow Vegetables | Yan Can Cook | KQED", 1493, "80s/90s"),
+        RetroClip("w1XuKyQ9lRI", "Hunan Beef with Broccoli | Yan Can Cook | KQED", 1492, "80s/90s"),
+        RetroClip("GvjsZc2xdhs", "Five spice pork chop | Yan Can Cook | KQED", 1582, "80s/90s")
+    )
+    private val horrorCreatureClips = listOf(
+        RetroClip("XNvdRdn25iQ", "AYAOTD - Are You Afraid Of The Dark? Original Pilot Airing - Nickelodeon...", 1535, "90s"),
+        RetroClip("6agq7b6U_Q0", "Are You Afraid of the Dark? 204 - TheTale of the Thirteenth Floor | HD -...", 1462, "90s"),
+        RetroClip("G3gebvDfwB8", "Are You Afraid of The Dark? | FULL Season 1 Compilation | All 13 Episodes", 18298, "90s"),
+        RetroClip("FSqWW9VyrY0", "90's Kids Shows: Are You Afraid of the Dark? - The Tale Of The Fire Ghost...", 1432, "90s"),
+        RetroClip("I5F1U3wxJmg", "Are You Afraid of the Dark? The Tale of The Dark Music | Season 1: Episode 9", 1476, "90s"),
+        RetroClip("OXtR2rdK8zg", "Are You Afraid of The Dark? | The Tale of The Twisted Claw | Season 1: Ep...", 1439, "90s"),
+        RetroClip("gjo9GJ5o6BY", "7 Hours of Retro Sci-Fi & Horror Anthology TV With Commercials (1980s1990...", 24510, "90s"),
+        RetroClip("4msU9-1DrH4", "10 hr - Creepy & Funny Late Night Horror TV & Retro Commercials - Cursed...", 37762, "90s"),
+        RetroClip("OW6sxFCgoS4", "9+ Hours of Creepy Late Night Horror TV & Retro Commercials | Cursed VHS...", 33838, "90s"),
+        RetroClip("l-G9m_15j0Q", "11 hr - Creepy & Funny Late Night Horror TV & Retro Commercials - Cursed...", 40373, "90s")
+    )
+    private val hiphopRnbClips = listOf(
+        RetroClip("uhh8BnjI7CI", "MTV 1990s Rap Music Video Block [5]", 9183, "90s"),
+        RetroClip("9Hc_EBUFVoY", "YO! MTV RAPS MAY 1990 FULL EPISODE", 3094, "1990"),
+        RetroClip("ayTS0w1__FU", "YO! MTV RAPS 1990", 1766, "1990"),
+        RetroClip("q3bPi0zXojA", "YO! MTV RAPS 1990", 3094, "1990"),
+        RetroClip("suAPqaQ-5uQ", "Yo MTV Raps Videos from 1989", 1719, "1989"),
+        RetroClip("1MhpreQtLRg", "94 minutes Of MTV Raps MTV 1996", 5648, "1996"),
+        RetroClip("aa0UDPKdUbE", "The Vault 12 || 90s RnB & Hip Hop Mix//Blends//Mashups ft. Brandy, Blacks...", 4109, "90s"),
+        RetroClip("grmtUkmmq0Y", "90s Hip Hop RnB Video Mix #01 | Best of Oldschool Music - Dj StarSunglass...", 2215, "90s"),
+        RetroClip("tDxQo7ymHlI", "Best of 90s Hip Hop Summer Hits Clean Video Mix - Dj Shinski [2 pac, Noto...", 4424, "90s"),
+        RetroClip("zTSqv7wnIxI", "Best Oldskul Hip Hop/R&b Video Mix Of All Time | Dj Shooter | Snoop Dogg,...", 6569, "90s")
+    )
+    private val rockAltClips = listOf(
+        RetroClip("GkjD4mrhC9k", "MTV Headbangers Ball - Riki Rachtman's Birthday Episode With Ozzy, Scatte...", 7467, "90s"),
+        RetroClip("SqSq5s4EZZw", "MTV Headbangers Ball - Nov. 3, 1990 (Cinderella co-host and promote \"Hear...", 6641, "1990"),
+        RetroClip("90EbcrR3LV0", "MTV Headbangers Ball - Mar. 30, 1991 (Metalblox Edition)", 5314, "1991"),
+        RetroClip("iHmMv_UZfhM", "MTV Headbangers Ball - Best Of '91 (Dec 29, 1991)", 5752, "1991"),
+        RetroClip("qKW1pFWVms0", "MTV Headbangers Ball 1987 Broadcast with Motorhead Interview", 3269, "1987"),
+        RetroClip("Jm1cOjmm4eQ", "MTV Headbangers Ball - Aug. 10, 1990 (Hosted by Megadeth)", 6420, "1990"),
+        RetroClip("BNSg3CdOkz4", "MTV 120 Mins 12/27/93", 7402, "90s"),
+        RetroClip("-M2BzsZcroE", "MTV 120 Minutes May 23, 1999 [Guests - Robbie Williams & Beth Orton] Comm...", 4215, "1999"),
+        RetroClip("0OF5TOmTSRA", "MTV 120 Minutes January 21, 1990 [Host - Dave Kendall]", 4724, "1990"),
+        RetroClip("cbinqI6Sqzs", "MTV 120 Minutes January 9, 1994 [Special - Top Videos of 1993]", 5707, "1994")
+    )
+    private val kids80sClips = listOf(
+        RetroClip("jpx_Vl4Rksk", "What Happens If You Give a Mouse a Cookie? | Full Episodes | Reading Rainbow", 4776, "80s"),
+        RetroClip("sakjI-tdfiI", "Little Ninos Pizzeria | Reading Rainbow | Full Episode | @Kidzuko", 1705, "80s"),
+        RetroClip("TT8BJ04GkV4", "Exploring New York at Night with Reading Rainbow | Educational Videos for...", 4707, "80s"),
+        RetroClip("Iz-NiQK0qDM", "Germs Make Me Sick! | Reading Rainbow | Full Episode | @Kidzuko", 1694, "80s"),
+        RetroClip("WedK7QTz2iw", "A Story About Being a Good Friend! | Full Episode | Reading Rainbow", 4699, "80s"),
+        RetroClip("CZeeT1RaqZI", "Martha Speaks | Reading Rainbow | Full Episode | @Kidzuko", 1686, "80s"),
+        RetroClip("NQWCAKOtpNo", "(REUPLOAD) ABC Saturday Morning Cartoons 1988 Full Episodes With Commercials", 18007, "1988"),
+        RetroClip("BPULScVTDNQ", "Saturday Morning Cartoons From The 80s With Commercials", 13541, "80s"),
+        RetroClip("6xl8zZUN_VA", "1980s Saturday Morning Cartoon Mix w/ Retro Commercials & Bumpers", 14672, "80s"),
+        RetroClip("ckFT9iO8cx4", "NBC Saturday Morning Cartoon Line Up with Commercials (1985)", 10980, "1985")
+    )
+    private val infomercialsQvcClips = listOf(
+        RetroClip("ZgANT4UCkpE", "30pcknives", 871, "90s"),
+        RetroClip("B13TnJgMvtY", "Pasta Maker Informercial", 1773, "90s"),
+        RetroClip("i-LGw9rlgZg", "Ron Popeils 5in1 Fryer Full Informercial HD", 1690, "90s"),
+        RetroClip("5XP7Wk-JHko", "Ronco \"Pro\" model (Part 1 of 3)", 632, "90s"),
+        RetroClip("XIhkP1dGzHA", "GLH Instructional Video (1995)", 1764, "1995"),
+        RetroClip("50mhYBMHBfk", "2 1/2 Hours of 1990s QVC Shopping Network Footage: The Holiday Edition", 8892, "90s"),
+        RetroClip("LJkcGHGWkP0", "Home Shopping Network - QVC - Infomercials", 10269, "90s"),
+        RetroClip("9brDibp3vpM", "90s QVC - The Computer Shop Anniversary 1997", 4484, "1997"),
+        RetroClip("YlHCSmzsylU", "QVC Network 1992", 15103, "1992"),
+        RetroClip("31_PuNT7oe0", "4 Hours of QVC Network February 7th 1990", 15214, "1990")
+    )
+    private val bobRossClips = listOf(
+        RetroClip("vrAMRxBB5KI", "Bob Ross - Secluded Bridge (Season 10 Episode 4)", 1648, "Classic"),
+        RetroClip("pfWV8NkotvU", "Bob Ross - Indian Summer (Season 21 Episode 9)", 1681, "Classic"),
+        RetroClip("9BHWlbjd95c", "Bob Ross - An Arctic Winter Day (Season 26 Episode 6)", 1491, "Classic"),
+        RetroClip("46vI20697HI", "Bob Ross - Winter Mountain (Season 12 Episode 13)", 1654, "Classic"),
+        RetroClip("kNZssD9zWlw", "Bob Ross - Frozen Solitude (Season 13 Episode 2)", 1629, "Classic"),
+        RetroClip("8satX-hLkuI", "Bob Ross - Winter Frost (Season 10 Episode 12)", 1665, "Classic"),
+        RetroClip("JdXCoxkOdwQ", "Bob Ross - Splendor of a Snowy Winter (Season 27 Episode 11)", 1490, "Classic"),
+        RetroClip("mUJoNLWQ1yI", "Bob Ross - Warm Winter Day (Season 8 Episode 3)", 1657, "Classic"),
+        RetroClip("81QKellPA70", "Bob Ross - Cabin in the Woods (Season 4 Episode 7)", 1582, "Classic"),
+        RetroClip("gYuH4Ilqdhs", "Bob Ross - Peaceful Reflections (Season 15 Episode 4)", 1645, "Classic"),
+        RetroClip("4XxClvPZ1RE", "Bob Ross - Gray Mountain (Season 24 Episode 1)", 1647, "Classic"),
+        RetroClip("DFQlu6eqrBo", "Bob Ross - Anatomy of a Wave (Season 5 Episode 9)", 1679, "Classic"),
+        RetroClip("DqhzxdkdQS0", "Bob Ross - Mountain Waterfall (Season 5 Episode 1)", 1621, "Classic"),
+        RetroClip("uBRKVa7sy1Q", "Bob Ross - Waterfall in the Woods (Season 19 Episode 6)", 1639, "Classic")
+    )
+    private val muppetsClips = listOf(
+        RetroClip("zWYndh3GmVM", "A Muppet Family Christmas (1987 Full Broadcast w/ Ads)", 3305, "1987"),
+        RetroClip("wmDH9x_YT-s", "Emmet Otter's Jug-Band Christmas (Full Movie)", 3120, "1977"),
+        RetroClip("gtQJYbTemfo", "The Christmas Toy (1986 Jim Henson Full Broadcast w/ Ads)", 3665, "1986"),
+        RetroClip("Ctee63aUcrs", "John Denver and the Muppets: A Christmas Together", 3480, "1979"),
+        RetroClip("MYHjbDtXI70", "A Muppet Family Christmas (Full YTV Broadcast)", 3540, "2000"),
+        RetroClip("xji_h2WDL6E", "The Making of The Muppet Christmas Carol (Dec 1992)", 1014, "1992"),
+        RetroClip("ubtQf0df8Ms", "The Muppets Celebrate Jim Henson (1990 Special)", 3112, "1990"),
+        RetroClip("oSTq1uyBuqc", "The Muppet Show Classic Song Compilation", 3450, "Classic"),
+        RetroClip("cARhhf-ATT8", "Muppets Tonight - S02E01 Guest Star Prince", 1507, "1997"),
+        RetroClip("sCmKw-Zqbj0", "The Very Best of The Muppet Show Vol. 1", 512, "Classic"),
+        RetroClip("GduZhqftUn8", "Emmet Otter's Jug-Band Christmas Outtakes", 300, "1977")
+    )
+    private val ytvCanadaClips = listOf(
+        RetroClip("GjpuzXi4XMM", "Keep It Weird on YTV - Full One Hour Broadcast Block w/ Ads", 3728, "YTV"),
+        RetroClip("iigetYzD1Ls", "YTV The Zone (1996) feat. PJ Fresh Phil & Snit", 271, "1996"),
+        RetroClip("3ffqj0e381Q", "YTV Uh Oh! Full Episode with 90s Canadian Commercials", 1320, "90s"),
+        RetroClip("ZjhGDBAClqY", "YTV Video & Arcade Top 10 - Alien vs Predator & Super Metroid", 1560, "90s"),
+        RetroClip("inKdUICLmXY", "ReBoot - S01E01 - The Tearing (Classic YTV)", 1388, "1994"),
+        RetroClip("db7yy3qhxL0", "YTV The Zone with PJ Phil (1995)", 297, "1995"),
+        RetroClip("ljo7ZI5OeNs", "YTV Uh Oh! Classic Full Episode", 1680, "90s"),
+        RetroClip("wDoLFeXW4WU", "YTV Video & Arcade Top 10 #760", 1440, "90s"),
+        RetroClip("vF1t9hKO3wE", "60+ Minutes of Vintage YTV Commercials & Promos", 4038, "YTV"),
+        RetroClip("9jDkclJk4UE", "YTV Uh-Oh! Game Show Ep 523", 1320, "90s"),
+        RetroClip("OWFm2qU0k5o", "YTV Video & Arcade Top 10 #308", 1500, "90s"),
+        RetroClip("-BIExEbeldw", "YTV Commercial Breaks - December 8, 1995", 770, "1995"),
+        RetroClip("BttB8fMTwzo", "YTV Uh-Oh! Game Show Ep 437", 1380, "90s"),
+        RetroClip("be7GF-5CDG0", "YTV Video & Arcade Top 10 #763", 1380, "90s"),
+        RetroClip("gmp4Se5h7Xo", "YTV Commercials - April 20, 1996", 516, "1996"),
+        RetroClip("qn8qy_i7MKo", "PJ Fresh Phil & Snit Live YTV Reunion", 7380, "YTV")
+    )
+    private val classic90sToonsClips = listOf(
+        RetroClip("2khotUHPvpo", "The Disney Afternoon (1990s) Full Weekday Cartoon Block w/ Ads", 7187, "90s"),
+        RetroClip("DuRooUjinHw", "DuckTales S01E03 - Treasure of the Golden Suns", 1371, "1987"),
+        RetroClip("0AFK4Q8LkgI", "ABC Presents The Adventures of Teddy Ruxpin (1985 TV Movie Pilot)", 2880, "1985"),
+        RetroClip("17GJLmSyp1w", "The Disney Afternoon: TaleSpin, Rescue Rangers & Darkwing Duck", 845, "90s"),
+        RetroClip("AMbi-e1FxAc", "The Adventures of Teddy Ruxpin E05 - Escape from Treacherous Mountain", 1260, "1987"),
+        RetroClip("SHVSl0GBSuk", "Disney Afternoon (Nov 16, 1990) Full Broadcast Block", 1961, "1990"),
+        RetroClip("5mbAntjsG48", "The Adventures of Teddy Ruxpin E07 - Grubby's Romance", 1260, "1987"),
+        RetroClip("-mIAdlReipA", "Inspector Gadget Classic S02E20 - Gadget and Old Lace", 1260, "1985"),
+        RetroClip("AOmqrzbOcfI", "Disney Afternoon Mickey's Starland (1992 Rescue Rangers & TaleSpin)", 1020, "1992"),
+        RetroClip("uZ9nFSybEuo", "The Adventures of Teddy Ruxpin E45 - The Big Escape", 1260, "1987"),
+        RetroClip("mPBmRfcXCjc", "Disney's Adventures of the Gummi Bears Classic", 673, "1985"),
+        RetroClip("AfxJ-T7dVnQ", "The World of Teddy Ruxpin Vol. 3 (1987 VHS)", 1620, "1987"),
+        RetroClip("USV3mXEWFeM", "The Care Bears Adventure in Wonderland (1987 Full Movie)", 4500, "1987"),
+        RetroClip("DrjV4LNT_KA", "Classic Care Bears - Grams Bear's Stories", 2220, "80s")
+    )
+    private val heritageMinutesClips = listOf(
+        RetroClip("Pii2-9E-xD4", "Top 10 Canadian Heritage Minutes Compilation", 720, "Canada"),
+        RetroClip("pUOG2g4hj8s", "Heritage Minutes: Wilder Penfield (Burnt Toast)", 62, "1991"),
+        RetroClip("G9hJK4fCq4U", "Concerned Children's Advertisers: The North American House Hippo", 62, "1999"),
+        RetroClip("xiJJIacdF-E", "Heritage Minutes: Basketball (Dr. James Naismith)", 61, "1991"),
+        RetroClip("ERAkFtlwCWM", "Most Watched Canadian Heritage Minutes Marathon", 660, "Canada"),
+        RetroClip("rw-FbwmzPKo", "Heritage Minutes: Halifax Explosion", 61, "1991"),
+        RetroClip("DZStWWVqkh0", "Heritage Minutes: Underground Railroad", 62, "1993"),
+        RetroClip("MlA6oEs3C18", "Heritage Minutes: Winnie", 61, "1996"),
+        RetroClip("Tao7ma4jxUQ", "Heritage Minutes: Valour Road", 61, "1991"),
+        RetroClip("r00yaFwZ5bc", "Heritage Minutes: Sam Steele", 61, "1998"),
+        RetroClip("EdOIn_IqwsE", "Heritage Minutes: Avro Arrow", 61, "1995"),
+        RetroClip("_L-vL5NFkYA", "Heritage Minutes: Laura Secord", 62, "1994"),
+        RetroClip("rH0Gx3OFFyk", "Heritage Minutes: Vimy Ridge", 63, "1993"),
+        RetroClip("EE3ISzalVuo", "Heritage Minutes: Nitro", 61, "1991"),
+        RetroClip("nfKr-D5VDBU", "Heritage Minutes: Jacques Cartier", 61, "1991"),
+        RetroClip("UQyPXOHvwEc", "Heritage Minutes: Richard Pierpoint", 62, "Canada"),
+        RetroClip("yr2UY4f75kk", "A Heritage Minute Salute to Canada", 240, "Canada"),
+        RetroClip("a7OxiEu57EQ", "22 Minutes Parody: Heritage Minute - Basketball", 105, "90s"),
+        RetroClip("Gp3FBQ1B23A", "22 Minutes Parody: Heritage Minute - Winnie", 73, "90s")
+    )
+    private val skinemaxClips = listOf(
+        RetroClip("MEGwPYComGo", "Red Shoe Diaries - Late Night Cable Feature", 3300, "90s"),
+        RetroClip("H36aDBF2Baw", "Victoria's Secret Fashion Show 1998 (Full Runway Broadcast)", 2510, "1998"),
+        RetroClip("LI4euJI5WqA", "Red Shoe Diaries S01E07 - Burning Up", 1680, "1992"),
+        RetroClip("ytE0iDIGbhE", "1989 Sports Illustrated Swimsuit Special (Full Broadcast w/ Ads)", 3784, "1989"),
+        RetroClip("5U81zZJuLuM", "Cinemax & Showtime Late Night Promos (March 1990)", 2931, "1990"),
+        RetroClip("CY56WEdIJ48", "Victoria's Secret Fashion Show 1995-1997 Broadcast", 1875, "90s"),
+        RetroClip("rWPgQ1Jof8g", "Sports Illustrated Swimsuit Special 1994", 3059, "1994"),
+        RetroClip("5J-IRwWUemg", "Cinemax After Dark Next On Intros (1991-1993)", 2045, "90s"),
+        RetroClip("sQd2-AlP-P8", "Silk Stalkings Season 2 Late Night Marathon", 16380, "90s"),
+        RetroClip("l4I09hAa98U", "Retro Cinemax Late Night Bumpers (1995)", 840, "1995"),
+        RetroClip("6Hvs9P9y70M", "Silk Stalkings S01E05 - Dirty Laundry", 2580, "1991"),
+        RetroClip("OR3wBbQgTfI", "Cinemax Late Night Commercials & Bumpers (1997)", 1200, "1997"),
+        RetroClip("8te1B8LKd2g", "Silk Stalkings S02E09 - Love-15", 2640, "1992"),
+        RetroClip("4d9JrMzjLTY", "Silk Stalkings S04E22 - Into the Fire", 2760, "1995")
+    )
+    private val aiChannelClips = listOf(
+        RetroClip("GVEeuHgYkgE", "Nothing, Forever - Infinite AI Seinfeld 5-Hour Marathon", 18420, "AI TV"),
+        RetroClip("nAKxkIxUA6I", "AI Short Film Anthology Compilation", 4155, "AI TV"),
+        RetroClip("7N2Wgqn45FI", "Nothing, Forever Season 2 (GPT-4 Infinite AI Sitcom)", 3540, "AI TV"),
+        RetroClip("M3B1PpZZz24", "1950s Super Panavision 70 AI Movie Trailers Compilation", 1171, "AI TV"),
+        RetroClip("481xXOl1_eQ", "MERCY - The AI That Runs the World (Sci-Fi Short Film)", 1521, "AI TV"),
+        RetroClip("V_gUtZeHAb0", "In 'twixt Vows - Dark Fantasy Mystery AI Film", 961, "AI TV"),
+        RetroClip("1k0R1ZunjNo", "Ultimate AI Generated Commercials Compilation", 540, "AI TV"),
+        RetroClip("k4jBoIjDfgI", "Nothing, Forever AI Nightmare Broadcast Marathon", 8280, "AI TV"),
+        RetroClip("YyVxAWSklTc", "Super Panavision 70 AI Generated 1950s Sci-Fi", 788, "AI TV"),
+        RetroClip("yHQjV-3YTW8", "A Planet the Size of the Sun - Amaranth AI Sci-Fi Film", 629, "AI TV"),
+        RetroClip("heKLe2NLccg", "Nothing, Forever: Infinite AI-Generated Seinfeld Broadcast", 3900, "AI TV"),
+        RetroClip("0buDSVtx1dA", "Neural Viz: Unanswered Oddities - The NFL", 270, "AI TV"),
+        RetroClip("Ou0ZYmKUeLU", "AI Seinfeld Self-Aware Broadcast Moments", 480, "AI TV")
+    )
+
+    fun buildDial(
+        seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<RetroChannel> {
+        val holidayActive = BroadcastClockEngine.isHolidayActive(seasonMode, nowMs)
+        return if (holidayActive) buildHolidayDial() else buildClassicDial()
+    }
+
+    private fun fakeUtilityChannelsTop(): List<RetroChannel> = listOf(
+        RetroChannel("retro_ch_01_smpte", 1, "OFF-AIR", "NBS Test Pattern", "NTSC Color Bars & Broadcast Clock", "Utility", 0xFF39FF14, RetroChannelKind.SMPTE_BARS),
+        RetroChannel("retro_ch_02_weather", 2, "WX94", "WeatherScan 94", "Local on the 8s • 24-Hour Retro Forecast", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
+        RetroChannel("retro_ch_03_prevue", 3, "GUIDE", "Prevue TV Guide", "Interactive 90s Scrolling Channel Listings", "Guide", 0xFFFFD54F, RetroChannelKind.PREVUE_GUIDE)
+    )
+
+    private fun fakeChannelsBottom(): List<RetroChannel> = listOf(
+        RetroChannel("retro_ch_68_uhf", 68, "UHF68", "UHF Dead Air", "Weak Antenna Signal • Static Snow", "UHF / Cable", 0xFF9E9E9E, RetroChannelKind.STATIC_SNOW),
+        RetroChannel("retro_ch_99_vcr", 99, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE)
+    )
+
+    /**
+     * Expanded 45-Channel Holiday Dial (Nov 15 – Jan 5):
+     * 13 rich Christmas channels (Movies, Sitcoms, Cartoons, Stop-Motion, Toy Ads, MTV Pop,
+     * Jazz Vinyl, Game Shows, Golden Age Variety, Winter Village, Specials, Ads & Yule Log)
+     * plus 25 year-round 80s/90s themed channels and 7 procedural fake channels.
+     */
+    private fun buildHolidayDial(): List<RetroChannel> = buildList {
+        addAll(fakeUtilityChannelsTop())
+        add(RetroChannel("retro_xmas_specials", 4, "XMAS", "Retro Christmas TV", "80s & 90s Holiday Broadcasts & Specials", "Holiday", 0xFFD32F2F, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSpecialsClips))
+        add(RetroChannel("retro_game_shows", 5, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
+        add(RetroChannel("retro_sitcoms", 6, "PRIME", "90s Primetime & TGIF", "TGIF, Nick at Nite & Must See TV Blocks", "Sitcoms", 0xFF7B1FA2, RetroChannelKind.YOUTUBE, clips = sitcomsPrimetimeClips))
+        add(RetroChannel("retro_toons", 7, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips))
+        add(RetroChannel("retro_mtv", 8, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
+        add(RetroChannel("retro_movies", 9, "MOVIE", "80s/90s VHS Cinema", "Classic Retro Films & VHS Trailer Reels", "Movies", 0xFFFF7043, RetroChannelKind.YOUTUBE, clips = retroMoviesClips))
+        add(RetroChannel("retro_snick", 10, "SNICK", "SNICK & Disney 90s", "Nickelodeon SNICK & The Disney Afternoon", "Kids 90s", 0xFFFF6D00, RetroChannelKind.YOUTUBE, clips = kidsNostalgiaClips))
+        add(RetroChannel("retro_comedy", 11, "LAUGH", "90s Stand-Up & Sketch", "Comedy Central, Whose Line & 90s Specials", "Comedy", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = comedyStandupClips))
+        add(RetroChannel("retro_latenight", 12, "LATE", "Late Night 90s", "Classic Conan & Letterman Broadcasts", "Talk TV", 0xFF3949AB, RetroChannelKind.YOUTUBE, clips = lateNightClips))
+        add(RetroChannel("retro_ch_13_uhf", 13, "UHF13", "Channel 13 Static", "Adjust Rabbit Ears • Weak Signal", "UHF / Cable", 0xFF757575, RetroChannelKind.STATIC_SNOW))
+        add(RetroChannel("retro_wrestling", 14, "SLAM", "90s Pro Wrestling", "WWF Raw, WCW Nitro & Classic Promos", "Wrestling", 0xFFE53935, RetroChannelKind.YOUTUBE, clips = proWrestlingClips))
+        add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
+        add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
+        add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
+        add(RetroChannel("retro_gaming", 18, "TECH", "Retro Gaming & VHS", "Nintendo/Sega Promo Tapes & 90s E3", "Gaming", 0xFF00E676, RetroChannelKind.YOUTUBE, clips = retroGamingClips))
+        add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips))
+        add(RetroChannel("retro_sports", 20, "SPORT", "90s Sports Classics", "Classic 90s NBA & NHL Full Broadcasts", "Sports", 0xFFD32F2F, RetroChannelKind.YOUTUBE, clips = retroSportsClips))
+        add(RetroChannel("retro_commercials", 21, "VAULT", "90s Commercial Vault", "Pure 1990–1999 TV Commercial Marathons", "Nostalgia", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = commercialsVaultClips))
+        add(RetroChannel("retro_docs", 22, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))
+        add(RetroChannel("retro_cooking", 23, "COOK", "Retro Cooking & Home", "Julia Child, Yan Can Cook & This Old House", "Lifestyle", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = cookingHomeClips))
+        // Holiday Prime Block (CH 24–35): 12 dedicated Christmas channels!
+        add(RetroChannel("retro_xmas_ads", 24, "XADS", "Holiday Ads & Toons", "Vintage Christmas Commercials & Cartoons", "Holiday", 0xFF2E7D32, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasCommercialsClips + xmasCartoonsClips))
+        add(RetroChannel("retro_xmas_yule", 25, "YULE", "WPIX Yule Log & Vinyl", "Crackling Fireplace & Classic Holiday Hits", "Holiday", 0xFFE65100, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasYuleLogClips + xmasMusicClips))
+        add(RetroChannel("retro_xmas_movies", 26, "XMVO", "24/7 Christmas Movies", "Full-Length Holiday Classics: Miracle on 34th, Scrooge & More", "Holiday", 0xFFB71C1C, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasMoviesClips))
+        add(RetroChannel("retro_xmas_sitcoms", 27, "XSIT", "Holiday Sitcoms & TGIF", "80s/90s Christmas Sitcom Episodes & Marathons", "Holiday", 0xFF388E3C, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSitcomsClips))
+        add(RetroChannel("retro_xmas_stopmotion", 28, "XSTOP", "Stop-Motion Christmas", "Rankin/Bass, Claymation & Retro Holiday Puppets", "Holiday", 0xFFC62828, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasStopMotionClips))
+        add(RetroChannel("retro_xmas_toys", 29, "XTOY", "80s/90s Holiday Toy Ads", "Toys R Us, Nintendo, Sega & Classic Toy Ads", "Holiday", 0xFFF9A825, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasToysClips))
+        add(RetroChannel("retro_xmas_nick", 30, "XNICK", "90s Nick & Disney Xmas", "Disney Channel, Fox Kids & CN Holiday Blocks", "Holiday", 0xFFFF6D00, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasNickDisneyClips))
+        add(RetroChannel("retro_xmas_mtv", 31, "XMTV", "MTV 80s/90s Christmas", "Classic Holiday Pop & MTV Christmas Specials", "Holiday", 0xFFD81B60, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasMtvPopClips))
+        add(RetroChannel("retro_xmas_jazz", 32, "XJAZ", "Cozy Christmas Jazz", "Charlie Brown Piano & Vintage Vinyl Lounge", "Holiday", 0xFF00897B, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasJazzLoungeClips))
+        add(RetroChannel("retro_xmas_games", 33, "XGAM", "Christmas Game Shows", "Holiday Wheel of Fortune, Price Is Right & Feud", "Holiday", 0xFFFFB300, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasGameShowsClips))
+        add(RetroChannel("retro_xmas_golden", 34, "XGOLD", "Golden Age Christmas", "Bing Crosby, Sinatra, Dean Martin & Variety", "Holiday", 0xFFAD1457, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasGoldenAgeClips))
+        add(RetroChannel("retro_xmas_village", 35, "XSNOW", "Snowy Village & Cabin", "Winter Trains, Snowfall & Cozy Christmas Eve", "Holiday", 0xFF0288D1, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasWinterVillageClips))
+        add(RetroChannel("retro_xmas_classic_tv", 36, "XCLSC", "Classic TV Christmas", "Bewitched, Jeannie, Gilligan, Lucy, Hillbillies & Andy Griffith", "Holiday", 0xFFD84315, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasClassicTvClips))
+        // Late-Night & Specialty Cable (CH 37–49)
+        add(RetroChannel("retro_ch_37_skinemax", 37, "SMAX", "Skinemax After Dark", "Late-Night Cable • Bootleg Black-Box Lock 86%", "After Hours", 0xFFE91E63, RetroChannelKind.YOUTUBE, hasScrambledOverlay = true, clips = skinemaxClips))
+        add(RetroChannel("retro_horror", 38, "CREEP", "Creature Feature VHS", "Are You Afraid of the Dark & Late Horror", "Horror", 0xFF8E24AA, RetroChannelKind.YOUTUBE, clips = horrorCreatureClips))
+        add(RetroChannel("retro_hiphop", 39, "RAPS", "Yo! MTV Raps 90s", "90s Hip-Hop, R&B & Rap City Broadcasts", "Music TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = hiphopRnbClips))
+        add(RetroChannel("retro_rock", 40, "ROCK", "120 Minutes & Rock", "Headbangers Ball & 90s Grunge/Alt Blocks", "Music TV", 0xFFF4511E, RetroChannelKind.YOUTUBE, clips = rockAltClips))
+        add(RetroChannel("retro_kids80", 41, "KIDS8", "80s Kids & PBS Retro", "Reading Rainbow & 80s Saturday Morning", "Kids 80s", 0xFF29B6F6, RetroChannelKind.YOUTUBE, clips = kids80sClips))
+        add(RetroChannel("retro_info", 42, "SHOP", "3 AM Infomercials", "Ron Popeil, QVC & Late-Night Direct TV", "After Hours", 0xFFAB47BC, RetroChannelKind.YOUTUBE, clips = infomercialsQvcClips))
+        add(RetroChannel("retro_bobross", 43, "PAINT", "Bob Ross 24/7", "The Joy of Painting — Happy Little Trees", "Cozy", 0xFF26A69A, RetroChannelKind.YOUTUBE, clips = bobRossClips))
+        add(RetroChannel("retro_afterhours", 44, "AFTER", "After Hours Analog", "Late-Night Cozy VHS & Weather Vibes", "After Hours", 0xFF5C6BC0, RetroChannelKind.YOUTUBE, clips = afterHoursClips))
+        add(RetroChannel("retro_muppets", 45, "MUPP", "The Muppet Channel", "Muppet Family Christmas, Emmet Otter & Classic Muppet Show", "Holiday", 0xFF43A047, RetroChannelKind.YOUTUBE, isHoliday = true, clips = muppetsClips))
+        add(RetroChannel("retro_ytv", 46, "YTV", "YTV Classic Canada", "The Zone w/ PJ Phil & Snit, Uh Oh!, ReBoot & Video Top 10", "Canada 90s", 0xFF00C853, RetroChannelKind.YOUTUBE, clips = ytvCanadaClips))
+        add(RetroChannel("retro_90s_toons", 47, "TOON9", "Classic 90s Cartoons", "DuckTales, Teddy Ruxpin, Rescue Rangers, TaleSpin & Care Bears", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = classic90sToonsClips))
+        add(RetroChannel("retro_heritage", 48, "CANAD", "Heritage Minutes 24/7", "Canadian Heritage Minutes, Burnt Toast, Basketball & House Hippo", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = heritageMinutesClips))
+        add(RetroChannel("retro_ai_tv", 49, "AI-TV", "AI TV 24/7", "Nothing Forever AI Seinfeld, Neural Cinema & Surreal AI Ads", "AI Broadcast", 0xFF00E5FF, RetroChannelKind.YOUTUBE, clips = aiChannelClips))
+        addAll(fakeChannelsBottom())
+    }.sortedBy { it.number }
+
+    /**
+     * Year-Round Classic 90s Dial (Jan 6 – Nov 14):
+     * Automatically rotates out the seasonal Christmas block on Jan 6 while preserving the
+     * Retro Christmas Vault on CH 25 for off-season nostalgia.
+     */
+    private fun buildClassicDial(): List<RetroChannel> = buildList {
+        addAll(fakeUtilityChannelsTop())
+        add(RetroChannel("retro_sitcoms", 4, "PRIME", "90s Primetime & TGIF", "TGIF, Nick at Nite & Must See TV Blocks", "Sitcoms", 0xFF7B1FA2, RetroChannelKind.YOUTUBE, clips = sitcomsPrimetimeClips))
+        add(RetroChannel("retro_game_shows", 5, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
+        add(RetroChannel("retro_toons", 6, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips))
+        add(RetroChannel("retro_mtv", 7, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
+        add(RetroChannel("retro_movies", 8, "MOVIE", "80s/90s VHS Cinema", "Classic Retro Films & VHS Trailer Reels", "Movies", 0xFFFF7043, RetroChannelKind.YOUTUBE, clips = retroMoviesClips))
+        add(RetroChannel("retro_snick", 9, "SNICK", "SNICK & Disney 90s", "Nickelodeon SNICK & The Disney Afternoon", "Kids 90s", 0xFFFF6D00, RetroChannelKind.YOUTUBE, clips = kidsNostalgiaClips))
+        add(RetroChannel("retro_comedy", 10, "LAUGH", "90s Stand-Up & Sketch", "Comedy Central, Whose Line & 90s Specials", "Comedy", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = comedyStandupClips))
+        add(RetroChannel("retro_latenight", 11, "LATE", "Late Night 90s", "Classic Conan & Letterman Broadcasts", "Talk TV", 0xFF3949AB, RetroChannelKind.YOUTUBE, clips = lateNightClips))
+        add(RetroChannel("retro_commercials", 12, "VAULT", "90s Commercial Vault", "Pure 1990–1999 TV Commercial Marathons", "Nostalgia", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = commercialsVaultClips))
+        add(RetroChannel("retro_ch_13_uhf", 13, "UHF13", "Channel 13 Static", "Adjust Rabbit Ears • Weak Signal", "UHF / Cable", 0xFF757575, RetroChannelKind.STATIC_SNOW))
+        add(RetroChannel("retro_wrestling", 14, "SLAM", "90s Pro Wrestling", "WWF Raw, WCW Nitro & Classic Promos", "Wrestling", 0xFFE53935, RetroChannelKind.YOUTUBE, clips = proWrestlingClips))
+        add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
+        add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
+        add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
+        add(RetroChannel("retro_gaming", 18, "TECH", "Retro Gaming & VHS", "Nintendo/Sega Promo Tapes & 90s E3", "Gaming", 0xFF00E676, RetroChannelKind.YOUTUBE, clips = retroGamingClips))
+        add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips))
+        add(RetroChannel("retro_sports", 20, "SPORT", "90s Sports Classics", "Classic 90s NBA & NHL Full Broadcasts", "Sports", 0xFFD32F2F, RetroChannelKind.YOUTUBE, clips = retroSportsClips))
+        add(RetroChannel("retro_docs", 21, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))
+        add(RetroChannel("retro_cooking", 22, "COOK", "Retro Cooking & Home", "Julia Child, Yan Can Cook & This Old House", "Lifestyle", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = cookingHomeClips))
+        add(RetroChannel("retro_horror", 23, "CREEP", "Creature Feature VHS", "Are You Afraid of the Dark & Late Horror", "Horror", 0xFF8E24AA, RetroChannelKind.YOUTUBE, clips = horrorCreatureClips))
+        add(RetroChannel("retro_hiphop", 24, "RAPS", "Yo! MTV Raps 90s", "90s Hip-Hop, R&B & Rap City Broadcasts", "Music TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = hiphopRnbClips))
+        add(RetroChannel("retro_xmas_specials", 25, "XMAS", "Retro Christmas Vault", "Off-Season Holiday Specials, Movies & Yule Log", "Holiday", 0xFFD32F2F, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSpecialsClips + xmasMoviesClips.take(4) + xmasYuleLogClips.take(4)))
+        add(RetroChannel("retro_rock", 26, "ROCK", "120 Minutes & Rock", "Headbangers Ball & 90s Grunge/Alt Blocks", "Music TV", 0xFFF4511E, RetroChannelKind.YOUTUBE, clips = rockAltClips))
+        add(RetroChannel("retro_kids80", 27, "KIDS8", "80s Kids & PBS Retro", "Reading Rainbow & 80s Saturday Morning", "Kids 80s", 0xFF29B6F6, RetroChannelKind.YOUTUBE, clips = kids80sClips))
+        add(RetroChannel("retro_info", 28, "SHOP", "3 AM Infomercials", "Ron Popeil, QVC & Late-Night Direct TV", "After Hours", 0xFFAB47BC, RetroChannelKind.YOUTUBE, clips = infomercialsQvcClips))
+        add(RetroChannel("retro_bobross", 29, "PAINT", "Bob Ross 24/7", "The Joy of Painting — Happy Little Trees", "Cozy", 0xFF26A69A, RetroChannelKind.YOUTUBE, clips = bobRossClips))
+        add(RetroChannel("retro_afterhours", 30, "AFTER", "After Hours Analog", "Late-Night Cozy VHS & Weather Vibes", "After Hours", 0xFF5C6BC0, RetroChannelKind.YOUTUBE, clips = afterHoursClips))
+        add(RetroChannel("retro_muppets", 31, "MUPP", "The Muppet Channel", "Classic Muppet Show, Jim Henson Specials & Holiday Classics", "Classic TV", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = muppetsClips))
+        add(RetroChannel("retro_ytv", 32, "YTV", "YTV Classic Canada", "The Zone w/ PJ Phil & Snit, Uh Oh!, ReBoot & Video Top 10", "Canada 90s", 0xFF00C853, RetroChannelKind.YOUTUBE, clips = ytvCanadaClips))
+        add(RetroChannel("retro_90s_toons", 33, "TOON9", "Classic 90s Cartoons", "DuckTales, Teddy Ruxpin, Rescue Rangers, TaleSpin & Care Bears", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = classic90sToonsClips))
+        add(RetroChannel("retro_heritage", 34, "CANAD", "Heritage Minutes 24/7", "Canadian Heritage Minutes, Burnt Toast, Basketball & House Hippo", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = heritageMinutesClips))
+        add(RetroChannel("retro_ai_tv", 35, "AI-TV", "AI TV 24/7", "Nothing Forever AI Seinfeld, Neural Cinema & Surreal AI Ads", "AI Broadcast", 0xFF00E5FF, RetroChannelKind.YOUTUBE, clips = aiChannelClips))
+        add(RetroChannel("retro_ch_37_skinemax", 37, "SMAX", "Skinemax After Dark", "Late-Night Cable • Bootleg Black-Box Lock 86%", "After Hours", 0xFFE91E63, RetroChannelKind.YOUTUBE, hasScrambledOverlay = true, clips = skinemaxClips))
+        addAll(fakeChannelsBottom())
+    }.sortedBy { it.number }
+
+    fun findChannelByQuery(
+        query: String,
+        seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
+        nowMs: Long = System.currentTimeMillis()
+    ): RetroChannel? {
+        val dial = buildDial(seasonMode, nowMs)
+        val q = query.trim().lowercase()
+        val num = q.removePrefix("ch").removePrefix("channel").trim().toIntOrNull()
+        if (num != null) {
+            dial.firstOrNull { it.number == num }?.let { return it }
+        }
+        return dial.firstOrNull { ch ->
+            ch.id.equals(q, ignoreCase = true) ||
+                ch.callSign.equals(q, ignoreCase = true) ||
+                ch.name.lowercase().contains(q) ||
+                ch.category.lowercase().contains(q)
+        }
+    }
+}

@@ -46,6 +46,21 @@ object PlaylistManager {
     val channelMode: StateFlow<ChannelMode> = _channelMode.asStateFlow()
 
     @Volatile var isRandomEpisode: Boolean = false
+    @Volatile private var pendingQueuedTransition: Boolean = false
+
+    fun markQueuedTransitionInProgress() {
+        synchronized(lock) {
+            pendingQueuedTransition = true
+        }
+    }
+
+    fun consumeQueuedTransitionInProgress(): Boolean {
+        synchronized(lock) {
+            val wasPending = pendingQueuedTransition
+            pendingQueuedTransition = false
+            return wasPending
+        }
+    }
 
     fun currentItem(): PlaylistItem? {
         val idx = _currentIndex.value
@@ -78,6 +93,7 @@ object PlaylistManager {
         episodes: List<Video>,
         startEpisode: Video? = null,
         shuffle: Boolean = false,
+        preserveOrder: Boolean = false,
         isRandomEpisode: Boolean = false
     ): PlaylistItem? {
         val validEpisodes = episodes.filter { it.season != null && it.episode != null }
@@ -97,10 +113,10 @@ object PlaylistManager {
         }
 
         val finalQueue = if (shuffle) {
-            val shuffled = items.shuffled().toMutableList()
+            val shuffled = if (preserveOrder) items.toMutableList() else items.shuffled().toMutableList()
             if (startEpisode != null) {
                 // Ensure starting episode is first
-                val startItem = items.firstOrNull {
+                val startItem = shuffled.firstOrNull {
                     (it.videoId != null && it.videoId == startEpisode.id) ||
                     (it.season == startEpisode.season && it.episode == startEpisode.episode)
                 }
@@ -159,7 +175,16 @@ object PlaylistManager {
                 return items[nextIdx]
             }
             if (_channelMode.value == ChannelMode.RANDOM_SHUFFLE && items.isNotEmpty()) {
-                val reshuffled = items.shuffled()
+                val lastPlayed = items.lastOrNull()
+                val reshuffled = items.shuffled().toMutableList()
+                if (reshuffled.size > 1 && lastPlayed != null && reshuffled.first() == lastPlayed) {
+                    val swapIdx = reshuffled.indexOfFirst { it != lastPlayed }
+                    if (swapIdx > 0) {
+                        val tmp = reshuffled[0]
+                        reshuffled[0] = reshuffled[swapIdx]
+                        reshuffled[swapIdx] = tmp
+                    }
+                }
                 _queue.value = reshuffled
                 _currentIndex.value = 0
                 return reshuffled.firstOrNull()
@@ -205,6 +230,7 @@ object PlaylistManager {
             _currentIndex.value = -1
             _channelMode.value = ChannelMode.NONE
             isRandomEpisode = false
+            pendingQueuedTransition = false
         }
     }
 
@@ -311,8 +337,25 @@ object PlaylistManager {
                 items.firstOrNull()
             } else {
                 val nextIdx = idx + 1
-                if (nextIdx in items.indices) items[nextIdx] else null
+                when {
+                    nextIdx in items.indices -> items[nextIdx]
+                    _channelMode.value == ChannelMode.RANDOM_SHUFFLE && items.size > 1 -> items.firstOrNull()
+                    else -> null
+                }
             }
+        }
+    }
+
+    /**
+     * Returns the next queued item only when it belongs to the same series [currentContentId],
+     * enabling seamless in-player episode transitions without tearing down the player.
+     */
+    fun peekNextForSameShow(currentContentId: String?): PlaylistItem? {
+        if (currentContentId.isNullOrBlank() || !hasQueuedItem()) return null
+        val next = peekNext() ?: return null
+        return next.takeIf {
+            it.contentId == currentContentId &&
+                it.mediaType.lowercase() in listOf("series", "tv")
         }
     }
 

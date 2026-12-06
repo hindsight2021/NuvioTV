@@ -30,6 +30,9 @@ interface WatchProgressRepository {
 
     fun getProgress(contentId: String, profileId: Int): Flow<WatchProgress?> =
         getProgress(contentId)
+
+    fun getProgressForContents(contentIds: Set<String>): Flow<WatchProgress?> =
+        contentIds.firstOrNull()?.let { getProgress(it) } ?: flowOf(null)
     
     /**
      * Get watch progress for a specific episode
@@ -52,6 +55,14 @@ interface WatchProgressRepository {
         contentId: String,
         profileId: Int
     ): Flow<Map<Pair<Int, Int>, WatchProgress>> = getAllEpisodeProgress(contentId)
+
+    fun getAllEpisodeProgressForContents(contentIds: Set<String>): Flow<Map<Pair<Int, Int>, WatchProgress>> =
+        contentIds.firstOrNull()?.let { getAllEpisodeProgress(it) } ?: flowOf(emptyMap())
+
+    fun getAllEpisodeProgressForContents(
+        contentIds: Set<String>,
+        profileId: Int
+    ): Flow<Map<Pair<Int, Int>, WatchProgress>> = getAllEpisodeProgressForContents(contentIds)
 
     /**
      * Get the aired episode order for a series when available from the current progress backend.
@@ -82,6 +93,13 @@ interface WatchProgressRepository {
      * For series episodes pass both [season] and [episode].
      */
     fun isWatched(contentId: String, videoId: String? = null, season: Int? = null, episode: Int? = null): Flow<Boolean>
+
+    fun isWatchedAny(
+        contentIds: Set<String>,
+        videoId: String? = null,
+        season: Int? = null,
+        episode: Int? = null
+    ): Flow<Boolean> = contentIds.firstOrNull()?.let { isWatched(it, videoId, season, episode) } ?: flowOf(false)
     
     fun observeWatchedMovieIds(): Flow<Set<String>>
 

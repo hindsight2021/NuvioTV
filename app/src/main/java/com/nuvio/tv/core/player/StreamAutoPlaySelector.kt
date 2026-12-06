@@ -30,9 +30,60 @@ object StreamAutoPlaySelector {
         return directDebridEntries + orderedAddons + pluginEntries
     }
 
-    private fun isPlayable(stream: Stream): Boolean {
-        // External URL streams (e.g. error pages, web links) are not playable.
+    private val UTILITY_ADDON_NAME_KEYWORDS = listOf(
+        "mytrakt",
+        "trakt sync",
+        "bingecat",
+        "ai assistant"
+    )
+
+    private val UTILITY_URL_HOST_KEYWORDS = listOf(
+        "mytrakt.elfhosted.com",
+        "bingecat.com"
+    )
+
+    private val UTILITY_STREAM_TEXT_KEYWORDS = listOf(
+        "remove from trakt",
+        "add to trakt",
+        "trakt watchlist",
+        "mark as watched",
+        "rate on trakt",
+        "open in trakt",
+        "configure addon",
+        "no streams found",
+        "download to debrid"
+    )
+
+    /**
+     * Returns true when a stream is a non-media action/companion button (e.g. MyTrakt watchlist
+     * toggle, Bingecat AI assistant card, or addon status notice) rather than a real video stream.
+     * These should remain visible in the manual picker if desired, but must NEVER be picked by
+     * AutoPlay or Startup Failover.
+     */
+    fun isUtilityOrActionStream(stream: Stream): Boolean {
+        val addonLower = stream.addonName.trim().lowercase()
+        if (UTILITY_ADDON_NAME_KEYWORDS.any { addonLower.contains(it) }) {
+            return true
+        }
+        val urlLower = stream.getStreamUrl()?.trim()?.lowercase().orEmpty()
+        if (urlLower.isNotEmpty() && UTILITY_URL_HOST_KEYWORDS.any { urlLower.contains(it) }) {
+            return true
+        }
+        val combinedText = buildString {
+            append(stream.name.orEmpty()).append(' ')
+            append(stream.title.orEmpty()).append(' ')
+            append(stream.description.orEmpty())
+        }.lowercase()
+        if (combinedText.isNotBlank() && UTILITY_STREAM_TEXT_KEYWORDS.any { combinedText.contains(it) }) {
+            return true
+        }
+        return false
+    }
+
+    fun isPlayable(stream: Stream): Boolean {
+        // External URL streams (e.g. error pages, web links) and companion action buttons are not playable.
         if (stream.isExternal()) return false
+        if (isUtilityOrActionStream(stream)) return false
         when (stream.debridCacheStatus?.state) {
             StreamDebridCacheState.CHECKING,
             StreamDebridCacheState.NOT_CACHED,

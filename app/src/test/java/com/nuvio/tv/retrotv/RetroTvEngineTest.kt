@@ -1,0 +1,165 @@
+package com.nuvio.tv.retrotv
+
+import com.nuvio.tv.data.trailer.InAppYouTubeExtractor
+import com.nuvio.tv.data.trailer.TrailerPlaybackSource
+import com.nuvio.tv.retrotv.model.RetroChannelKind
+import com.nuvio.tv.retrotv.model.RetroSeasonMode
+import com.nuvio.tv.retrotv.playback.RetroTvStreamCache
+import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
+import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
+
+class RetroTvEngineTest {
+
+    private val utc: TimeZone = TimeZone.getTimeZone("UTC")
+
+    private fun utcMs(year: Int, month: Int, day: Int): Long =
+        Calendar.getInstance(utc).apply {
+            clear()
+            set(year, month - 1, day, 12, 0, 0)
+        }.timeInMillis
+
+    @Test
+    fun `isHolidaySeason is active Nov 15 through Jan 5 and switches off Jan 6`() {
+        assertFalse(BroadcastClockEngine.isHolidaySeason(utcMs(2026, 11, 14), utc))
+        assertTrue(BroadcastClockEngine.isHolidaySeason(utcMs(2026, 11, 15), utc))
+        assertTrue(BroadcastClockEngine.isHolidaySeason(utcMs(2026, 12, 5), utc))
+        assertTrue(BroadcastClockEngine.isHolidaySeason(utcMs(2026, 12, 25), utc))
+        assertTrue(BroadcastClockEngine.isHolidaySeason(utcMs(2027, 1, 5), utc))
+        assertFalse(BroadcastClockEngine.isHolidaySeason(utcMs(2027, 1, 6), utc))
+        assertFalse(BroadcastClockEngine.isHolidaySeason(utcMs(2026, 7, 4), utc))
+    }
+
+    @Test
+    fun `isHolidayActive respects AUTO HOLIDAY and CLASSIC overrides`() {
+        val decMs = utcMs(2026, 12, 20)
+        val janMs = utcMs(2027, 1, 10)
+        val julMs = utcMs(2026, 7, 4)
+
+        assertTrue(BroadcastClockEngine.isHolidayActive(RetroSeasonMode.AUTO, decMs, utc))
+        assertFalse(BroadcastClockEngine.isHolidayActive(RetroSeasonMode.AUTO, janMs, utc))
+        assertTrue(BroadcastClockEngine.isHolidayActive(RetroSeasonMode.HOLIDAY, julMs, utc))
+        assertFalse(BroadcastClockEngine.isHolidayActive(RetroSeasonMode.CLASSIC, decMs, utc))
+    }
+
+    @Test
+    fun `buildDial in December mixes holiday channels with 25 plus classic 90s channels`() {
+        val decMs = utcMs(2026, 12, 5)
+        val dial = RetroChannelCatalog.buildDial(RetroSeasonMode.AUTO, decMs)
+
+        assertTrue("Expected at least 44 channels on the December dial", dial.size >= 44)
+        assertEquals(RetroChannelKind.SMPTE_BARS, dial.first { it.number == 1 }.kind)
+        assertEquals(RetroChannelKind.WEATHER_SCAN, dial.first { it.number == 2 }.kind)
+        assertEquals(RetroChannelKind.PREVUE_GUIDE, dial.first { it.number == 3 }.kind)
+
+        assertEquals("Retro Christmas TV", dial.first { it.number == 4 }.name)
+        assertTrue(dial.first { it.number == 4 }.isHoliday)
+        assertTrue(dial.first { it.number == 5 }.name.contains("Game Shows", ignoreCase = true))
+        assertFalse(dial.first { it.number == 5 }.isHoliday)
+        assertTrue(dial.first { it.number == 24 }.isHoliday)
+        assertTrue(dial.first { it.number == 25 }.isHoliday)
+        assertTrue(dial.first { it.number == 26 }.name.contains("Christmas Movies", ignoreCase = true))
+        assertTrue(dial.first { it.number == 36 }.name.contains("Classic TV Christmas", ignoreCase = true))
+        val ch37 = dial.first { it.number == 37 }
+        assertFalse("Skinemax CH 37 should play real video", ch37.isFakeChannel)
+        assertTrue("Skinemax CH 37 should show partial descrambler overlay", ch37.hasScrambledOverlay)
+        assertTrue(dial.first { it.number == 45 }.name.contains("Muppet", ignoreCase = true))
+        assertTrue(dial.first { it.number == 46 }.name.contains("YTV", ignoreCase = true))
+        assertTrue(dial.first { it.number == 47 }.name.contains("90s Cartoons", ignoreCase = true))
+        assertTrue(dial.first { it.number == 48 }.name.contains("Heritage", ignoreCase = true))
+        assertTrue(dial.first { it.number == 49 }.name.contains("AI TV", ignoreCase = true))
+        assertTrue(dial.count { it.isHoliday } >= 14)
+
+        val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
+        assertTrue("Expected rich verified catalog (>= 510 clips)", ytClips.size >= 510)
+        val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen", RegexOption.IGNORE_CASE)
+        ytClips.forEach { clip ->
+            assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)
+            assertTrue("Clip duration must be positive: ${clip.title}", clip.durationSec > 0)
+            assertFalse("Audio-only/black-screen clip not allowed: ${clip.title}", audioOnlyRegex.containsMatchIn(clip.title))
+        }
+    }
+
+    @Test
+    fun `buildDial in January automatically switches CH 04 to Classic 90s and moves Christmas to CH 25`() {
+        val janMs = utcMs(2027, 1, 10)
+        val dial = RetroChannelCatalog.buildDial(RetroSeasonMode.AUTO, janMs)
+
+        val ch04 = dial.first { it.number == 4 }
+        assertFalse(ch04.isHoliday)
+        assertTrue(ch04.name.contains("Primetime", ignoreCase = true))
+
+        val ch05 = dial.first { it.number == 5 }
+        assertTrue(ch05.name.contains("Game Shows", ignoreCase = true))
+
+        val ch25 = dial.first { it.number == 25 }
+        assertTrue(ch25.isHoliday)
+        assertTrue(ch25.name.contains("Christmas", ignoreCase = true))
+    }
+
+    @Test
+    fun `resolveNow computes deterministic mid-broadcast seek and filters dead ids`() {
+        val nowMs = utcMs(2026, 12, 5)
+        val ch = RetroChannelCatalog.buildDial(RetroSeasonMode.AUTO, nowMs).first { it.number == 9 }
+
+        val first = BroadcastClockEngine.resolveNow(ch, nowMs)
+        assertNotNull(first)
+        assertEquals(first!!.clip.durationSec * 1000L, first.seekPositionMs + first.remainingMs)
+        assertNotNull(first.nextClip)
+
+        val second = BroadcastClockEngine.resolveNow(ch, nowMs, deadYoutubeIds = setOf(first.clip.youtubeId))
+        assertNotNull(second)
+        assertTrue(second!!.clip.youtubeId != first.clip.youtubeId)
+
+        // Graceful fallback if every clip is marked dead
+        val allDead = ch.clips.map { it.youtubeId }.toSet()
+        assertNotNull(BroadcastClockEngine.resolveNow(ch, nowMs, deadYoutubeIds = allDead))
+
+        // Wrap-around on resolveNextAfter
+        val wrapped = BroadcastClockEngine.resolveNextAfter(ch, ch.clips.lastIndex)
+        assertEquals(ch.clips.first().youtubeId, wrapped?.youtubeId)
+    }
+
+    @Test
+    fun `stream cache deduplicates caches within TTL marks dead ids and respects rate limit`() = runTest {
+        val extractor = mockk<InAppYouTubeExtractor>()
+        val cache = RetroTvStreamCache(extractor)
+        val src = TrailerPlaybackSource(videoUrl = "https://cdn.example/v.mp4", audioUrl = "https://cdn.example/a.m4a")
+
+        every { extractor.isRateLimited() } returns false
+        coEvery { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=abcdefghijk", 720) } returns src
+
+        assertEquals(src, cache.resolve("abcdefghijk", 720))
+        assertEquals(src, cache.resolve("abcdefghijk", 720))
+        coVerify(exactly = 1) { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=abcdefghijk", 720) }
+
+        // Dead video is skipped on subsequent calls
+        coEvery { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=deadbeef123", 720) } returns null
+        assertNull(cache.resolve("deadbeef123", 720))
+        assertTrue(cache.isDead("deadbeef123"))
+        assertNull(cache.resolve("deadbeef123", 720))
+        coVerify(exactly = 1) { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=deadbeef123", 720) }
+
+        // Rate-limited video is NOT marked dead and succeeds once rate limit clears
+        every { extractor.isRateLimited() } returns true
+        assertNull(cache.resolve("ratelimit12", 720))
+        assertFalse(cache.isDead("ratelimit12"))
+
+        every { extractor.isRateLimited() } returns false
+        coEvery { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=ratelimit12", 720) } returns src
+        assertEquals(src, cache.resolve("ratelimit12", 720))
+        coVerify(exactly = 1) { extractor.extractPlaybackSource("https://www.youtube.com/watch?v=ratelimit12", 720) }
+    }
+}

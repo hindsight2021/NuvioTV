@@ -101,6 +101,8 @@ class PlayerViewModel @Inject constructor(
     private val playerPlaybackBridge: com.nuvio.tv.core.control.PlayerPlaybackBridge,
     private val continueWatchingPreScrapeCoordinator: com.nuvio.tv.core.scraper.ContinueWatchingPreScrapeCoordinator,
     private val autopilotDecisionEngine: com.nuvio.tv.core.autopilot.AutopilotDecisionEngine,
+    private val randomEpisodeHistoryStore: com.nuvio.tv.data.local.RandomEpisodeHistoryStore,
+    private val pauseTriviaService: com.nuvio.tv.core.ai.PauseTriviaService,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -108,6 +110,7 @@ class PlayerViewModel @Inject constructor(
         // Release trailer player codec resources so the full-screen player can
         // claim hardware decoders without contention (prevents black screen).
         trailerPlayerPool.yield()
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = true
         continueWatchingPreScrapeCoordinator.setPlaybackActive(true)
         // Release image memory cache to maximize Java heap headroom during video playback
         try {
@@ -154,7 +157,9 @@ class PlayerViewModel @Inject constructor(
         savedStateHandle = savedStateHandle,
         scope = viewModelScope,
         continueWatchingPreScrapeCoordinator = continueWatchingPreScrapeCoordinator,
-        autopilotDecisionEngine = autopilotDecisionEngine
+        autopilotDecisionEngine = autopilotDecisionEngine,
+        randomEpisodeHistoryStore = randomEpisodeHistoryStore,
+        pauseTriviaService = pauseTriviaService
     )
 
     private val postPlayRecommendationController = PostPlayRecommendationController(
@@ -214,6 +219,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun stopAndRelease() {
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
+        continueWatchingPreScrapeCoordinator.setPlaybackActive(false)
         playerPlaybackBridge.unregister(controller)
         postPlayRecommendationController.stop()
         controller.stopAndRelease()
@@ -291,6 +298,7 @@ class PlayerViewModel @Inject constructor(
         if (com.nuvio.tv.core.player.MiniPlayerManager.isMiniPlayerActive.value) {
             return
         }
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = false
         continueWatchingPreScrapeCoordinator.setPlaybackActive(false)
         playerPlaybackBridge.unregister(controller)
         postPlayRecommendationController.stop()

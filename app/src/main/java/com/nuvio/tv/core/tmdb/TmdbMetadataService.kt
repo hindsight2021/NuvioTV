@@ -292,6 +292,18 @@ class TmdbMetadataService(
                     }
                 val poster = buildImageUrl(details?.posterPath, size = "w500")
                 val backdrop = buildImageUrl(details?.backdropPath, size = "w1280")
+                val backdropGallery = buildList {
+                    if (!backdrop.isNullOrBlank()) add(backdrop)
+                    images?.backdrops
+                        .orEmpty()
+                        .sortedByDescending { it.iso6391 == null }
+                        .mapNotNull { buildImageUrl(it.filePath, size = "w1280") }
+                        .forEach { url ->
+                            if (url !in this && size < 8) {
+                                add(url)
+                            }
+                        }
+                }
 
                 val collectionId = details?.belongsToCollection?.id
                 val collectionName = details?.belongsToCollection?.name
@@ -465,6 +477,7 @@ class TmdbMetadataService(
                     description = description,
                     genres = genres,
                     backdrop = backdrop,
+                    backdrops = backdropGallery,
                     logo = logo,
                     poster = poster,
                     directorMembers = exposedDirectorMembers,
@@ -1646,6 +1659,7 @@ data class TmdbEnrichment(
     val description: String?,
     val genres: List<String>,
     val backdrop: String?,
+    val backdrops: List<String> = emptyList(),
     val logo: String?,
     val poster: String?,
     val directorMembers: List<MetaCastMember>,

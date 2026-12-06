@@ -62,7 +62,8 @@ class SearchViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val aiManager: com.nuvio.tv.core.ai.AiManager = com.nuvio.tv.core.ai.AiManager(okhttp3.OkHttpClient()),
     private val localMediaRepository: com.nuvio.tv.domain.repository.LocalMediaRepository? = null,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val christmasMoviesCatalogService: com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService? = null
 ) : ViewModel() {
 
     val aiPreferences = com.nuvio.tv.core.ai.AiPreferences(context)
@@ -257,6 +258,7 @@ class SearchViewModel @Inject constructor(
             is SearchEvent.SelectDiscoverType -> selectDiscoverType(event.type)
             is SearchEvent.SelectDiscoverCatalog -> selectDiscoverCatalog(event.catalogKey)
             is SearchEvent.SelectDiscoverGenre -> selectDiscoverGenre(event.genre)
+            is SearchEvent.SelectDiscoverChristmasSort -> selectDiscoverChristmasSort(event.sort)
             SearchEvent.LoadNextDiscoverResults -> loadNextDiscoverResults()
             SearchEvent.Retry -> {
                 // An explicit retry must refetch even though nothing about the request changed.
@@ -953,7 +955,7 @@ class SearchViewModel @Inject constructor(
             return
         }
 
-        val discoverCatalogs = addons.flatMap { addon ->
+        val addonCatalogs = addons.flatMap { addon ->
             addon.catalogs
                 .filter { catalog ->
                     !(catalog.supportsExtra("search") &&
@@ -977,6 +979,26 @@ class SearchViewModel @Inject constructor(
                         skipStep = catalog.skipStep()
                     )
                 }
+        }
+
+        val christmasCatalog = christmasMoviesCatalogService?.let {
+            DiscoverCatalog(
+                key = com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService.CATALOG_KEY,
+                addonId = com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService.ADDON_ID,
+                addonName = com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService.ADDON_NAME,
+                addonBaseUrl = "",
+                catalogId = com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService.CATALOG_ID,
+                catalogName = com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService.CATALOG_NAME,
+                type = "movie",
+                genres = com.nuvio.tv.core.tmdb.ChristmasMoviesCatalogService.AVAILABLE_GENRES,
+                supportsSkip = true,
+                skipStep = 40,
+                isChristmasCatalog = true
+            )
+        }
+        val discoverCatalogs = buildList {
+            if (christmasCatalog != null) add(christmasCatalog)
+            addAll(addonCatalogs)
         }
 
         val selectedCatalog = resolveDiscoverCatalog(
@@ -1069,6 +1091,20 @@ class SearchViewModel @Inject constructor(
         fetchDiscoverContent(reset = true)
     }
 
+    private fun selectDiscoverChristmasSort(sort: com.nuvio.tv.core.tmdb.ChristmasMovieSort) {
+        if (_uiState.value.selectedDiscoverChristmasSort == sort) return
+        _uiState.update {
+            it.copy(
+                selectedDiscoverChristmasSort = sort,
+                discoverResults = emptyList(),
+                pendingDiscoverResults = emptyList(),
+                discoverPage = 1,
+                discoverHasMore = true
+            )
+        }
+        fetchDiscoverContent(reset = true)
+    }
+
     private fun loadNextDiscoverResults() {
         if (_uiState.value.pendingDiscoverResults.isNotEmpty()) {
             showMoreDiscoverResults()
@@ -1124,6 +1160,66 @@ class SearchViewModel @Inject constructor(
             val currentPage = if (reset) 1 else state.discoverPage + 1
             val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
             val visibleCountBeforeRequest = state.discoverResults.size
+
+            if (selectedCatalog.isChristmasCatalog) {
+                val service = christmasMoviesCatalogService
+                if (service == null) {
+                    revealBatchAfterNextDiscoverFetch = false
+                    _uiState.update {
+                        it.copy(
+                            discoverLoading = false,
+                            discoverLoadingMore = false,
+                            discoverHasMore = false
+                        )
+                    }
+                    return@launch
+                }
+                val pageResult = service.fetchPage(
+                    sort = state.selectedDiscoverChristmasSort,
+                    genreName = state.selectedDiscoverGenre,
+                    page = currentPage
+                )
+                if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return@launch
+                val incoming = pageResult.items
+                val existing = if (reset) {
+                    emptyList()
+                } else {
+                    _uiState.value.discoverResults + _uiState.value.pendingDiscoverResults
+                }
+                val existingKeys = existing.asSequence()
+                    .map { "${it.apiType}:${it.id}" }
+                    .toSet()
+                val hasNewUniqueIncoming = incoming.any { item ->
+                    "${item.apiType}:${item.id}" !in existingKeys
+                }
+                val merged = if (reset) incoming else (existing + incoming)
+                val deduped = merged.distinctBy { "${it.apiType}:${it.id}" }
+                val shouldRevealBatch = !reset && revealBatchAfterNextDiscoverFetch
+                val visibleLimit = if (reset) {
+                    DISCOVER_INITIAL_LIMIT
+                } else if (shouldRevealBatch) {
+                    (visibleCountBeforeRequest + DISCOVER_SHOW_MORE_BATCH)
+                        .coerceAtLeast(DISCOVER_INITIAL_LIMIT)
+                } else {
+                    visibleCountBeforeRequest.coerceAtLeast(DISCOVER_INITIAL_LIMIT)
+                }
+                val visible = deduped.take(visibleLimit)
+                val pending = deduped.drop(visibleLimit)
+                val shouldStopPagination = !reset && !hasNewUniqueIncoming
+                _uiState.update {
+                    it.copy(
+                        discoverLoading = false,
+                        discoverLoadingMore = false,
+                        discoverResults = visible,
+                        pendingDiscoverResults = pending,
+                        discoverHasMore = if (shouldStopPagination) false else pageResult.hasMore,
+                        discoverPage = if (shouldStopPagination) it.discoverPage else currentPage
+                    )
+                }
+                revealBatchAfterNextDiscoverFetch = false
+                return@launch
+            }
+
             val extraArgs = buildMap<String, String> {
                 state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
             }

@@ -106,7 +106,9 @@ class PlayerRuntimeController(
     internal val cinemaLightingController: com.nuvio.tv.core.ha.CinemaLightingController = com.nuvio.tv.core.ha.CinemaLightingController(),
     internal val fourDCinemaAnalyzer: com.nuvio.tv.core.ha.FourDCinemaAnalyzer = com.nuvio.tv.core.ha.FourDCinemaAnalyzer(cinemaLightingController),
     internal val continueWatchingPreScrapeCoordinator: com.nuvio.tv.core.scraper.ContinueWatchingPreScrapeCoordinator? = null,
-    internal val autopilotDecisionEngine: com.nuvio.tv.core.autopilot.AutopilotDecisionEngine? = null
+    internal val autopilotDecisionEngine: com.nuvio.tv.core.autopilot.AutopilotDecisionEngine? = null,
+    internal val randomEpisodeHistoryStore: com.nuvio.tv.data.local.RandomEpisodeHistoryStore? = null,
+    internal val pauseTriviaService: com.nuvio.tv.core.ai.PauseTriviaService? = null
 ) {
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */
@@ -208,6 +210,7 @@ class PlayerRuntimeController(
     internal var currentVideoBitrate: Int? = null
     internal var currentStreamUrl: String
     internal var currentStreamResponseHeaders: Map<String, String> = emptyMap()
+    internal var lastRecordedRandomPickKey: Triple<String, Int, Int>? = null
     internal var currentStreamMimeType: String?
     internal var currentHeaders: Map<String, String>
     internal var streamSubtitles: List<Subtitle> = emptyList()
@@ -269,15 +272,11 @@ class PlayerRuntimeController(
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     init {
-        scope.launch {
-            _uiState
-                .map { it.isPlaying }
-                .distinctUntilChanged()
-                .collect { isPlaying ->
-                    com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = isPlaying
-                    continueWatchingPreScrapeCoordinator?.setPlaybackActive(isPlaying)
-                }
-        }
+        // Keep background CW/pre-scrape pipelines suppressed for the entire active player
+        // session (including pauses, seeks, rebuffers, and episode handoffs) rather than
+        // flapping on uiState.isPlaying.
+        com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.value = true
+        continueWatchingPreScrapeCoordinator?.setPlaybackActive(true)
     }
 
     internal fun consumePendingExitReason() {
@@ -384,6 +383,9 @@ class PlayerRuntimeController(
     internal var preResolveNextEpisodeJob: Job? = null
     internal var preResolvedNextStream: Stream? = null
     internal var preResolvedNextVideoId: String? = null
+    internal var speculativePreWarmEnabledSetting: Boolean = true
+    internal var preWarmJob: Job? = null
+    internal var preWarmedTargetKey: String? = null
     internal var debridResolveJob: Job? = null
     internal var stillWatchingPromptJob: Job? = null
     internal var startupLoadingReportJob: Job? = null
@@ -418,7 +420,13 @@ class PlayerRuntimeController(
     internal var lastSavedPosition: Long = 0L
     internal val saveThresholdMs = 5000L
     internal var hasMarkedCurrentEpisodeCompleted: Boolean = false
+    internal val completedEpisodeKeysInSession: MutableSet<String> = mutableSetOf()
     internal var lastKnownDuration: Long = 0L
+
+    internal fun currentCompletionSessionKey(): String? {
+        val parent = contentId?.takeIf { it.isNotBlank() } ?: return null
+        return "$parent|${currentSeason ?: -1}|${currentEpisode ?: -1}|${currentVideoId.orEmpty()}"
+    }
 
     internal var playbackStartedForParentalGuide = false
     internal var hasRenderedFirstFrame = false
@@ -560,6 +568,10 @@ class PlayerRuntimeController(
     internal var mpvDelayStartAfterAfrSwitch: Boolean = false
     internal var pauseOverlayJob: Job? = null
     internal val pauseOverlayDelayMs = 5000L
+    internal var pauseTriviaTimerJob: Job? = null
+    internal var pauseTriviaFetchJob: Job? = null
+    internal val pauseTriviaPrefetchDelayMs = 15_000L
+    internal val pauseTriviaShowDelayMs = 60_000L
     internal val seekProgressSyncDebounceMs = 700L
     internal val audioDelayUs = AtomicLong(0L)
     internal val subtitleDelayUs = AtomicLong(0L)
@@ -588,6 +600,10 @@ class PlayerRuntimeController(
     internal var hasRetriedCurrentStreamAfterMediaPeriodHolderCrash: Boolean = false
     internal var timeoutRecoveryAttempts: Int = 0
     internal var errorRetryCount: Int = 0
+    internal var deadSourceFailoverCount: Int = 0
+    internal val failedPlaybackUrls: MutableSet<String> = mutableSetOf()
+    internal val failedPlaybackHashes: MutableSet<String> = mutableSetOf()
+    internal var startupSourceFailoverJob: Job? = null
     internal var consecutiveAutoPlayCount: Int = 0
     internal var errorRetryJob: Job? = null
     internal var stableProgressResetJob: Job? = null
@@ -718,12 +734,16 @@ class PlayerRuntimeController(
         startupLoadingReportJob?.cancel()
         vodTelemetryJob?.cancel()
         mediaSourceFactory.shutdown()
+        startupSourceFailoverJob?.cancel()
+        startupSourceFailoverJob = null
         sourceChipErrorDismissJob?.cancel()
         sourceStreamsScope?.cancel()
         sourceStreamsScope = null
         episodeStreamsScope?.cancel()
         episodeStreamsScope = null
-        if (com.nuvio.tv.core.playlist.PlaylistManager.channelMode.value != com.nuvio.tv.core.playlist.ChannelMode.NONE) {
+        if (!com.nuvio.tv.core.playlist.PlaylistManager.consumeQueuedTransitionInProgress() &&
+            com.nuvio.tv.core.playlist.PlaylistManager.channelMode.value != com.nuvio.tv.core.playlist.ChannelMode.NONE
+        ) {
             com.nuvio.tv.core.playlist.PlaylistManager.clear()
         }
     }

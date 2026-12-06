@@ -305,12 +305,12 @@ fun PlayerScreen(
             returnToDetailsFromEndPrompt()
         } else if (uiState.error != null) {
             exitPlayerFromError()
-        } else if (uiState.showLiveTvMiniGuide) {
-            viewModel.onEvent(PlayerEvent.OnDismissLiveTvMiniGuide)
         } else if (uiState.showAudioOverlay || uiState.showSubtitleOverlay) {
             viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay)
         } else if (uiState.showStreamInfoOverlay) {
             dismissStreamInfoOverlay()
+        } else if (uiState.showPauseTriviaSlideshow) {
+            viewModel.onEvent(PlayerEvent.OnDismissPauseTriviaSlideshow)
         } else if (uiState.showPauseOverlay) {
             viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay)
         } else if (uiState.showMoreDialog) {
@@ -770,7 +770,6 @@ fun PlayerScreen(
                         uiState.showSubtitleStylePanel || uiState.showSpeedDialog ||
                         uiState.showSubtitleDelayOverlay || uiState.showSubtitleTimingDialog ||
                         uiState.showMoreDialog ||
-                        uiState.showLiveTvMiniGuide ||
                         shouldConfirmNextEpisodeOnEnd ||
                         uiState.postPlayMode != null ||
                         postPlayRecommendationState.isVisible ||
@@ -778,6 +777,9 @@ fun PlayerScreen(
                 if (panelOrDialogOpen) return@onKeyEvent false
 
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
+                    if (uiState.showPauseTriviaSlideshow) {
+                        return@onKeyEvent true
+                    }
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_LEFT,
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -791,6 +793,31 @@ fun PlayerScreen(
                 }
 
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    if (uiState.showPauseTriviaSlideshow) {
+                        when (keyEvent.nativeKeyEvent.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_CENTER,
+                            KeyEvent.KEYCODE_ENTER,
+                            KeyEvent.KEYCODE_NUMPAD_ENTER,
+                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                // Effortlessly resume playback in one press from the AI pause slideshow.
+                                viewModel.onEvent(PlayerEvent.OnResumeFromPauseTriviaSlideshow)
+                            }
+                            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                viewModel.onEvent(PlayerEvent.OnPauseTriviaPrevious)
+                            }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                viewModel.onEvent(PlayerEvent.OnPauseTriviaNext)
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PAUSE,
+                            KeyEvent.KEYCODE_MEDIA_STOP -> {
+                            }
+                            else -> {
+                                viewModel.onEvent(PlayerEvent.OnDismissPauseTriviaSlideshow)
+                            }
+                        }
+                        return@onKeyEvent true
+                    }
                     if (uiState.showPauseOverlay) {
                         when (keyEvent.nativeKeyEvent.keyCode) {
                             KeyEvent.KEYCODE_DPAD_CENTER,
@@ -828,30 +855,8 @@ fun PlayerScreen(
                                 false
                             }
                         }
-                        KeyEvent.KEYCODE_CHANNEL_UP -> {
-                            if (uiState.isLiveContent) {
-                                com.nuvio.tv.core.livetv.LiveTvManager.getAdjacentChannel(uiState.currentVideoId.orEmpty(), forward = true)?.let { nextChannel ->
-                                    viewModel.onEvent(PlayerEvent.OnLiveTvChannelSelected(nextChannel))
-                                }
-                                return@onKeyEvent true
-                            }
-                            false
-                        }
-                        KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                            if (uiState.isLiveContent) {
-                                com.nuvio.tv.core.livetv.LiveTvManager.getAdjacentChannel(uiState.currentVideoId.orEmpty(), forward = false)?.let { prevChannel ->
-                                    viewModel.onEvent(PlayerEvent.OnLiveTvChannelSelected(prevChannel))
-                                }
-                                return@onKeyEvent true
-                            }
-                            false
-                        }
                         KeyEvent.KEYCODE_DPAD_LEFT,
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            if (uiState.isLiveContent && keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && !uiState.showControls) {
-                                viewModel.onEvent(PlayerEvent.OnShowLiveTvMiniGuide)
-                                return@onKeyEvent true
-                            }
                             val overlayButtonsCoexist = skipButtonActuallyVisible &&
                                 (uiState.postPlayMode is PostPlayMode.AutoPlay || uiState.postPlayMode is PostPlayMode.Autopilot)
                             val hasPostPlayOverlay = uiState.postPlayMode != null
@@ -1128,7 +1133,8 @@ fun PlayerScreen(
         }
 
         PauseOverlay(
-            visible = uiState.showPauseOverlay && uiState.error == null &&
+            visible = uiState.showPauseOverlay && !uiState.showPauseTriviaSlideshow &&
+                uiState.error == null &&
                 !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
             onClose = { viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay) },
             title = uiState.title,
@@ -1144,6 +1150,29 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2.5f)
+        )
+
+        val pauseTriviaTimeline by viewModel.playbackTimeline.collectAsState()
+        PauseTriviaSlideshowOverlay(
+            visible = uiState.showPauseTriviaSlideshow && uiState.error == null &&
+                !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
+            title = uiState.contentName?.takeIf { it.isNotBlank() } ?: uiState.title,
+            logo = uiState.logo,
+            episodeTitle = uiState.currentEpisodeTitle,
+            season = uiState.currentSeason,
+            episode = uiState.currentEpisode,
+            currentPositionMs = pauseTriviaTimeline.currentPosition,
+            durationMs = pauseTriviaTimeline.duration,
+            facts = uiState.pauseTriviaFacts,
+            slides = uiState.pauseTriviaSlides,
+            activeFactIndex = uiState.pauseTriviaActiveIndex,
+            isGeneratingArt = uiState.pauseTriviaIsGeneratingArt,
+            showClock = uiState.osdClockEnabled && !pauseTriviaTimeline.isLive,
+            onAdvanceFact = { viewModel.onEvent(PlayerEvent.OnPauseTriviaNext) },
+            onResume = { viewModel.onEvent(PlayerEvent.OnResumeFromPauseTriviaSlideshow) },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.55f)
         )
 
         StreamInfoOverlay(
@@ -1231,7 +1260,7 @@ fun PlayerScreen(
             subtitleOverlayVisible = uiState.showSubtitleOverlay,
         )
         SkipIntroButton(
-            interval = if (uiState.showPauseOverlay || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible) {
+            interval = if (uiState.showPauseOverlay || uiState.showPauseTriviaSlideshow || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible) {
                 null
             } else {
                 uiState.activeSkipInterval
@@ -1281,6 +1310,7 @@ fun PlayerScreen(
                     !shouldConfirmNextEpisodeOnEnd &&
                     !uiState.showLoadingOverlay &&
                     !uiState.showPauseOverlay &&
+                    !uiState.showPauseTriviaSlideshow &&
                     !uiState.showStreamInfoOverlay &&
                     !uiState.showEpisodesPanel &&
                     !uiState.showSourcesPanel &&
@@ -1328,6 +1358,7 @@ fun PlayerScreen(
             !postPlayRecommendationState.isVisible &&
             !uiState.showLoadingOverlay &&
             !uiState.showPauseOverlay &&
+            !uiState.showPauseTriviaSlideshow &&
             !uiState.showStreamInfoOverlay &&
             !uiState.showEpisodesPanel &&
             !uiState.showSourcesPanel &&
@@ -1388,6 +1419,7 @@ fun PlayerScreen(
             uiState.error == null &&
             !uiState.showLoadingOverlay &&
             !uiState.showPauseOverlay &&
+            !uiState.showPauseTriviaSlideshow &&
             !uiState.showEpisodesPanel &&
             !uiState.showSourcesPanel &&
             !uiState.showAudioOverlay &&
@@ -1417,6 +1449,7 @@ fun PlayerScreen(
         AnimatedVisibility(
             visible = uiState.showControls && uiState.error == null &&
                 !uiState.showLoadingOverlay && !uiState.showPauseOverlay &&
+                !uiState.showPauseTriviaSlideshow &&
                 !uiState.showStreamInfoOverlay &&
                 !uiState.showSubtitleStylePanel &&
                 !uiState.showSubtitleDelayOverlay &&
@@ -1749,17 +1782,6 @@ fun PlayerScreen(
                 )
             }
         }
-
-        // Live TV Mini Guide Overlay
-        LiveTvMiniGuideOverlay(
-            visible = uiState.showLiveTvMiniGuide,
-            onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissLiveTvMiniGuide) },
-            onSelectChannel = { channel -> viewModel.onEvent(PlayerEvent.OnLiveTvChannelSelected(channel)) },
-            currentChannelId = uiState.currentVideoId,
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(2.6f)
-        )
 
         // Audio track dialog
         AudioSelectionOverlay(

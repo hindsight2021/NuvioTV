@@ -16,9 +16,14 @@ import com.nuvio.tv.core.util.BROADCAST_AIR_BUFFER_HOURS
 import com.nuvio.tv.core.util.POST_BROADCAST_AIR_BUFFER_HOURS
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
+import com.nuvio.tv.core.util.reconcileEpisodeReleaseTimestamp
 import com.nuvio.tv.data.local.SeriesAirStatus
 import com.nuvio.tv.data.local.computeDeadline
 import com.nuvio.tv.data.local.WatchedSeriesStateHolder
+import com.nuvio.tv.data.simkl.calendar.SimklCalendarRepository
+import com.nuvio.tv.data.simkl.calendar.SimklTvCalendarItem
+import com.nuvio.tv.data.simkl.calendar.SimklTvEpisode
+import com.nuvio.tv.domain.model.ContinueWatchingSortMode
 import com.nuvio.tv.domain.model.WatchProgress
 import io.mockk.every
 import io.mockk.mockk
@@ -1195,6 +1200,169 @@ class ContinueWatchingAiringRulesTest {
         assertTrue(deduplicated.first() is ContinueWatchingItem.InProgress)
     }
 
+    @Test
+    fun `deduplicateContinueWatchingItems removes duplicate Traitors Canada across distinct IMDb IDs`() {
+        val primary = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt28251824",
+                contentType = "series",
+                name = "The Traitors Canada",
+                poster = "poster1.jpg",
+                backdrop = null,
+                logo = null,
+                videoId = "tt28251824:4:9",
+                season = 4,
+                episode = 9,
+                episodeTitle = "For Better or Worse",
+                thumbnail = null,
+                released = "2026-11-16T22:00:00.000Z",
+                releaseInfo = "2023–",
+                lastWatched = 1794439530407L,
+                sortTimestamp = 1794943200000L,
+                isReleaseAlert = true
+            )
+        )
+        val duplicateImdb = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt28642270",
+                contentType = "series",
+                name = "The Traitors Canada",
+                poster = "poster2.jpg",
+                backdrop = null,
+                logo = null,
+                videoId = "tt28642270:4:9",
+                season = 4,
+                episode = 9,
+                episodeTitle = "Episode 9",
+                thumbnail = null,
+                released = "2026-11-16T00:00:00.000Z",
+                releaseInfo = "2023–",
+                lastWatched = 1791373294805L,
+                sortTimestamp = 1794873600000L,
+                isReleaseAlert = true
+            )
+        )
+
+        val deduplicated = deduplicateContinueWatchingItems(listOf(duplicateImdb, primary), emptyMap())
+        assertEquals(1, deduplicated.size)
+        val survivor = deduplicated.first() as ContinueWatchingItem.NextUp
+        assertEquals("tt28251824", survivor.info.contentId)
+        assertEquals("For Better or Worse", survivor.info.episodeTitle)
+    }
+
+    @Test
+    fun `deduplicateContinueWatchingItems removes duplicate IMDb show at older episode when title and releaseInfo match`() {
+        val active = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt28251824",
+                contentType = "series",
+                name = "The Traitors Canada",
+                poster = null,
+                backdrop = null,
+                logo = null,
+                videoId = "tt28251824:4:9",
+                season = 4,
+                episode = 9,
+                episodeTitle = "For Better or Worse",
+                thumbnail = null,
+                released = "2026-11-16T22:00:00.000Z",
+                releaseInfo = "2023–",
+                lastWatched = 1794439530407L,
+                sortTimestamp = 1794943200000L,
+                isReleaseAlert = true
+            )
+        )
+        val staleDuplicate = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt28642270",
+                contentType = "series",
+                name = "The Traitors Canada",
+                poster = null,
+                backdrop = null,
+                logo = null,
+                videoId = "tt28642270:4:4",
+                season = 4,
+                episode = 4,
+                episodeTitle = "The Misfits",
+                thumbnail = null,
+                released = "2026-10-12T00:00:00.000Z",
+                releaseInfo = "2023-",
+                lastWatched = 1791373294805L,
+                sortTimestamp = 1791373294805L,
+                isReleaseAlert = false
+            )
+        )
+
+        val deduplicated = deduplicateContinueWatchingItems(listOf(staleDuplicate, active), emptyMap())
+        assertEquals(1, deduplicated.size)
+        val survivor = deduplicated.first() as ContinueWatchingItem.NextUp
+        assertEquals("tt28251824", survivor.info.contentId)
+        assertEquals(9, survivor.info.episode)
+    }
+
+    @Test
+    fun `deduplicateContinueWatchingItems keeps distinct shows with different start years or null metadata separate`() {
+        val uk2022 = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt15557874",
+                contentType = "series",
+                name = "The Traitors",
+                poster = null, backdrop = null, logo = null,
+                videoId = "tt15557874:3:1",
+                season = 3, episode = 1, episodeTitle = "Episode 1", thumbnail = null,
+                releaseInfo = "2022–",
+                lastWatched = 1700000000000L, sortTimestamp = 1700000000000L
+            )
+        )
+        val us2023 = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt23743442",
+                contentType = "series",
+                name = "The Traitors",
+                poster = null, backdrop = null, logo = null,
+                videoId = "tt23743442:3:1",
+                season = 3, episode = 1, episodeTitle = "Episode 1", thumbnail = null,
+                releaseInfo = "2023–",
+                lastWatched = 1700000001000L, sortTimestamp = 1700000001000L
+            )
+        )
+        assertEquals(2, deduplicateContinueWatchingItems(listOf(uk2022, us2023), emptyMap()).size)
+
+        val bareA = uk2022.copy(info = uk2022.info.copy(releaseInfo = null, released = null))
+        val bareB = us2023.copy(info = us2023.info.copy(releaseInfo = null, released = null))
+        assertEquals(2, deduplicateContinueWatchingItems(listOf(bareA, bareB), emptyMap()).size)
+    }
+
+    @Test
+    fun `deduplicateContinueWatchingItems matches show IMDb contentId against videoId even when episode IMDb differs`() {
+        val tmdbItem = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tmdb:234613",
+                contentType = "series",
+                name = "The Traitors Canada",
+                poster = null, backdrop = null, logo = null,
+                videoId = "tt28251824:4:9",
+                season = 4, episode = 9, episodeTitle = "For Better or Worse", thumbnail = null,
+                lastWatched = 1794439530407L, sortTimestamp = 1794943200000L
+            )
+        )
+        val imdbWithEpisodeVideoId = ContinueWatchingItem.NextUp(
+            info = NextUpInfo(
+                contentId = "tt28251824",
+                contentType = "series",
+                name = "The Traitors Canada",
+                poster = null, backdrop = null, logo = null,
+                videoId = "tt28642270:4:9",
+                season = 4, episode = 9, episodeTitle = "Episode 9", thumbnail = null,
+                lastWatched = 1791373294805L, sortTimestamp = 1791373294805L
+            )
+        )
+
+        val deduplicated = deduplicateContinueWatchingItems(listOf(imdbWithEpisodeVideoId, tmdbItem), emptyMap())
+        assertEquals(1, deduplicated.size)
+        assertEquals("For Better or Worse", (deduplicated.first() as ContinueWatchingItem.NextUp).info.episodeTitle)
+    }
+
     private fun mockWatchedSeriesStateHolder(ongoing: Set<String> = emptySet()): WatchedSeriesStateHolder {
         val mock = mockk<WatchedSeriesStateHolder>(relaxed = true)
         every { mock.isKnownOngoing(any()) } answers { firstArg<String>() in ongoing }
@@ -1543,5 +1711,121 @@ class ContinueWatchingAiringRulesTest {
         )
 
         assertEquals(1730091600000L, result)
+    }
+
+    @Test
+    fun `Percy Jackson S3E5 aired at 3am ET surfaces in Next Up and top of CW at 8am AST despite Cinemeta T20Z`() {
+        // Real Simkl calendar entry for Percy Jackson S3E5: 3:00 AM EST (08:00 UTC)
+        val simklItem = SimklTvCalendarItem(
+            title = "Percy Jackson and the Olympians",
+            date = "2026-12-04T03:00:00-05:00",
+            ids = mapOf(
+                "simkl_id" to kotlinx.serialization.json.JsonPrimitive(1833779),
+                "imdb" to kotlinx.serialization.json.JsonPrimitive("tt12324366"),
+                "tmdb" to kotlinx.serialization.json.JsonPrimitive("103540")
+            ),
+            episode = SimklTvEpisode(season = 3, episode = 5)
+        )
+        val airTimeIndex = SimklCalendarRepository.buildEpisodeAirTimeIndex(listOf(simklItem))
+
+        // Lookup must resolve by IMDb ID, TMDB ID, or sibling
+        val simklReleasedByImdb = SimklCalendarRepository.lookupEpisodeAirTime(airTimeIndex, "tt12324366", 3, 5)
+        val simklReleasedByTmdb = SimklCalendarRepository.lookupEpisodeAirTime(airTimeIndex, "tmdb:103540", 3, 5)
+        assertEquals("2026-12-04T03:00:00-05:00", simklReleasedByImdb)
+        assertEquals("2026-12-04T03:00:00-05:00", simklReleasedByTmdb)
+
+        // Cinemeta returns synthetic T20:00:00.000Z (4:00 PM AST)
+        val cinemetaReleased = "2026-12-04T20:00:00.000Z"
+        val effectiveReleased = reconcileEpisodeReleaseTimestamp(cinemetaReleased, simklReleasedByImdb)
+        assertEquals("2026-12-04T03:00:00-05:00", effectiveReleased)
+
+        // Check at 08:15 AM AST (12:15 UTC) on Dec 4, 2026
+        val morningInstant = Instant.parse("2026-12-04T12:15:00Z")
+        val morningClock = Clock.fixed(morningInstant, ZoneId.of("America/Halifax"))
+        val nowMs = morningInstant.toEpochMilli()
+        val lastWatchedMs = Instant.parse("2026-11-28T01:00:00Z").toEpochMilli() // watched S3E4 last week
+
+        val hasAired = isEpisodeReleaseAired(
+            raw = effectiveReleased,
+            clock = morningClock,
+            airBufferHours = BROADCAST_AIR_BUFFER_HOURS,
+            postAirBufferHours = POST_BROADCAST_AIR_BUFFER_HOURS
+        ) == true
+        assertTrue("Percy Jackson S3E5 must evaluate as aired at 8:15 AM AST", hasAired)
+
+        val releaseMs = parseEpisodeReleaseInstant(effectiveReleased)!!.toEpochMilli()
+        val isReleaseAlert = computeNextUpReleaseAlert(
+            hasAired = hasAired,
+            releaseTimestamp = releaseMs,
+            lastWatched = lastWatchedMs,
+            isNewSeason = false,
+            nowMs = nowMs
+        )
+        assertTrue("Percy Jackson S3E5 must trigger release alert at 8:15 AM AST", isReleaseAlert)
+
+        // Verify sorting & separate Next Up row placement (not buried at the end behind 2019!)
+        val percyItem = ContinueWatchingItem.NextUp(
+            NextUpInfo(
+                contentId = "tt12324366",
+                contentType = "series",
+                name = "Percy Jackson and the Olympians",
+                poster = null,
+                backdrop = null,
+                logo = null,
+                videoId = "tt12324366:3:5",
+                season = 3,
+                episode = 5,
+                episodeTitle = "I Have a Dam Problem",
+                thumbnail = null,
+                released = effectiveReleased,
+                hasAired = hasAired,
+                lastWatched = lastWatchedMs,
+                sortTimestamp = releaseMs,
+                releaseTimestamp = releaseMs,
+                isReleaseAlert = isReleaseAlert
+            )
+        )
+        val oldShow2019 = ContinueWatchingItem.NextUp(
+            NextUpInfo(
+                contentId = "tt7772588",
+                contentType = "series",
+                name = "For All Mankind",
+                poster = null,
+                backdrop = null,
+                logo = null,
+                videoId = "tt7772588:2:1",
+                season = 2,
+                episode = 1,
+                episodeTitle = "Every Little Thing",
+                thumbnail = null,
+                released = "2021-02-19T00:00:00Z",
+                hasAired = true,
+                lastWatched = Instant.parse("2019-12-20T00:00:00Z").toEpochMilli(),
+                sortTimestamp = Instant.parse("2019-12-20T00:00:00Z").toEpochMilli(),
+                releaseTimestamp = Instant.parse("2021-02-19T00:00:00Z").toEpochMilli(),
+                isReleaseAlert = false
+            )
+        )
+
+        val sortedStreaming = sortContinueWatchingItems(
+            listOf(oldShow2019, percyItem),
+            ContinueWatchingSortMode.STREAMING_STYLE
+        )
+        assertEquals("tt12324366", sortedStreaming.first().contentId())
+
+        val (_, nextUpRow) = splitUpcomingItems(
+            items = sortedStreaming,
+            mode = ContinueWatchingSortMode.STREAMING_STYLE,
+            separateNextUpRow = true
+        )
+        assertEquals(listOf("tt12324366"), nextUpRow.map { it.contentId() })
+
+        // Verify revalidation deadline computed on Dec 3 already elapsed before 8:15 AM AST
+        val deadline = computeDeadline(
+            status = SeriesAirStatus.ONGOING,
+            nextAirTimestampMs = releaseMs,
+            nowMs = Instant.parse("2026-12-03T22:00:00Z").toEpochMilli()
+        )
+        assertTrue("Revalidation deadline (07:00Z) must have passed by 12:15Z", nowMs > deadline)
     }
 }

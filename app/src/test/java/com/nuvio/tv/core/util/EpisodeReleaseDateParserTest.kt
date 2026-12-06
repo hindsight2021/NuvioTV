@@ -118,4 +118,61 @@ class EpisodeReleaseDateParserTest {
         assertNull(isEpisodeReleaseAired(null))
         assertNull(isEpisodeReleaseAired("not-a-date"))
     }
+
+    @Test
+    fun `reconcile prefers simkl real air time over cinemeta synthetic 20Z`() {
+        val addonReleased = "2026-12-04T20:00:00.000Z"
+        val simklReleased = "2026-12-04T03:00:00-05:00"
+
+        val reconciled = reconcileEpisodeReleaseTimestamp(addonReleased, simklReleased)
+
+        assertEquals(simklReleased, reconciled)
+        val morningClock = Clock.fixed(Instant.parse("2026-12-04T12:15:00Z"), ZoneId.of("America/Halifax"))
+        assertTrue(
+            isEpisodeReleaseAired(
+                raw = reconciled,
+                clock = morningClock,
+                postAirBufferHours = POST_BROADCAST_AIR_BUFFER_HOURS
+            ) == true
+        )
+    }
+
+    @Test
+    fun `reconcile prefers simkl broadcast time over addon`() {
+        val addonReleased = "2026-12-04T04:30:00.000Z"
+        val simklReleased = "2026-12-03T20:30:00-05:00"
+
+        assertEquals(simklReleased, reconcileEpisodeReleaseTimestamp(addonReleased, simklReleased))
+    }
+
+    @Test
+    fun `reconcile keeps real addon broadcast when simkl is midnight placeholder`() {
+        val addonReleased = "2026-10-29T05:30:00.000Z"
+        val simklReleased = "2026-10-29T00:00:00-04:00"
+
+        assertEquals(addonReleased, reconcileEpisodeReleaseTimestamp(addonReleased, simklReleased))
+    }
+
+    @Test
+    fun `reconcile replaces cinemeta synthetic 20Z and bare date with simkl midnight placeholder`() {
+        val simklReleased = "2026-12-09T00:00:00-05:00"
+
+        assertEquals(simklReleased, reconcileEpisodeReleaseTimestamp("2026-12-09T20:00:00.000Z", simklReleased))
+        assertEquals(simklReleased, reconcileEpisodeReleaseTimestamp("2026-12-09", simklReleased))
+    }
+
+    @Test
+    fun `reconcile keeps addon when simkl delta exceeds 48 hours`() {
+        val addonReleased = "2026-12-04T20:00:00.000Z"
+        val simklReleased = "2026-12-11T03:00:00-05:00"
+
+        assertEquals(addonReleased, reconcileEpisodeReleaseTimestamp(addonReleased, simklReleased))
+    }
+
+    @Test
+    fun `reconcile handles null and blank fallbacks`() {
+        assertEquals("2026-12-04T20:00:00.000Z", reconcileEpisodeReleaseTimestamp("2026-12-04T20:00:00.000Z", null))
+        assertEquals("2026-12-04T20:00:00.000Z", reconcileEpisodeReleaseTimestamp("2026-12-04T20:00:00.000Z", "  "))
+        assertEquals("2026-12-04T03:00:00-05:00", reconcileEpisodeReleaseTimestamp(null, "2026-12-04T03:00:00-05:00"))
+    }
 }
