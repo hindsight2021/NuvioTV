@@ -55,24 +55,24 @@ class RetroTvEngineTest {
     }
 
     @Test
-    fun `buildDial in December puts holiday channels on CH 04 through CH 08 with valid YouTube clips`() {
+    fun `buildDial in December mixes holiday channels with 25 plus classic 90s channels`() {
         val decMs = utcMs(2026, 12, 5)
         val dial = RetroChannelCatalog.buildDial(RetroSeasonMode.AUTO, decMs)
 
+        assertTrue("Expected at least 33 channels on the dial", dial.size >= 33)
         assertEquals(RetroChannelKind.SMPTE_BARS, dial.first { it.number == 1 }.kind)
         assertEquals(RetroChannelKind.WEATHER_SCAN, dial.first { it.number == 2 }.kind)
         assertEquals(RetroChannelKind.PREVUE_GUIDE, dial.first { it.number == 3 }.kind)
 
-        (4..8).forEach { num ->
-            val ch = dial.first { it.number == num }
-            assertTrue("CH $num should be holiday in December", ch.isHoliday)
-            assertEquals(RetroChannelKind.YOUTUBE, ch.kind)
-        }
         assertEquals("Retro Christmas TV", dial.first { it.number == 4 }.name)
-        assertTrue(dial.first { it.number == 9 }.name.contains("Game Shows", ignoreCase = true))
+        assertTrue(dial.first { it.number == 4 }.isHoliday)
+        assertTrue(dial.first { it.number == 5 }.name.contains("Game Shows", ignoreCase = true))
+        assertFalse(dial.first { it.number == 5 }.isHoliday)
+        assertTrue(dial.first { it.number == 24 }.isHoliday)
+        assertTrue(dial.first { it.number == 25 }.isHoliday)
 
         val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
-        assertTrue("Expected rich verified catalog (>= 150 clips)", ytClips.size >= 150)
+        assertTrue("Expected rich verified catalog (>= 300 clips)", ytClips.size >= 300)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)
             assertTrue("Clip duration must be positive: ${clip.title}", clip.durationSec > 0)

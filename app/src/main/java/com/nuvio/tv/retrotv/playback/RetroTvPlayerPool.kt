@@ -8,8 +8,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -31,10 +33,11 @@ import javax.inject.Singleton
  * Dual-slot [ExoPlayer] pool dedicated exclusively to Retro TV.
  *
  * - Completely isolated from the main player, Continue Watching, Trakt, and Simkl.
- * - Lazily allocates players ONLY when Retro TV is opened.
- * - Caps resolution to 720p (480p on low-RAM devices) and buffer memory to 24–32 MB per slot
- *   for authentic 90s broadcast feel and lightning-fast channel lock.
- * - [releaseAll] immediately frees both ExoPlayers and all hardware MediaCodec handles on exit.
+ * - Uses [YoutubeChunkedDataSourceFactory] ONLY for adaptive separate video+audio streams;
+ *   uses standard [DefaultHttpDataSource] for HLS (.m3u8) and progressive streams so HLS
+ *   segments never receive invalid `&range=` query parameters (prevents HTTP 400 Source errors).
+ * - Uses [SeekParameters.PREVIOUS_SYNC] and tight 300ms playback buffer for instant channel lock.
+ * - [releaseAll] immediately frees both ExoPlayers and all MediaCodec handles on exit.
  */
 @Singleton
 @OptIn(UnstableApi::class)
@@ -47,6 +50,9 @@ class RetroTvPlayerPool @Inject constructor(
         private const val LOW_RAM_BUFFER_BYTES = 24 * 1024 * 1024
         private const val STANDARD_BUFFER_BYTES = 32 * 1024 * 1024
         private const val ALLOCATION_SIZE = 65_536
+        private const val HLS_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 " +
+                "(KHTML, like Gecko) Version/26.0 Safari/605.1.15"
     }
 
     private val lock = Any()
@@ -58,6 +64,14 @@ class RetroTvPlayerPool @Inject constructor(
 
     @Volatile
     private var forceNativeLoaded: Boolean = false
+
+    private val standardHttpFactory by lazy {
+        DefaultHttpDataSource.Factory()
+            .setUserAgent(HLS_USER_AGENT)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(12_000)
+            .setAllowCrossProtocolRedirects(true)
+    }
 
     val preferredMaxVideoHeight: Int
         get() = if (MemoryBudget.isLowRamTier) 480 else 720
@@ -115,10 +129,6 @@ class RetroTvPlayerPool @Inject constructor(
         stopSlot(RetroPlayerSlot.SLOT_B)
     }
 
-    /**
-     * Releases BOTH ExoPlayer instances so zero hardware decoders or RAM remain allocated
-     * after leaving Retro TV. Subsequent calls to [getPlayer] lazily recreate fresh players.
-     */
     fun releaseAll() {
         synchronized(lock) {
             listOf(playerA, playerB).forEach { player ->
@@ -138,15 +148,22 @@ class RetroTvPlayerPool @Inject constructor(
     }
 
     fun buildMediaSource(source: TrailerPlaybackSource): MediaSource {
-        val dataSourceFactory = YoutubeChunkedDataSourceFactory()
-        val factory = DefaultMediaSourceFactory(dataSourceFactory)
-        val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.videoUrl)))
         val audioUrl = source.audioUrl
-        return if (!audioUrl.isNullOrBlank()) {
-            val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(audioUrl)))
+        val isHls = source.videoUrl.contains(".m3u8", ignoreCase = true) ||
+            source.videoUrl.contains("/hls_variant/", ignoreCase = true) ||
+            source.videoUrl.contains("/hls_playlist/", ignoreCase = true)
+
+        return if (!audioUrl.isNullOrBlank() && !isHls) {
+            // Separate adaptive video + audio: use YouTube chunked range factory
+            val chunkedFactory = DefaultMediaSourceFactory(YoutubeChunkedDataSourceFactory())
+            val videoSource = chunkedFactory.createMediaSource(MediaItem.fromUri(Uri.parse(source.videoUrl)))
+            val audioSource = chunkedFactory.createMediaSource(MediaItem.fromUri(Uri.parse(audioUrl)))
             MergingMediaSource(videoSource, audioSource)
         } else {
-            videoSource
+            // HLS manifests (.m3u8) or progressive streams: use standard HTTP factory
+            // (never append &range= to HLS segments!)
+            val factory = DefaultMediaSourceFactory(standardHttpFactory)
+            factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.videoUrl)))
         }
     }
 
@@ -158,10 +175,10 @@ class RetroTvPlayerPool @Inject constructor(
 
         val loadControlBuilder = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 8_000,
-                /* maxBufferMs = */ 25_000,
-                /* bufferForPlaybackMs = */ 600,
-                /* bufferForPlaybackAfterRebufferMs = */ 1_500
+                /* minBufferMs = */ 6_000,
+                /* maxBufferMs = */ 20_000,
+                /* bufferForPlaybackMs = */ 300,
+                /* bufferForPlaybackAfterRebufferMs = */ 800
             )
             .setTargetBufferBytes(targetBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
@@ -193,6 +210,7 @@ class RetroTvPlayerPool @Inject constructor(
             .apply {
                 repeatMode = Player.REPEAT_MODE_OFF
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+                setSeekParameters(SeekParameters.PREVIOUS_SYNC)
             }
     }
 }

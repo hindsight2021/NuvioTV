@@ -27,13 +27,20 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -93,15 +100,17 @@ class RetroTvViewModel @Inject constructor(
     private companion object {
         const val TAG = "RetroTvViewModel"
         const val DEFAULT_CHANNEL_NUMBER = 4
-        const val OSD_AUTO_HIDE_MS = 3_800L
-        const val NUMERIC_COMMIT_MS = 1_400L
-        const val YOUTUBE_DEBOUNCE_MS = 180L
-        const val PREWARM_HIT_STATIC_MS = 200L
-        const val FAKE_STATIC_MS = 150L
-        const val STANDBY_PREWARM_DELAY_MS = 650L
+        const val OSD_AUTO_HIDE_MS = 3_600L
+        const val NUMERIC_COMMIT_MS = 1_200L
+        const val YOUTUBE_DEBOUNCE_MS = 75L
+        const val PREWARM_HIT_STATIC_MS = 95L
+        const val FAKE_STATIC_MS = 75L
+        const val STANDBY_PREWARM_DELAY_MS = 180L
         const val MAX_FALLBACK_CLIPS = 5
-        const val READY_TIMEOUT_MS = 6_000L
-        const val DRIFT_TOLERANCE_MS = 5_000L
+        const val READY_TIMEOUT_MS = 4_500L
+        const val DRIFT_TOLERANCE_MS = 6_000L
+        // Keep initial seeks within first 35m on multi-hour compilations so HLS/MP4 locks fast
+        const val FAST_SEEK_WINDOW_MS = 35L * 60L * 1000L
     }
 
     private val initialDial = RetroChannelCatalog.buildDial()
@@ -125,6 +134,7 @@ class RetroTvViewModel @Inject constructor(
     private var osdHideJob: Job? = null
     private var numericCommitJob: Job? = null
     private var standbyPrewarmJob: Job? = null
+    private var neighborPrefetchJob: Job? = null
     private var remoteRequestJob: Job? = null
 
     private var lastSurfDirection: Int = 1
@@ -142,7 +152,6 @@ class RetroTvViewModel @Inject constructor(
         sessionStarted = true
         RetroTvSessionState.isActive = true
 
-        // Yield competing hardware decoder pools & pause background music immediately
         runCatching { trailerPlayerPool.yield() }
         runCatching { ambientPlayerPool.yield() }
         runCatching { eclipseAudioPlayer.pauseForVideo() }
@@ -153,13 +162,11 @@ class RetroTvViewModel @Inject constructor(
             val isHoliday = BroadcastClockEngine.isHolidayActive(settings.seasonMode)
             val dial = RetroChannelCatalog.buildDial(settings.seasonMode)
 
-            // Lazily instantiate ExoPlayers on Main thread so PlayerViews bind cleanly
             withContext(Dispatchers.Main) {
                 playerPool.getPlayer(RetroPlayerSlot.SLOT_A)
                 playerPool.getPlayer(RetroPlayerSlot.SLOT_B)
             }
 
-            // Initialize procedural 90s CRT sound synth and fire power-on degauss thump!
             soundEngine = RetroTvSoundEngine().apply {
                 setEnabled(settings.soundEffectsEnabled)
                 setCrtHumEnabled(settings.crtHumEnabled)
@@ -183,7 +190,6 @@ class RetroTvViewModel @Inject constructor(
                 )
             }
 
-            // Watch for live remote-control tune commands while Retro TV is open
             remoteRequestJob?.cancel()
             remoteRequestJob = viewModelScope.launch {
                 RetroTvSessionState.pendingChannelRequest.collect { req ->
@@ -254,7 +260,6 @@ class RetroTvViewModel @Inject constructor(
             previousChannelNumber = state.activeChannel.number
         }
 
-        // 0 ms instantaneous sensory lock: sound click + static snow + green OSD
         soundEngine?.stopAllChannelLoops()
         if (!skipFlipSound) {
             soundEngine?.playChannelFlip()
@@ -298,7 +303,7 @@ class RetroTvViewModel @Inject constructor(
         numericCommitJob?.cancel()
         if (next.length >= 2) {
             numericCommitJob = viewModelScope.launch {
-                delay(280L)
+                delay(240L)
                 commitNumericBuffer()
             }
         } else {
@@ -356,7 +361,6 @@ class RetroTvViewModel @Inject constructor(
             if (source != null) {
                 loadAndRevealOnActiveSlot(ch, forcedSlot, source)
             } else {
-                // Fall back to regular channel tune which tries fallbacks
                 performTune(ch, immediate = true)
             }
         }
@@ -459,7 +463,6 @@ class RetroTvViewModel @Inject constructor(
     // ---------------------------------------------------------------------
 
     private suspend fun performTune(channel: RetroChannel, immediate: Boolean) {
-        // 1. Procedural Fake Channels: 0 ms network, instant authentic 90s lock!
         if (channel.isFakeChannel) {
             withContext(Dispatchers.Main) {
                 detachActiveListener()
@@ -483,17 +486,17 @@ class RetroTvViewModel @Inject constructor(
                 else -> Unit
             }
             persistLastChannel(channel.number)
-            // Even while sitting on a fake channel, pre-warm the next YouTube channel in surf direction!
             scheduleStandbyPreWarm(channel)
+            scheduleNeighborUrlPrefetch(channel)
             return
         }
 
-        // 2. Debounce rapid channel mashing so YouTube rate limits are never tripped
+        // Ultra-short debounce (75ms) so rapid flipping stays snappy without spamming YouTube
         if (!immediate) {
             delay(YOUTUBE_DEBOUNCE_MS)
         }
 
-        // 3. FAST PATH: Check if Standby ExoPlayer is ALREADY pre-warmed for this exact channel!
+        // FAST PATH: Pre-warmed Standby ExoPlayer is ALREADY buffered & ready!
         val prewarmSlot = standbySlot
         val prewarmBroadcast = standbyBroadcastSlot
         if (standbyChannelId == channel.id && standbyReady && prewarmSlot != null && prewarmBroadcast != null) {
@@ -507,9 +510,9 @@ class RetroTvViewModel @Inject constructor(
                     channel, System.currentTimeMillis(), streamCache.deadIdsSnapshot()
                 )
                 if (nowSlot != null && nowSlot.clip.youtubeId == prewarmBroadcast.clip.youtubeId) {
-                    val drift = abs(standbyPlayer.currentPosition - nowSlot.seekPositionMs)
-                    if (drift > DRIFT_TOLERANCE_MS) {
-                        standbyPlayer.seekTo(nowSlot.seekPositionMs)
+                    val fastTarget = fastSeekPositionMs(nowSlot)
+                    if (abs(standbyPlayer.currentPosition - fastTarget) > DRIFT_TOLERANCE_MS) {
+                        standbyPlayer.seekTo(fastTarget)
                     }
                 }
                 standbyPlayer.volume = 1f
@@ -533,14 +536,17 @@ class RetroTvViewModel @Inject constructor(
             }
             persistLastChannel(channel.number)
             scheduleStandbyPreWarm(channel)
+            scheduleNeighborUrlPrefetch(channel)
             return
         }
 
-        // 4. COLD PATH: Resolve from 3h URL cache or InAppYouTubeExtractor with automatic dead-link failover
+        // Start prefetching neighbor URLs in parallel right away so subsequent flips are instant!
+        scheduleNeighborUrlPrefetch(channel)
+
+        // COLD / URL-CACHE-HIT PATH
         val nowMs = System.currentTimeMillis()
         val resolvedPair = resolvePlayableClipForChannel(channel, nowMs)
         if (resolvedPair == null) {
-            // Rate-limited or temporarily offline — keep authentic static snow + OSD gracefully
             _uiState.update {
                 it.copy(
                     staticIntensity = 0.85f,
@@ -603,11 +609,13 @@ class RetroTvViewModel @Inject constructor(
     private suspend fun loadAndRevealOnActiveSlot(
         channel: RetroChannel,
         slot: ScheduledBroadcastSlot,
-        source: TrailerPlaybackSource
+        source: TrailerPlaybackSource,
+        retryDepth: Int = 0
     ) {
         val targetSlot = _uiState.value.activeSlot
         val otherSlot = targetSlot.other()
         val readyDeferred = CompletableDeferred<Boolean>()
+        val targetSeekMs = fastSeekPositionMs(slot)
 
         val tempListener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -627,37 +635,59 @@ class RetroTvViewModel @Inject constructor(
             }
         }
 
-        withContext(Dispatchers.Main) {
-            detachActiveListener()
-            playerPool.stopSlot(otherSlot)
-            val player = playerPool.getPlayer(targetSlot)
-            player.addListener(tempListener)
-            player.stop()
-            player.clearMediaItems()
-            player.volume = 0f
-            val mediaSource = playerPool.buildMediaSource(source)
-            player.setMediaSource(mediaSource, slot.seekPositionMs.coerceAtLeast(0L))
-            player.prepare()
-            player.playWhenReady = true
-        }
-
-        val ready = withTimeoutOrNull(READY_TIMEOUT_MS) { readyDeferred.await() }
-
-        withContext(Dispatchers.Main) {
-            val player = playerPool.getPlayer(targetSlot)
-            runCatching { player.removeListener(tempListener) }
-            if (ready == true) {
-                player.volume = 1f
-                attachActiveListener(player, channel, slot)
+        val ready: Boolean? = try {
+            withContext(Dispatchers.Main) {
+                detachActiveListener()
+                playerPool.stopSlot(otherSlot)
+                val player = playerPool.getPlayer(targetSlot)
+                player.addListener(tempListener)
+                player.stop()
+                player.clearMediaItems()
+                player.volume = 0f
+                val mediaSource = playerPool.buildMediaSource(source)
+                player.setMediaSource(mediaSource, targetSeekMs)
+                player.prepare()
+                player.playWhenReady = true
+            }
+            withTimeoutOrNull(READY_TIMEOUT_MS) { readyDeferred.await() }
+        } finally {
+            // CRITICAL: Always remove tempListener even on coroutine cancellation!
+            withContext(NonCancellable + Dispatchers.Main) {
+                playerPool.peekPlayer(targetSlot)?.let { p ->
+                    runCatching { p.removeListener(tempListener) }
+                }
             }
         }
 
-        if (ready == false) {
-            // Auto-recover to next clip on this channel silently!
+        if (!coroutineContextActive()) return
+
+        if (ready == true) {
+            withContext(Dispatchers.Main) {
+                val player = playerPool.getPlayer(targetSlot)
+                player.volume = 1f
+                attachActiveListener(player, channel, slot)
+            }
+            _uiState.update {
+                it.copy(
+                    broadcastSlot = slot,
+                    staticIntensity = 0f,
+                    showVSyncRoll = false,
+                    isTuning = false,
+                    deadYoutubeIds = streamCache.deadIdsSnapshot()
+                )
+            }
+            return
+        }
+
+        // Auto-recover to next clip on this channel silently (up to 3 retries)
+        if (retryDepth < 3) {
+            if (ready == null) {
+                streamCache.markDead(slot.clip.youtubeId)
+            }
             _uiState.update { it.copy(deadYoutubeIds = streamCache.deadIdsSnapshot()) }
             val fallback = resolvePlayableClipForChannel(channel, System.currentTimeMillis())
-            if (fallback != null) {
-                loadAndRevealOnActiveSlot(channel, fallback.first, fallback.second)
+            if (fallback != null && fallback.first.clip.youtubeId != slot.clip.youtubeId) {
+                loadAndRevealOnActiveSlot(channel, fallback.first, fallback.second, retryDepth + 1)
                 return
             }
         }
@@ -674,8 +704,8 @@ class RetroTvViewModel @Inject constructor(
     }
 
     /**
-     * Silently pre-buffers the next YouTube channel in the user's surfing direction into the
-     * Standby ExoPlayer slot so the next channel flip snaps in instantaneously!
+     * Rapidly pre-buffers the next YouTube channel in your surfing direction into the Standby
+     * ExoPlayer slot so the next channel flip snaps in instantaneously (~95ms static flash)!
      */
     private fun scheduleStandbyPreWarm(currentChannel: RetroChannel) {
         standbyPrewarmJob?.cancel()
@@ -687,7 +717,6 @@ class RetroTvViewModel @Inject constructor(
             val idx = dial.indexOfFirst { it.id == currentChannel.id }
             if (idx < 0) return@launch
 
-            // Find next YouTube channel in surf direction
             var nextYtChannel: RetroChannel? = null
             for (step in 1 until dial.size) {
                 val cand = dial[Math.floorMod(idx + step * lastSurfDirection, dial.size)]
@@ -696,76 +725,123 @@ class RetroTvViewModel @Inject constructor(
                     break
                 }
             }
+            if (nextYtChannel == null) return@launch
 
-            if (nextYtChannel != null) {
-                val nowMs = System.currentTimeMillis()
-                val slot = BroadcastClockEngine.resolveNow(
-                    nextYtChannel, nowMs, streamCache.deadIdsSnapshot()
-                )
-                if (slot != null) {
-                    val source = runCatching {
-                        streamCache.resolve(slot.clip.youtubeId, playerPool.preferredMaxVideoHeight)
-                    }.getOrNull()
-                    if (source != null) {
-                        val targetStandby = _uiState.value.activeSlot.other()
-                        standbyChannelId = nextYtChannel.id
-                        standbyBroadcastSlot = slot
-                        standbySlot = targetStandby
-                        standbyReady = false
+            val nowMs = System.currentTimeMillis()
+            val slot = BroadcastClockEngine.resolveNow(
+                nextYtChannel, nowMs, streamCache.deadIdsSnapshot()
+            ) ?: return@launch
 
-                        val readySignal = CompletableDeferred<Boolean>()
-                        val listener = object : Player.Listener {
-                            override fun onPlaybackStateChanged(playbackState: Int) {
-                                if (playbackState == Player.STATE_READY) readySignal.complete(true)
-                            }
-                            override fun onPlayerError(error: PlaybackException) {
-                                readySignal.complete(false)
-                            }
-                        }
+            val source = runCatching {
+                streamCache.resolve(slot.clip.youtubeId, playerPool.preferredMaxVideoHeight)
+            }.getOrNull() ?: return@launch
 
-                        withContext(Dispatchers.Main) {
-                            val player = playerPool.getPlayer(targetStandby)
-                            player.addListener(listener)
-                            player.stop()
-                            player.clearMediaItems()
-                            player.volume = 0f
-                            val ms = playerPool.buildMediaSource(source)
-                            player.setMediaSource(ms, slot.seekPositionMs.coerceAtLeast(0L))
-                            player.prepare()
-                            player.playWhenReady = false
-                        }
+            val targetStandby = _uiState.value.activeSlot.other()
+            standbyChannelId = nextYtChannel.id
+            standbyBroadcastSlot = slot
+            standbySlot = targetStandby
+            standbyReady = false
 
-                        val ok = withTimeoutOrNull(10_000L) { readySignal.await() } == true
-                        withContext(Dispatchers.Main) {
-                            runCatching { playerPool.getPlayer(targetStandby).removeListener(listener) }
-                        }
-                        if (standbyChannelId == nextYtChannel.id && standbySlot == targetStandby) {
-                            standbyReady = ok
-                            Log.d(TAG, "Standby pre-warm ${if (ok) "READY" else "FAILED"} for CH ${nextYtChannel.formattedNumber}")
-                        }
+            val readySignal = CompletableDeferred<Boolean>()
+            val listener = object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) readySignal.complete(true)
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.w(TAG, "Standby pre-warm error on CH ${nextYtChannel.formattedNumber}: ${error.message}")
+                    streamCache.markDead(slot.clip.youtubeId)
+                    readySignal.complete(false)
+                }
+            }
+
+            val ok = try {
+                withContext(Dispatchers.Main) {
+                    val player = playerPool.getPlayer(targetStandby)
+                    player.addListener(listener)
+                    player.stop()
+                    player.clearMediaItems()
+                    player.volume = 0f
+                    val ms = playerPool.buildMediaSource(source)
+                    player.setMediaSource(ms, fastSeekPositionMs(slot))
+                    player.prepare()
+                    player.playWhenReady = false
+                }
+                withTimeoutOrNull(8_000L) { readySignal.await() } == true
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    playerPool.peekPlayer(targetStandby)?.let { p ->
+                        runCatching { p.removeListener(listener) }
                     }
                 }
             }
 
-            // Also gently pre-resolve URL (cache only, no decoder!) of opposite neighbor
-            delay(800L)
-            if (streamCache.isRateLimited()) return@launch
-            for (step in 1 until dial.size) {
-                val opp = dial[Math.floorMod(idx - step * lastSurfDirection, dial.size)]
-                if (!opp.isFakeChannel && opp.id != currentChannel.id && opp.id != nextYtChannel?.id) {
-                    val oppSlot = BroadcastClockEngine.resolveNow(
-                        opp, System.currentTimeMillis(), streamCache.deadIdsSnapshot()
-                    )
-                    if (oppSlot != null && streamCache.peekCached(oppSlot.clip.youtubeId) == null) {
-                        runCatching {
-                            streamCache.resolve(oppSlot.clip.youtubeId, playerPool.preferredMaxVideoHeight)
-                        }
-                    }
-                    break
-                }
+            if (isActive && standbyChannelId == nextYtChannel.id && standbySlot == targetStandby) {
+                standbyReady = ok
+                Log.d(TAG, "Standby pre-warm ${if (ok) "READY" else "FAILED"} for CH ${nextYtChannel.formattedNumber}")
             }
         }
     }
+
+    /**
+     * Background Wave Prefetcher: silently resolves YouTube stream URLs for the nearest 6
+     * channels (+1, -1, +2, -2, +3, -3) with concurrency 3 so channel flipping skips the 1.5–2s
+     * InnerTube extraction step completely! Zero ExoPlayers/decoders touched.
+     */
+    private fun scheduleNeighborUrlPrefetch(currentChannel: RetroChannel) {
+        neighborPrefetchJob?.cancel()
+        neighborPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            val dial = _uiState.value.channels
+            if (dial.isEmpty() || streamCache.isRateLimited()) return@launch
+            val idx = dial.indexOfFirst { it.id == currentChannel.id }
+            if (idx < 0) return@launch
+
+            val offsets = listOf(
+                lastSurfDirection,
+                -lastSurfDirection,
+                lastSurfDirection * 2,
+                -lastSurfDirection * 2,
+                lastSurfDirection * 3,
+                -lastSurfDirection * 3
+            )
+            val targets = offsets.map { off ->
+                dial[Math.floorMod(idx + off, dial.size)]
+            }.filter { !it.isFakeChannel && it.id != currentChannel.id }
+                .distinctBy { it.id }
+
+            val gate = Semaphore(3)
+            val nowMs = System.currentTimeMillis()
+            coroutineScope {
+                targets.map { ch ->
+                    async {
+                        if (!isActive || streamCache.isRateLimited()) return@async
+                        val slot = BroadcastClockEngine.resolveNow(ch, nowMs, streamCache.deadIdsSnapshot())
+                            ?: return@async
+                        if (streamCache.peekCached(slot.clip.youtubeId) != null) return@async
+                        gate.withPermit {
+                            if (isActive && !streamCache.isRateLimited()) {
+                                runCatching {
+                                    streamCache.resolve(slot.clip.youtubeId, playerPool.preferredMaxVideoHeight)
+                                }
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+
+    private fun fastSeekPositionMs(slot: ScheduledBroadcastSlot): Long {
+        val raw = slot.seekPositionMs.coerceAtLeast(0L)
+        val clipDurationMs = slot.clip.durationSec.toLong() * 1000L
+        return if (clipDurationMs > FAST_SEEK_WINDOW_MS * 2L) {
+            raw % FAST_SEEK_WINDOW_MS
+        } else {
+            raw.coerceAtMost((clipDurationMs - 10_000L).coerceAtLeast(0L))
+        }
+    }
+
+    private suspend fun coroutineContextActive(): Boolean = kotlin.coroutines.coroutineContext.isActive
 
     private fun attachActiveListener(
         player: ExoPlayer,
@@ -844,6 +920,7 @@ class RetroTvViewModel @Inject constructor(
         osdHideJob?.cancel()
         numericCommitJob?.cancel()
         standbyPrewarmJob?.cancel()
+        neighborPrefetchJob?.cancel()
         remoteRequestJob?.cancel()
     }
 }
