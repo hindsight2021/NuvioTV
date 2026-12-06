@@ -44,6 +44,7 @@ import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.model.RetroPlayerSlot
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
 import com.nuvio.tv.retrotv.ui.crt.CrtTvFrame
+import com.nuvio.tv.retrotv.ui.crt.PartialDescramblerOverlay
 import com.nuvio.tv.retrotv.ui.fake.FakeChannelView
 import com.nuvio.tv.retrotv.ui.overlay.RetroGuideSlideOverlay
 import com.nuvio.tv.retrotv.ui.overlay.RetroPhosphorOsd
@@ -318,6 +319,11 @@ fun RetroTvScreen(
                         visible = !uiState.activeChannel.isFakeChannel && uiState.activeSlot == RetroPlayerSlot.SLOT_B,
                         aspectMode = uiState.settings.aspectMode
                     )
+                }
+
+                // Mostly-decoded 90s cable-box descrambler overlay for Skinemax (CH 37)
+                if (!uiState.activeChannel.isFakeChannel && uiState.activeChannel.hasScrambledOverlay) {
+                    PartialDescramblerOverlay(modifier = Modifier.fillMaxSize())
                 }
 
                 // Procedural fake & utility channels (SMPTE, WeatherScan 94, Prevue, Snow, Scrambled, VCR)

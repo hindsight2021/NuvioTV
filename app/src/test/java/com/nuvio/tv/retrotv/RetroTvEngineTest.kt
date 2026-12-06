@@ -70,11 +70,20 @@ class RetroTvEngineTest {
         assertFalse(dial.first { it.number == 5 }.isHoliday)
         assertTrue(dial.first { it.number == 24 }.isHoliday)
         assertTrue(dial.first { it.number == 25 }.isHoliday)
+        assertTrue(dial.first { it.number == 26 }.name.contains("Christmas Movies", ignoreCase = true))
         assertTrue(dial.first { it.number == 36 }.name.contains("Classic TV Christmas", ignoreCase = true))
-        assertTrue(dial.count { it.isHoliday } >= 13)
+        val ch37 = dial.first { it.number == 37 }
+        assertFalse("Skinemax CH 37 should play real video", ch37.isFakeChannel)
+        assertTrue("Skinemax CH 37 should show partial descrambler overlay", ch37.hasScrambledOverlay)
+        assertTrue(dial.first { it.number == 45 }.name.contains("Muppet", ignoreCase = true))
+        assertTrue(dial.first { it.number == 46 }.name.contains("YTV", ignoreCase = true))
+        assertTrue(dial.first { it.number == 47 }.name.contains("90s Cartoons", ignoreCase = true))
+        assertTrue(dial.first { it.number == 48 }.name.contains("Heritage", ignoreCase = true))
+        assertTrue(dial.first { it.number == 49 }.name.contains("AI TV", ignoreCase = true))
+        assertTrue(dial.count { it.isHoliday } >= 14)
 
         val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
-        assertTrue("Expected rich verified catalog (>= 420 clips)", ytClips.size >= 420)
+        assertTrue("Expected rich verified catalog (>= 510 clips)", ytClips.size >= 510)
         val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen", RegexOption.IGNORE_CASE)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)

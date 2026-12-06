@@ -59,6 +59,7 @@ data class RetroChannel(
     val accentHex: Long,
     val kind: RetroChannelKind,
     val isHoliday: Boolean = false,
+    val hasScrambledOverlay: Boolean = false,
     val clips: List<RetroClip> = emptyList()
 ) {
     val formattedNumber: String get() = number.toString().padStart(2, '0')

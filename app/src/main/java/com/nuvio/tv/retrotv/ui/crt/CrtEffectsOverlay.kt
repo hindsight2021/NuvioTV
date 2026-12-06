@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
@@ -496,4 +497,100 @@ private fun fastNoiseHash(seed: Long, index: Int): Int {
     x = x xor (x ushr 15)
     x *= 0x846CA68B.toInt()
     return x xor (x ushr 16)
+}
+
+/**
+ * Lightweight, non-obscuring 1990s "bootleg black-box descrambler" overlay for Skinemax (CH 37).
+ * Keeps ~85% of the live video clearly visible while adding subtle drifting magenta/cyan chroma
+ * bleed, a faint rolling hum bar, an occasional 0.4s horizontal sync tear every ~9s, and a tiny
+ * retro status badge in the bottom-left corner.
+ */
+@Composable
+fun PartialDescramblerOverlay(modifier: Modifier = Modifier) {
+    var frame by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        val frameIntervalNanos = 50_000_000L // ~20fps
+        var lastFrameTime = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (lastFrameTime == 0L || now - lastFrameTime >= frameIntervalNanos) {
+                    lastFrameTime = now
+                    frame = (frame + 1) and 0x7FFFFFFF
+                }
+            }
+        }
+    }
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawPartialDescrambler(frame)
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 14.dp, bottom = 14.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0x70000000))
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = "BLACK BOX LOCK 86%",
+                color = Color(0xBB39FF14),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 0.8.sp
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawPartialDescrambler(frame: Int) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    // Slow rolling faint dark hum bar (~14% alpha)
+    val humBarHeight = h * 0.16f
+    val humPhase = (frame % 360) / 360f
+    val humY = humPhase * (h + humBarHeight) - humBarHeight
+    drawRect(
+        color = Color(0x22000000),
+        topLeft = Offset(0f, humY),
+        size = Size(w, humBarHeight)
+    )
+
+    // Subtle drifting magenta/cyan chroma-bleed ribbons
+    val ribbonCount = 5
+    for (i in 0 until ribbonCount) {
+        val seed = i * 37.13f
+        val baseY = ((i + 0.5f) / ribbonCount) * h
+        val drift = sin((frame * 0.015f) + seed) * (h * 0.03f)
+        val y = (baseY + drift).coerceIn(0f, h)
+        val thickness = h * (0.011f + 0.005f * ((i % 3) / 2f))
+        val color = if (i % 2 == 0) Color(0x22FF2A9D) else Color(0x1B00E5FF)
+        drawRect(
+            color = color,
+            topLeft = Offset(0f, y),
+            size = Size(w, thickness)
+        )
+    }
+
+    // Occasional 0.4s horizontal sync glitch burst (~every 9s)
+    if ((frame % 180) in 0..8) {
+        val streakCount = 3 + (frame % 2)
+        for (s in 0 until streakCount) {
+            val seed = (frame * 7 + s * 53) % 1000
+            val y = ((seed / 1000f) * h).coerceIn(0f, h - 1f)
+            val thickness = (h * 0.0045f).coerceAtLeast(1.5f)
+            val streakColor = if (s % 2 == 0) Color(0x36FFFFFF) else Color(0x24FF2A9D)
+            drawRect(
+                color = streakColor,
+                topLeft = Offset(0f, y),
+                size = Size(w, thickness)
+            )
+        }
+    }
 }
