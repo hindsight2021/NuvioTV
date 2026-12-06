@@ -80,5 +80,6 @@ data class RetroTvSettings(
     val soundEffectsEnabled: Boolean = true,
     val crtHumEnabled: Boolean = false,
     val seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
-    val lastChannelNumber: Int = 4
+    val lastChannelNumber: Int = 4,
+    val retroVolume: Float = 0.85f
 )

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -42,7 +43,8 @@ class RetroTvSettingsDataStore @Inject constructor(
             seasonMode = prefs[KEY_SEASON_MODE]
                 ?.let { runCatching { RetroSeasonMode.valueOf(it) }.getOrNull() }
                 ?: defaults.seasonMode,
-            lastChannelNumber = prefs[KEY_LAST_CHANNEL] ?: defaults.lastChannelNumber
+            lastChannelNumber = prefs[KEY_LAST_CHANNEL] ?: defaults.lastChannelNumber,
+            retroVolume = (prefs[KEY_RETRO_VOLUME] ?: defaults.retroVolume).coerceIn(0f, 1f)
         )
     }
 
@@ -70,6 +72,10 @@ class RetroTvSettingsDataStore @Inject constructor(
         dataStore.edit { it[KEY_LAST_CHANNEL] = value }
     }
 
+    suspend fun setRetroVolume(value: Float) {
+        dataStore.edit { it[KEY_RETRO_VOLUME] = value.coerceIn(0f, 1f) }
+    }
+
     private companion object {
         val KEY_CRT_PRESET = stringPreferencesKey("crt_preset")
         val KEY_ASPECT_MODE = stringPreferencesKey("aspect_mode")
@@ -77,5 +83,6 @@ class RetroTvSettingsDataStore @Inject constructor(
         val KEY_CRT_HUM = booleanPreferencesKey("crt_hum_enabled")
         val KEY_SEASON_MODE = stringPreferencesKey("season_mode")
         val KEY_LAST_CHANNEL = intPreferencesKey("last_channel_number")
+        val KEY_RETRO_VOLUME = floatPreferencesKey("retro_volume")
     }
 }

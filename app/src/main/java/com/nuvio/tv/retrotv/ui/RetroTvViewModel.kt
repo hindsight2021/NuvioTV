@@ -23,6 +23,9 @@ import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
 import com.nuvio.tv.retrotv.settings.RetroTvSettingsDataStore
 import com.nuvio.tv.retrotv.sound.RetroTvSoundEngine
+import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroWeatherHostAudio
+import com.nuvio.tv.retrotv.weather.RetroWeatherRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +86,11 @@ data class RetroTvUiState(
     val showGuideOverlay: Boolean = false,
     val numericBuffer: String = "",
     val deadYoutubeIds: Set<String> = emptySet(),
-    val playersReady: Boolean = false
+    val playersReady: Boolean = false,
+    val retroVolume: Float = 0.85f,
+    val isRetroMuted: Boolean = false,
+    val liveWeather: RetroLiveWeather? = null,
+    val isWeatherHostSpeaking: Boolean = false
 )
 
 @HiltViewModel
@@ -92,6 +99,7 @@ class RetroTvViewModel @Inject constructor(
     val playerPool: RetroTvPlayerPool,
     private val streamCache: RetroTvStreamCache,
     private val settingsDataStore: RetroTvSettingsDataStore,
+    private val weatherRepository: RetroWeatherRepository,
     private val trailerPlayerPool: TrailerPlayerPool,
     private val ambientPlayerPool: AmbientPlayerPool,
     private val eclipseAudioPlayer: EclipseAudioPlayer
@@ -128,6 +136,7 @@ class RetroTvViewModel @Inject constructor(
     val uiState: StateFlow<RetroTvUiState> = _uiState.asStateFlow()
 
     private var soundEngine: RetroTvSoundEngine? = null
+    private var weatherHostAudio: RetroWeatherHostAudio? = null
     private var sessionStarted = false
 
     private var tuneJob: Job? = null
@@ -136,6 +145,7 @@ class RetroTvViewModel @Inject constructor(
     private var standbyPrewarmJob: Job? = null
     private var neighborPrefetchJob: Job? = null
     private var remoteRequestJob: Job? = null
+    private var weatherLiveJob: Job? = null
 
     private var lastSurfDirection: Int = 1
     private var previousChannelNumber: Int? = null
@@ -168,10 +178,12 @@ class RetroTvViewModel @Inject constructor(
             }
 
             soundEngine = RetroTvSoundEngine().apply {
+                setMasterGain(settings.retroVolume)
                 setEnabled(settings.soundEffectsEnabled)
                 setCrtHumEnabled(settings.crtHumEnabled)
                 playPowerOn()
             }
+            weatherHostAudio = RetroWeatherHostAudio()
 
             val pending = RetroTvSessionState.consumePendingChannelRequest()
             val query = initialChannelQuery?.takeIf { it.isNotBlank() } ?: pending
@@ -186,6 +198,8 @@ class RetroTvViewModel @Inject constructor(
                     activeChannel = startChannel,
                     settings = settings,
                     isHolidayActive = isHoliday,
+                    retroVolume = settings.retroVolume,
+                    isRetroMuted = settings.retroVolume <= 0.001f,
                     playersReady = true
                 )
             }
@@ -212,6 +226,8 @@ class RetroTvViewModel @Inject constructor(
         cancelAllJobs()
         detachActiveListener()
         clearStandbyTracking()
+        weatherHostAudio?.stop()
+        weatherHostAudio = null
         soundEngine?.release()
         soundEngine = null
         runCatching { playerPool.releaseAll() }
@@ -261,6 +277,7 @@ class RetroTvViewModel @Inject constructor(
         }
 
         soundEngine?.stopAllChannelLoops()
+        stopWeatherBroadcast()
         if (!skipFlipSound) {
             soundEngine?.playChannelFlip()
         }
@@ -454,8 +471,88 @@ class RetroTvViewModel @Inject constructor(
     }
 
     fun playPowerOffSound() {
+        stopWeatherBroadcast()
         soundEngine?.stopAllChannelLoops()
         soundEngine?.playPowerOff()
+    }
+
+    /** Adjusts ONLY Retro TV's internal speaker volume — never touches TV/system/Nuvio volume! */
+    fun adjustRetroVolume(delta: Float) {
+        val current = _uiState.value
+        val base = if (current.isRetroMuted) 0f else current.retroVolume
+        val next = (base + delta).coerceIn(0f, 1f)
+        val muted = next <= 0.001f
+        _uiState.update {
+            it.copy(
+                retroVolume = next,
+                isRetroMuted = muted,
+                settings = it.settings.copy(retroVolume = next)
+            )
+        }
+        applyEffectiveRetroVolume(if (muted) 0f else next)
+        viewModelScope.launch { settingsDataStore.setRetroVolume(next) }
+    }
+
+    fun toggleRetroMute() {
+        val current = _uiState.value
+        val nextMuted = !current.isRetroMuted
+        _uiState.update { it.copy(isRetroMuted = nextMuted) }
+        applyEffectiveRetroVolume(if (nextMuted) 0f else current.retroVolume)
+    }
+
+    private fun effectiveRetroVolume(): Float {
+        val s = _uiState.value
+        return if (s.isRetroMuted) 0f else s.retroVolume.coerceIn(0f, 1f)
+    }
+
+    private fun applyEffectiveRetroVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        soundEngine?.setMasterGain(v)
+        weatherHostAudio?.setVolume(v)
+        val activeSlot = _uiState.value.activeSlot
+        viewModelScope.launch(Dispatchers.Main) {
+            playerPool.peekPlayer(activeSlot)?.let { p ->
+                runCatching { p.volume = v }
+            }
+        }
+    }
+
+    private fun stopWeatherBroadcast() {
+        weatherLiveJob?.cancel()
+        weatherLiveJob = null
+        weatherHostAudio?.stop()
+        soundEngine?.setWeatherMusicDucked(false)
+        _uiState.update { it.copy(isWeatherHostSpeaking = false) }
+    }
+
+    private fun startWeatherBroadcast() {
+        stopWeatherBroadcast()
+        soundEngine?.startWeatherMusic()
+        weatherLiveJob = viewModelScope.launch {
+            var firstPass = true
+            while (coroutineContextActive()) {
+                val live = weatherRepository.fetchLiveWeather(force = !firstPass)
+                if (live != null) {
+                    _uiState.update { it.copy(liveWeather = live) }
+                    val narration = live.narrationUrl
+                    if (!narration.isNullOrBlank()) {
+                        if (firstPass) delay(900L)
+                        if (!coroutineContextActive()) break
+                        weatherHostAudio?.start(
+                            url = narration,
+                            volume = effectiveRetroVolume(),
+                            onSpeakingChanged = { speaking ->
+                                soundEngine?.setWeatherMusicDucked(speaking)
+                                _uiState.update { it.copy(isWeatherHostSpeaking = speaking) }
+                            }
+                        )
+                    }
+                }
+                firstPass = false
+                // Wait ~58s (full ~38s narration + ~20s smooth Rhodes jazz interlude) before next live HA refresh
+                delay(58_000L)
+            }
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -482,7 +579,7 @@ class RetroTvViewModel @Inject constructor(
                 RetroChannelKind.STATIC_SNOW,
                 RetroChannelKind.SCRAMBLED -> soundEngine?.startContinuousStatic()
                 RetroChannelKind.SMPTE_BARS -> soundEngine?.startTestTone()
-                RetroChannelKind.WEATHER_SCAN -> soundEngine?.startWeatherMusic()
+                RetroChannelKind.WEATHER_SCAN -> startWeatherBroadcast()
                 else -> Unit
             }
             persistLastChannel(channel.number)
@@ -515,7 +612,7 @@ class RetroTvViewModel @Inject constructor(
                         standbyPlayer.seekTo(fastTarget)
                     }
                 }
-                standbyPlayer.volume = 1f
+                standbyPlayer.volume = effectiveRetroVolume()
                 standbyPlayer.playWhenReady = true
                 attachActiveListener(standbyPlayer, channel, prewarmBroadcast)
                 if (oldSlot != prewarmSlot) {
@@ -664,7 +761,7 @@ class RetroTvViewModel @Inject constructor(
         if (ready == true) {
             withContext(Dispatchers.Main) {
                 val player = playerPool.getPlayer(targetSlot)
-                player.volume = 1f
+                player.volume = effectiveRetroVolume()
                 attachActiveListener(player, channel, slot)
             }
             _uiState.update {
@@ -922,5 +1019,6 @@ class RetroTvViewModel @Inject constructor(
         standbyPrewarmJob?.cancel()
         neighborPrefetchJob?.cancel()
         remoteRequestJob?.cancel()
+        weatherLiveJob?.cancel()
     }
 }

@@ -80,10 +80,14 @@ class RetroTvEngineTest {
         assertTrue(dial.first { it.number == 47 }.name.contains("90s Cartoons", ignoreCase = true))
         assertTrue(dial.first { it.number == 48 }.name.contains("Heritage", ignoreCase = true))
         assertTrue(dial.first { it.number == 49 }.name.contains("AI TV", ignoreCase = true))
+        assertTrue(dial.first { it.number == 50 }.name.contains("Gay News", ignoreCase = true))
+        assertTrue(dial.first { it.number == 51 }.name.contains("Muscle", ignoreCase = true))
+        assertTrue(dial.first { it.number == 52 }.name.contains("Drag", ignoreCase = true))
+        assertTrue(dial.first { it.number == 53 }.name.contains("Summer", ignoreCase = true))
         assertTrue(dial.count { it.isHoliday } >= 14)
 
         val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
-        assertTrue("Expected rich verified catalog (>= 510 clips)", ytClips.size >= 510)
+        assertTrue("Expected rich verified catalog (>= 550 clips)", ytClips.size >= 550)
         val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen", RegexOption.IGNORE_CASE)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)

@@ -630,20 +630,70 @@ object RetroChannelCatalog {
         RetroClip("Gp3FBQ1B23A", "22 Minutes Parody: Heritage Minute - Winnie", 73, "90s")
     )
     private val skinemaxClips = listOf(
-        RetroClip("MEGwPYComGo", "Red Shoe Diaries - Late Night Cable Feature", 3300, "90s"),
-        RetroClip("H36aDBF2Baw", "Victoria's Secret Fashion Show 1998 (Full Runway Broadcast)", 2510, "1998"),
-        RetroClip("LI4euJI5WqA", "Red Shoe Diaries S01E07 - Burning Up", 1680, "1992"),
-        RetroClip("ytE0iDIGbhE", "1989 Sports Illustrated Swimsuit Special (Full Broadcast w/ Ads)", 3784, "1989"),
-        RetroClip("5U81zZJuLuM", "Cinemax & Showtime Late Night Promos (March 1990)", 2931, "1990"),
-        RetroClip("CY56WEdIJ48", "Victoria's Secret Fashion Show 1995-1997 Broadcast", 1875, "90s"),
-        RetroClip("rWPgQ1Jof8g", "Sports Illustrated Swimsuit Special 1994", 3059, "1994"),
-        RetroClip("5J-IRwWUemg", "Cinemax After Dark Next On Intros (1991-1993)", 2045, "90s"),
-        RetroClip("sQd2-AlP-P8", "Silk Stalkings Season 2 Late Night Marathon", 16380, "90s"),
-        RetroClip("l4I09hAa98U", "Retro Cinemax Late Night Bumpers (1995)", 840, "1995"),
-        RetroClip("6Hvs9P9y70M", "Silk Stalkings S01E05 - Dirty Laundry", 2580, "1991"),
-        RetroClip("OR3wBbQgTfI", "Cinemax Late Night Commercials & Bumpers (1997)", 1200, "1997"),
-        RetroClip("8te1B8LKd2g", "Silk Stalkings S02E09 - Love-15", 2640, "1992"),
-        RetroClip("4d9JrMzjLTY", "Silk Stalkings S04E22 - Into the Fire", 2760, "1995")
+        RetroClip("k4O2TqvwEGo", "MARCO MARCO Men's Underwear Runway Show", 1260, "Men"),
+        RetroClip("5chPWD6D_d0", "AussieBum Men's Swimwear Miami Swim Week 4K", 960, "Men"),
+        RetroClip("FOe2doM-rek", "AussieBum at Miami Swim Week Runway Show", 1020, "Men"),
+        RetroClip("64YfiyV6g3Q", "Papi Swim Men's Swimwear Fashion Show Miami", 540, "Men"),
+        RetroClip("SVEctzjpteA", "The Naked King: Dolce & Gabbana Men's Runway", 600, "Men"),
+        RetroClip("ElvLJcGKnvU", "Versace Men: Shirtless Male Models Milan Fashion Week", 300, "Men"),
+        RetroClip("MqNZdXqnZSE", "ES Collection Men's Swimwear Runway Show", 276, "Men"),
+        RetroClip("FuWXkOCuFXU", "Capelle Miami Swim Week Men's Runway", 646, "Men"),
+        RetroClip("VMBUTRr3B7I", "Ca Rio Ca Miami Swim Week Men's Runway 4K", 780, "Men"),
+        RetroClip("LWRkllHUUVU", "Dolce & Gabbana Milan Menswear Runway", 600, "Men"),
+        RetroClip("D5MnsiGM0Os", "Dolce & Gabbana Menswear Milan Fashion Week", 780, "Men"),
+        RetroClip("E_IG2ubeTME", "Nautica Men's Black Sail Swimwear Runway", 780, "Men"),
+        RetroClip("n7FDU3IVaG0", "Backlot: The Lair Season 1 (After Dark Behind the Scenes)", 1440, "Gay TV"),
+        RetroClip("BDtmmYYYJFc", "Vampires: Brighter in Darkness (Full Gay Horror Movie)", 7620, "Gay Film")
+    )
+    private val gayNewsCultureClips = listOf(
+        RetroClip("cv3G-FZmFTQ", "Queer News Tonight — Daily LGBTQ+ News Broadcast", 3540, "News"),
+        RetroClip("63n7UUlaShA", "Queer News Tonight — Live LGBTQ+ News & Culture", 2340, "News"),
+        RetroClip("DMs31495Cww", "Advocate Today — Queer Film & Culture Spotlight", 600, "News"),
+        RetroClip("qFh3lkxjYwM", "Queerty Turns 20: Two Decades of LGBTQ+ News & Pop Culture", 300, "Culture"),
+        RetroClip("3G1wZPeZZTQ", "Beyond Stonewall: Exploring LGBTQ+ History at the Smithsonian", 3060, "History"),
+        RetroClip("w447WOQZNNQ", "The Queer Code: Secret Languages of LGBTQ+ Art", 600, "Culture"),
+        RetroClip("yIVAaMoG8N8", "Matt Baume: The Gayest Week in TV History", 960, "TV"),
+        RetroClip("KTieRMQ2_H0", "Matt Baume: Classic Queer Sitcom History", 960, "TV"),
+        RetroClip("s8ZRPh6M07c", "The Gayby Guide — Series Premiere Full Episode", 720, "Gay TV"),
+        RetroClip("vB8M7svrsP4", "OutTV: Translation Season 2 Full Episode", 1440, "Gay TV"),
+        RetroClip("NVVXLs7BStI", "Pride March Live Celebration & Parade", 5880, "Pride"),
+        RetroClip("qAS3x6ypgB4", "The Advocate Anniversary Gala Spotlight", 240, "Culture")
+    )
+    private val hotMenMuscleClips = listOf(
+        RetroClip("0wGhJgjDAXU", "Olympia Men's Physique Official Finals Footage", 1467, "Physique"),
+        RetroClip("_JNZ9IE-lHQ", "Mr. Olympia Classic Physique Finals Showcase", 2040, "Physique"),
+        RetroClip("tA7jvvwEYK4", "IFBB Olympia Classic Physique Finals & Posing", 1380, "Physique"),
+        RetroClip("ZZJQPwlNsws", "Australian Firefighters Calendar Behind the Scenes", 371, "Hunks"),
+        RetroClip("bwmpnOoYhro", "Golden Era Classic Bodybuilding Training & Physique", 1020, "Retro"),
+        RetroClip("9ZBnv6PC6U4", "Men's Olympic Diving — Top Shirtless Finals Moments", 720, "Sports"),
+        RetroClip("-XUe_Oo-h1A", "Paris Men's Diving Best Moments", 600, "Sports"),
+        RetroClip("BXWGryCzXu4", "Golden Era Bodybuilders at Muscle Beach", 540, "Retro"),
+        RetroClip("ceK6dIEXLEE", "Classic Physique Posing Routine Showcase", 300, "Physique"),
+        RetroClip("FQwrkrG0z2U", "Mr. Olympia Classic Physique Posing Tips & Flex", 300, "Physique")
+    )
+    private val dragCampBallroomClips = listOf(
+        RetroClip("pgDzjCI6l1o", "Drag Queens of Comedy — RuPaul's Drag Race Compilation", 3120, "Drag"),
+        RetroClip("yO5oYAWd9Yc", "The Drag Roast of Heklina (Full Comedy Show)", 4440, "Drag"),
+        RetroClip("S0zwtHIFZjE", "Trixie & Katya UNHhhh Iconic Moments Compilation", 2580, "Camp"),
+        RetroClip("Ck0Y6M2NDrE", "Trixie & Katya UNHhhh Best Moments", 1440, "Camp"),
+        RetroClip("Kjgo9EJwP_8", "Vogue Fem Ballroom Battle at The Art Ball", 2460, "Ballroom"),
+        RetroClip("KsU5Bo16xCg", "Classic Ballroom Vogue Battles", 240, "Ballroom"),
+        RetroClip("BZX-sUGWt6o", "The Kids in the Hall: Buddy Cole Gay Bar Monologue", 300, "90s"),
+        RetroClip("LqQCyAQBgXY", "The Kids in the Hall: Buddy Cole — I'm Canadian", 240, "90s"),
+        RetroClip("EPL7cj0DTw8", "The Golden Girls: Coming Out & Pride Moments", 660, "Camp"),
+        RetroClip("XoD_sysyXjM", "The Golden Girls: Classic Camp Moments", 540, "Camp")
+    )
+    private val hunksBoysSummerClips = listOf(
+        RetroClip("vywcLBxt-Sk", "Geraldo: Chippendales 1988 Vintage TV Special", 960, "1988"),
+        RetroClip("jX-sMf1pax4", "From the Archives: Chippendale Dancers 1988", 240, "1988"),
+        RetroClip("ShuwcI3A21I", "40 Most Handsome Male Supermodels of the 80s & 90s", 960, "90s"),
+        RetroClip("cgMx9sslfIw", "Steven Meisel: 1995 Calvin Klein Men's TV Commercials", 420, "1995"),
+        RetroClip("4mcEWE4Vrj4", "Calvin Klein Men's Underwear Try-On Showcase", 300, "Men"),
+        RetroClip("SfCZiUUaCrU", "Charlie by Matthew Zink Men's Swimwear Showcase", 586, "Men"),
+        RetroClip("LjqprNPEXqI", "Daddyhunt: Gay Dating Serial (All Episodes)", 420, "Gay TV"),
+        RetroClip("DkjA5gyP7Qs", "Brother Swap — Full LGBTQ+ Comedy Movie", 5220, "Gay Film"),
+        RetroClip("vojEWV13BQc", "Flamingo Pride — Award-Winning Gay Animated Short", 360, "Pride"),
+        RetroClip("_aYyaAXYdJY", "Summer Surf & Sun — Beach Hunks & Reggae", 5040, "Summer")
     )
     private val aiChannelClips = listOf(
         RetroClip("GVEeuHgYkgE", "Nothing, Forever - Infinite AI Seinfeld 5-Hour Marathon", 18420, "AI TV"),
@@ -671,7 +721,7 @@ object RetroChannelCatalog {
 
     private fun fakeUtilityChannelsTop(): List<RetroChannel> = listOf(
         RetroChannel("retro_ch_01_smpte", 1, "OFF-AIR", "NBS Test Pattern", "NTSC Color Bars & Broadcast Clock", "Utility", 0xFF39FF14, RetroChannelKind.SMPTE_BARS),
-        RetroChannel("retro_ch_02_weather", 2, "WX94", "WeatherScan 94", "Local on the 8s • 24-Hour Retro Forecast", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
+        RetroChannel("retro_ch_02_weather", 2, "TWN94", "The Weather Network '94", "Live Home Assistant • Fredericton Radar, Forecast & Indoor Climate", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
         RetroChannel("retro_ch_03_prevue", 3, "GUIDE", "Prevue TV Guide", "Interactive 90s Scrolling Channel Listings", "Guide", 0xFFFFD54F, RetroChannelKind.PREVUE_GUIDE)
     )
 
@@ -723,7 +773,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_xmas_village", 35, "XSNOW", "Snowy Village & Cabin", "Winter Trains, Snowfall & Cozy Christmas Eve", "Holiday", 0xFF0288D1, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasWinterVillageClips))
         add(RetroChannel("retro_xmas_classic_tv", 36, "XCLSC", "Classic TV Christmas", "Bewitched, Jeannie, Gilligan, Lucy, Hillbillies & Andy Griffith", "Holiday", 0xFFD84315, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasClassicTvClips))
         // Late-Night & Specialty Cable (CH 37–49)
-        add(RetroChannel("retro_ch_37_skinemax", 37, "SMAX", "Skinemax After Dark", "Late-Night Cable • Bootleg Black-Box Lock 86%", "After Hours", 0xFFE91E63, RetroChannelKind.YOUTUBE, hasScrambledOverlay = true, clips = skinemaxClips))
+        add(RetroChannel("retro_ch_37_skinemax", 37, "SMAX", "Skinemax After Dark (Men)", "Men's Swimwear & Underwear Runways • Bootleg Lock 86%", "After Hours", 0xFFE91E63, RetroChannelKind.YOUTUBE, hasScrambledOverlay = true, clips = skinemaxClips))
         add(RetroChannel("retro_horror", 38, "CREEP", "Creature Feature VHS", "Are You Afraid of the Dark & Late Horror", "Horror", 0xFF8E24AA, RetroChannelKind.YOUTUBE, clips = horrorCreatureClips))
         add(RetroChannel("retro_hiphop", 39, "RAPS", "Yo! MTV Raps 90s", "90s Hip-Hop, R&B & Rap City Broadcasts", "Music TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = hiphopRnbClips))
         add(RetroChannel("retro_rock", 40, "ROCK", "120 Minutes & Rock", "Headbangers Ball & 90s Grunge/Alt Blocks", "Music TV", 0xFFF4511E, RetroChannelKind.YOUTUBE, clips = rockAltClips))
@@ -736,6 +786,11 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_90s_toons", 47, "TOON9", "Classic 90s Cartoons", "DuckTales, Teddy Ruxpin, Rescue Rangers, TaleSpin & Care Bears", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = classic90sToonsClips))
         add(RetroChannel("retro_heritage", 48, "CANAD", "Heritage Minutes 24/7", "Canadian Heritage Minutes, Burnt Toast, Basketball & House Hippo", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = heritageMinutesClips))
         add(RetroChannel("retro_ai_tv", 49, "AI-TV", "AI TV 24/7", "Nothing Forever AI Seinfeld, Neural Cinema & Surreal AI Ads", "AI Broadcast", 0xFF00E5FF, RetroChannelKind.YOUTUBE, clips = aiChannelClips))
+        // Queer & Men's Pride Block (CH 50–53)
+        add(RetroChannel("retro_gay_news", 50, "OUTTV", "Gay News & Queer Culture", "Queer News Tonight, The Advocate, OutTV & LGBTQ+ History", "Pride / Men", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = gayNewsCultureClips))
+        add(RetroChannel("retro_hot_men", 51, "BEEF", "Muscle & Men After Dark", "Classic Physique, Firefighters, Olympic Divers & Muscle Beach", "Pride / Men", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = hotMenMuscleClips))
+        add(RetroChannel("retro_drag_camp", 52, "DRAG", "Drag, Camp & Ballroom TV", "Drag Race Comedy, Trixie & Katya, Voguing & Buddy Cole", "Pride / Men", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = dragCampBallroomClips))
+        add(RetroChannel("retro_hunks_vhs", 53, "HUNK", "Boys of Summer & Beefcake", "90s Male Supermodels, Chippendales, Calvin Klein & Gay Cinema", "Pride / Men", 0xFFFF9100, RetroChannelKind.YOUTUBE, clips = hunksBoysSummerClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
@@ -778,7 +833,11 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_90s_toons", 33, "TOON9", "Classic 90s Cartoons", "DuckTales, Teddy Ruxpin, Rescue Rangers, TaleSpin & Care Bears", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = classic90sToonsClips))
         add(RetroChannel("retro_heritage", 34, "CANAD", "Heritage Minutes 24/7", "Canadian Heritage Minutes, Burnt Toast, Basketball & House Hippo", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = heritageMinutesClips))
         add(RetroChannel("retro_ai_tv", 35, "AI-TV", "AI TV 24/7", "Nothing Forever AI Seinfeld, Neural Cinema & Surreal AI Ads", "AI Broadcast", 0xFF00E5FF, RetroChannelKind.YOUTUBE, clips = aiChannelClips))
-        add(RetroChannel("retro_ch_37_skinemax", 37, "SMAX", "Skinemax After Dark", "Late-Night Cable • Bootleg Black-Box Lock 86%", "After Hours", 0xFFE91E63, RetroChannelKind.YOUTUBE, hasScrambledOverlay = true, clips = skinemaxClips))
+        add(RetroChannel("retro_ch_37_skinemax", 37, "SMAX", "Skinemax After Dark (Men)", "Men's Swimwear & Underwear Runways • Bootleg Lock 86%", "After Hours", 0xFFE91E63, RetroChannelKind.YOUTUBE, hasScrambledOverlay = true, clips = skinemaxClips))
+        add(RetroChannel("retro_gay_news", 50, "OUTTV", "Gay News & Queer Culture", "Queer News Tonight, The Advocate, OutTV & LGBTQ+ History", "Pride / Men", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = gayNewsCultureClips))
+        add(RetroChannel("retro_hot_men", 51, "BEEF", "Muscle & Men After Dark", "Classic Physique, Firefighters, Olympic Divers & Muscle Beach", "Pride / Men", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = hotMenMuscleClips))
+        add(RetroChannel("retro_drag_camp", 52, "DRAG", "Drag, Camp & Ballroom TV", "Drag Race Comedy, Trixie & Katya, Voguing & Buddy Cole", "Pride / Men", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = dragCampBallroomClips))
+        add(RetroChannel("retro_hunks_vhs", 53, "HUNK", "Boys of Summer & Beefcake", "90s Male Supermodels, Chippendales, Calvin Klein & Gay Cinema", "Pride / Men", 0xFFFF9100, RetroChannelKind.YOUTUBE, clips = hunksBoysSummerClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 

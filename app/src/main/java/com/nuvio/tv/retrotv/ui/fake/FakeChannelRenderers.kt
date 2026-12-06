@@ -63,6 +63,7 @@ import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
+import com.nuvio.tv.retrotv.weather.RetroLiveWeather
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,6 +82,8 @@ fun FakeChannelView(
     allChannels: List<RetroChannel>,
     isHoliday: Boolean,
     deadYoutubeIds: Set<String>,
+    liveWeather: RetroLiveWeather? = null,
+    isWeatherHostSpeaking: Boolean = false,
     onSelectChannel: (RetroChannel) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -91,7 +94,12 @@ fun FakeChannelView(
     ) {
         when (channel.kind) {
             RetroChannelKind.SMPTE_BARS -> SmpteBarsScreen(channel)
-            RetroChannelKind.WEATHER_SCAN -> WeatherScanScreen(isHoliday)
+            RetroChannelKind.WEATHER_SCAN -> LiveWeatherNetworkView(
+                weather = liveWeather,
+                isHostSpeaking = isWeatherHostSpeaking,
+                isHoliday = isHoliday,
+                modifier = Modifier.fillMaxSize()
+            )
             RetroChannelKind.PREVUE_GUIDE -> PrevueGuideScreen(
                 allChannels = allChannels,
                 isHoliday = isHoliday,

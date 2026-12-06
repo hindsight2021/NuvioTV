@@ -147,6 +147,33 @@ fun CrtTvFrame(
                         preset = preset,
                         content = content
                     )
+
+                    // Brushed-metal 1990s NUVIO TRINITRON / WOODGRAIN nameplate on the lower bezel
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 2.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (isWood) {
+                                        listOf(Color(0xFF422A16), Color(0xFF8C6239), Color(0xFF422A16))
+                                    } else {
+                                        listOf(Color(0xFF1A1D22), Color(0xFF3E444E), Color(0xFF1A1D22))
+                                    }
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (isWood) "NUVIO  WOODGRAIN  STEREO" else "NUVIO  TRINITRON  COLOR",
+                            color = if (isWood) Color(0xFFFFE0A3) else Color(0xFFDDE3EC),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 9.sp,
+                            letterSpacing = 2.4.sp
+                        )
+                    }
                 }
 
                 RetroTvControlPanel(
@@ -232,7 +259,7 @@ private fun CrtGlassTube(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(glassCorner))
-            .background(Color(0xFF060708))
+            .background(Color(0xFF040506))
     ) {
         Box(
             modifier = Modifier
@@ -250,6 +277,29 @@ private fun CrtGlassTube(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color.White.copy(alpha = flashAlpha.coerceIn(0f, 1f)))
+                )
+            }
+        }
+        // Molded inner CRT plastic housing bevel & curved glass highlight
+        if (preset == RetroCrtPreset.AUTHENTIC_90S || preset == RetroCrtPreset.WOODGRAIN) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r = glassCorner.toPx()
+                drawRoundRect(
+                    color = Color(0xCC000000),
+                    cornerRadius = CornerRadius(r, r),
+                    style = Stroke(width = 8f)
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x38FFFFFF),
+                            Color.Transparent,
+                            Color.Transparent,
+                            Color(0x28FFFFFF)
+                        )
+                    ),
+                    cornerRadius = CornerRadius(r, r),
+                    style = Stroke(width = 2.2f)
                 )
             }
         }

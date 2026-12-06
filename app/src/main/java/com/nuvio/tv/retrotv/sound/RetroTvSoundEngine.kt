@@ -48,6 +48,12 @@ class RetroTvSoundEngine {
     @Volatile
     private var humEnabled: Boolean = false
 
+    @Volatile
+    private var masterGain: Float = 0.85f
+
+    @Volatile
+    private var weatherDucked: Boolean = false
+
     // Active one-shot track (interrupted immediately on rapid channel surfing)
     private var activeOneShotTrack: AudioTrack? = null
     private var oneShotCleanupFuture: ScheduledFuture<*>? = null
@@ -303,9 +309,30 @@ class RetroTvSoundEngine {
         }
     }
 
+    fun setMasterGain(gain: Float) {
+        val clamped = gain.coerceIn(0f, 1f)
+        synchronized(lock) {
+            if (released.get()) return
+            masterGain = clamped
+            applyVolume(staticTrack, 0.24f)
+            applyVolume(toneTrack, 0.10f)
+            applyVolume(humTrack, 0.06f)
+            applyVolume(weatherTrack, if (weatherDucked) 0.12f else 0.28f)
+        }
+    }
+
+    fun setWeatherMusicDucked(ducked: Boolean) {
+        synchronized(lock) {
+            if (released.get()) return
+            weatherDucked = ducked
+            applyVolume(weatherTrack, if (ducked) 0.12f else 0.28f)
+        }
+    }
+
     private fun applyVolume(track: AudioTrack?, volume: Float) {
         if (track == null) return
-        runCatching { track.setVolume(volume) }
+        val scaled = (volume * masterGain).coerceIn(0f, 1f)
+        runCatching { track.setVolume(scaled) }
     }
 
     private fun safeRelease(track: AudioTrack?) {

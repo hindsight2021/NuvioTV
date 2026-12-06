@@ -208,7 +208,7 @@ private fun RetroVolumeOsdBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = if (isMuted) "MUTE" else "VOLUME",
+            text = if (isMuted) "RETRO MUTE" else "RETRO VOL",
             style = OsdTextStyle.copy(fontSize = 18.sp)
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -75,35 +75,12 @@ fun RetroTvScreen(
     var isPoweringOff by remember { mutableStateOf(false) }
     var tvPanelFocused by remember { mutableStateOf(false) }
 
-    // Real system AudioManager volume state synced with the physical TV Volume Dial & Green OSD!
-    val audioManager = remember(context) {
-        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    }
-    fun readSystemVolumeFraction(): Float {
-        val am = audioManager ?: return 0.7f
-        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
-        return curVol.toFloat() / maxVol.toFloat()
-    }
-    var volumeFraction by remember { mutableFloatStateOf(readSystemVolumeFraction()) }
-    var isMuted by remember { mutableStateOf(volumeFraction <= 0.001f) }
+    // Internal Retro TV speaker volume ONLY (never modifies real TV, Shield TV, or Nuvio system volume!)
     var showVolumeBar by remember { mutableStateOf(false) }
     var volumeBarHideJob by remember { mutableStateOf<Job?>(null) }
 
-    fun adjustVolume(direction: Int) {
-        val am = audioManager
-        if (am != null) {
-            runCatching {
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
-            }
-            val updated = readSystemVolumeFraction()
-            volumeFraction = updated
-            isMuted = updated <= 0.001f
-        } else {
-            val step = if (direction == AudioManager.ADJUST_RAISE) 0.1f else -0.1f
-            volumeFraction = (volumeFraction + step).coerceIn(0f, 1f)
-            isMuted = volumeFraction <= 0.001f
-        }
+    fun adjustRetroVol(delta: Float) {
+        viewModel.adjustRetroVolume(delta)
         showVolumeBar = true
         volumeBarHideJob?.cancel()
         volumeBarHideJob = scope.launch {
@@ -112,17 +89,8 @@ fun RetroTvScreen(
         }
     }
 
-    fun toggleMute() {
-        isMuted = !isMuted
-        audioManager?.let { am ->
-            runCatching {
-                am.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_TOGGLE_MUTE,
-                    0
-                )
-            }
-        }
+    fun toggleRetroMute() {
+        viewModel.toggleRetroMute()
         showVolumeBar = true
         volumeBarHideJob?.cancel()
         volumeBarHideJob = scope.launch {
@@ -215,15 +183,15 @@ fun RetroTvScreen(
                         return@onPreviewKeyEvent true
                     }
                     KeyEvent.KEYCODE_VOLUME_UP -> {
-                        adjustVolume(AudioManager.ADJUST_RAISE)
+                        adjustRetroVol(+0.08f)
                         return@onPreviewKeyEvent true
                     }
                     KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        adjustVolume(AudioManager.ADJUST_LOWER)
+                        adjustRetroVol(-0.08f)
                         return@onPreviewKeyEvent true
                     }
                     KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE -> {
-                        toggleMute()
+                        toggleRetroMute()
                         return@onPreviewKeyEvent true
                     }
                     KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
@@ -292,8 +260,8 @@ fun RetroTvScreen(
             isHoliday = uiState.isHolidayActive,
             channelFormatted = uiState.activeChannel.formattedNumber,
             channelNumber = uiState.activeChannel.number,
-            volumeFraction = volumeFraction,
-            isMuted = isMuted,
+            volumeFraction = uiState.retroVolume,
+            isMuted = uiState.isRetroMuted,
             guideFocusRequester = guideButtonFocusRequester,
             onOpenGuide = {
                 tvPanelFocused = false
@@ -301,8 +269,8 @@ fun RetroTvScreen(
             },
             onChannelUp = { viewModel.flipChannel(+1) },
             onChannelDown = { viewModel.flipChannel(-1) },
-            onVolumeUp = { adjustVolume(AudioManager.ADJUST_RAISE) },
-            onVolumeDown = { adjustVolume(AudioManager.ADJUST_LOWER) },
+            onVolumeUp = { adjustRetroVol(+0.08f) },
+            onVolumeDown = { adjustRetroVol(-0.08f) },
             onExitPanelLeft = { focusScreenRoot() },
             modifier = Modifier.fillMaxSize()
         ) {
@@ -326,13 +294,15 @@ fun RetroTvScreen(
                     PartialDescramblerOverlay(modifier = Modifier.fillMaxSize())
                 }
 
-                // Procedural fake & utility channels (SMPTE, WeatherScan 94, Prevue, Snow, Scrambled, VCR)
+                // Procedural fake & utility channels (SMPTE, Live Weather Network 94, Prevue, Snow, VCR)
                 if (uiState.activeChannel.isFakeChannel) {
                     FakeChannelView(
                         channel = uiState.activeChannel,
                         allChannels = uiState.channels,
                         isHoliday = uiState.isHolidayActive,
                         deadYoutubeIds = uiState.deadYoutubeIds,
+                        liveWeather = uiState.liveWeather,
+                        isWeatherHostSpeaking = uiState.isWeatherHostSpeaking,
                         onSelectChannel = { ch ->
                             tvPanelFocused = false
                             viewModel.tuneToChannel(ch)
@@ -348,7 +318,7 @@ fun RetroTvScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Authentic 1990s phosphor-green OSD + VOLUME bar
+                // Authentic 1990s phosphor-green OSD + RETRO VOLUME bar
                 RetroPhosphorOsd(
                     channel = uiState.activeChannel,
                     slot = uiState.broadcastSlot,
@@ -356,8 +326,8 @@ fun RetroTvScreen(
                     visible = uiState.showOsd && !uiState.showGuideOverlay,
                     isTuning = uiState.isTuning,
                     isHoliday = uiState.isHolidayActive,
-                    volumeFraction = volumeFraction,
-                    isMuted = isMuted,
+                    volumeFraction = uiState.retroVolume,
+                    isMuted = uiState.isRetroMuted,
                     showVolumeBar = showVolumeBar,
                     modifier = Modifier.fillMaxSize()
                 )
