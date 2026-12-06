@@ -540,7 +540,6 @@ object RetroChannelCatalog {
         RetroClip("31_PuNT7oe0", "4 Hours of QVC Network February 7th 1990", 15214, "1990")
     )
     private val bobRossClips = listOf(
-        RetroClip("rH0pfX6gXFc", "Black Screen Bob Ross The Joy of Painting Season 3", 20995, "Classic"),
         RetroClip("vrAMRxBB5KI", "Bob Ross - Secluded Bridge (Season 10 Episode 4)", 1648, "Classic"),
         RetroClip("pfWV8NkotvU", "Bob Ross - Indian Summer (Season 21 Episode 9)", 1681, "Classic"),
         RetroClip("9BHWlbjd95c", "Bob Ross - An Arctic Winter Day (Season 26 Episode 6)", 1491, "Classic"),
@@ -549,7 +548,12 @@ object RetroChannelCatalog {
         RetroClip("8satX-hLkuI", "Bob Ross - Winter Frost (Season 10 Episode 12)", 1665, "Classic"),
         RetroClip("JdXCoxkOdwQ", "Bob Ross - Splendor of a Snowy Winter (Season 27 Episode 11)", 1490, "Classic"),
         RetroClip("mUJoNLWQ1yI", "Bob Ross - Warm Winter Day (Season 8 Episode 3)", 1657, "Classic"),
-        RetroClip("81QKellPA70", "Bob Ross - Cabin in the Woods (Season 4 Episode 7)", 1582, "Classic")
+        RetroClip("81QKellPA70", "Bob Ross - Cabin in the Woods (Season 4 Episode 7)", 1582, "Classic"),
+        RetroClip("gYuH4Ilqdhs", "Bob Ross - Peaceful Reflections (Season 15 Episode 4)", 1645, "Classic"),
+        RetroClip("4XxClvPZ1RE", "Bob Ross - Gray Mountain (Season 24 Episode 1)", 1647, "Classic"),
+        RetroClip("DFQlu6eqrBo", "Bob Ross - Anatomy of a Wave (Season 5 Episode 9)", 1679, "Classic"),
+        RetroClip("DqhzxdkdQS0", "Bob Ross - Mountain Waterfall (Season 5 Episode 1)", 1621, "Classic"),
+        RetroClip("uBRKVa7sy1Q", "Bob Ross - Waterfall in the Woods (Season 19 Episode 6)", 1639, "Classic")
     )
 
     fun buildDial(

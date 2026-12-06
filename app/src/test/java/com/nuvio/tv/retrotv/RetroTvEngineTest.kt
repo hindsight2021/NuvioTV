@@ -75,9 +75,11 @@ class RetroTvEngineTest {
 
         val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
         assertTrue("Expected rich verified catalog (>= 420 clips)", ytClips.size >= 420)
+        val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen", RegexOption.IGNORE_CASE)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)
             assertTrue("Clip duration must be positive: ${clip.title}", clip.durationSec > 0)
+            assertFalse("Audio-only/black-screen clip not allowed: ${clip.title}", audioOnlyRegex.containsMatchIn(clip.title))
         }
     }
 
