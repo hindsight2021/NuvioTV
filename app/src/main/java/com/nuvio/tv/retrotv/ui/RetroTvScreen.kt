@@ -1,5 +1,7 @@
 package com.nuvio.tv.retrotv.ui
 
+import android.content.Context
+import android.media.AudioManager
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
@@ -16,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.media3.common.util.UnstableApi
@@ -44,6 +48,8 @@ import com.nuvio.tv.retrotv.ui.fake.FakeChannelView
 import com.nuvio.tv.retrotv.ui.overlay.RetroGuideSlideOverlay
 import com.nuvio.tv.retrotv.ui.overlay.RetroPhosphorOsd
 import com.nuvio.tv.retrotv.ui.overlay.RetroQuickBarOverlay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -59,11 +65,75 @@ fun RetroTvScreen(
     onNavigateBack: () -> Unit,
     viewModel: RetroTvViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val scope = rememberCoroutineScope()
     val rootFocusRequester = remember { FocusRequester() }
+    val guideButtonFocusRequester = remember { FocusRequester() }
     val powerAnim = remember { Animatable(0f) }
     var isPoweringOff by remember { mutableStateOf(false) }
+    var tvPanelFocused by remember { mutableStateOf(false) }
+
+    // Real system AudioManager volume state synced with the physical TV Volume Dial & Green OSD!
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    fun readSystemVolumeFraction(): Float {
+        val am = audioManager ?: return 0.7f
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+        return curVol.toFloat() / maxVol.toFloat()
+    }
+    var volumeFraction by remember { mutableFloatStateOf(readSystemVolumeFraction()) }
+    var isMuted by remember { mutableStateOf(volumeFraction <= 0.001f) }
+    var showVolumeBar by remember { mutableStateOf(false) }
+    var volumeBarHideJob by remember { mutableStateOf<Job?>(null) }
+
+    fun adjustVolume(direction: Int) {
+        val am = audioManager
+        if (am != null) {
+            runCatching {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+            }
+            val updated = readSystemVolumeFraction()
+            volumeFraction = updated
+            isMuted = updated <= 0.001f
+        } else {
+            val step = if (direction == AudioManager.ADJUST_RAISE) 0.1f else -0.1f
+            volumeFraction = (volumeFraction + step).coerceIn(0f, 1f)
+            isMuted = volumeFraction <= 0.001f
+        }
+        showVolumeBar = true
+        volumeBarHideJob?.cancel()
+        volumeBarHideJob = scope.launch {
+            delay(2_400L)
+            showVolumeBar = false
+        }
+    }
+
+    fun toggleMute() {
+        isMuted = !isMuted
+        audioManager?.let { am ->
+            runCatching {
+                am.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.ADJUST_TOGGLE_MUTE,
+                    0
+                )
+            }
+        }
+        showVolumeBar = true
+        volumeBarHideJob?.cancel()
+        volumeBarHideJob = scope.launch {
+            delay(2_400L)
+            showVolumeBar = false
+        }
+    }
+
+    fun focusScreenRoot() {
+        tvPanelFocused = false
+        runCatching { rootFocusRequester.requestFocus() }
+    }
 
     // Start Retro TV session + CRT tube power-on bloom
     LaunchedEffect(Unit) {
@@ -79,6 +149,7 @@ fun RetroTvScreen(
     LaunchedEffect(uiState.showQuickBar, uiState.showGuideOverlay, uiState.activeChannel.kind) {
         if (!uiState.showQuickBar &&
             !uiState.showGuideOverlay &&
+            !tvPanelFocused &&
             uiState.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE
         ) {
             runCatching { rootFocusRequester.requestFocus() }
@@ -88,6 +159,7 @@ fun RetroTvScreen(
     // Guaranteed full cleanup on exit (zero lingering decoders/RAM/audio)
     DisposableEffect(Unit) {
         onDispose {
+            volumeBarHideJob?.cancel()
             viewModel.onSessionStop()
         }
     }
@@ -108,12 +180,16 @@ fun RetroTvScreen(
 
     BackHandler(enabled = true) {
         when {
-            uiState.showGuideOverlay || uiState.showQuickBar -> viewModel.dismissOverlays()
+            uiState.showGuideOverlay || uiState.showQuickBar -> {
+                viewModel.dismissOverlays()
+                focusScreenRoot()
+            }
+            tvPanelFocused -> focusScreenRoot()
             else -> triggerPowerOffAndExit()
         }
     }
 
-    val overlayOwnsDpad = uiState.showGuideOverlay || uiState.showQuickBar
+    val overlayOwnsDpad = uiState.showGuideOverlay || uiState.showQuickBar || tvPanelFocused
     val isInteractivePrevueChannel =
         uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
 
@@ -127,7 +203,7 @@ fun RetroTvScreen(
                 if (keyEvent.type != KeyEventType.KeyDown || isPoweringOff) return@onPreviewKeyEvent false
                 val code = keyEvent.nativeKeyEvent.keyCode
 
-                // Channel +/- hardware buttons ALWAYS flip channels, even inside Prevue or Guide!
+                // Hardware Channel +/- and Volume +/- buttons ALWAYS update the TV set & rotary dials!
                 when (code) {
                     KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
                         viewModel.flipChannel(+1)
@@ -137,7 +213,20 @@ fun RetroTvScreen(
                         viewModel.flipChannel(-1)
                         return@onPreviewKeyEvent true
                     }
+                    KeyEvent.KEYCODE_VOLUME_UP -> {
+                        adjustVolume(AudioManager.ADJUST_RAISE)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                        adjustVolume(AudioManager.ADJUST_LOWER)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE -> {
+                        toggleMute()
+                        return@onPreviewKeyEvent true
+                    }
                     KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
+                        tvPanelFocused = false
                         viewModel.toggleQuickBar()
                         return@onPreviewKeyEvent true
                     }
@@ -150,14 +239,16 @@ fun RetroTvScreen(
                     return@onPreviewKeyEvent true
                 }
 
-                // When an overlay or interactive CH 03 Prevue Guide is active, let Compose focus handle arrows/OK
+                // When an overlay, the physical TV control panel, or interactive CH 03 Prevue is active
                 if (overlayOwnsDpad || isInteractivePrevueChannel) {
-                    if (isInteractivePrevueChannel && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                        viewModel.recallLastChannel()
-                        return@onPreviewKeyEvent true
-                    }
                     if (uiState.showGuideOverlay && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         viewModel.dismissOverlays()
+                        focusScreenRoot()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (isInteractivePrevueChannel && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        tvPanelFocused = true
+                        runCatching { guideButtonFocusRequester.requestFocus() }
                         return@onPreviewKeyEvent true
                     }
                     return@onPreviewKeyEvent false
@@ -178,7 +269,9 @@ fun RetroTvScreen(
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        viewModel.recallLastChannel()
+                        // Move focus naturally right onto the top-right Back to Guide button & TV rotary dials!
+                        tvPanelFocused = true
+                        runCatching { guideButtonFocusRequester.requestFocus() }
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_CENTER,
@@ -196,6 +289,20 @@ fun RetroTvScreen(
             aspectMode = uiState.settings.aspectMode,
             powerProgress = powerAnim.value,
             isHoliday = uiState.isHolidayActive,
+            channelFormatted = uiState.activeChannel.formattedNumber,
+            channelNumber = uiState.activeChannel.number,
+            volumeFraction = volumeFraction,
+            isMuted = isMuted,
+            guideFocusRequester = guideButtonFocusRequester,
+            onOpenGuide = {
+                tvPanelFocused = false
+                viewModel.toggleGuideOverlay()
+            },
+            onChannelUp = { viewModel.flipChannel(+1) },
+            onChannelDown = { viewModel.flipChannel(-1) },
+            onVolumeUp = { adjustVolume(AudioManager.ADJUST_RAISE) },
+            onVolumeDown = { adjustVolume(AudioManager.ADJUST_LOWER) },
+            onExitPanelLeft = { focusScreenRoot() },
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -220,7 +327,10 @@ fun RetroTvScreen(
                         allChannels = uiState.channels,
                         isHoliday = uiState.isHolidayActive,
                         deadYoutubeIds = uiState.deadYoutubeIds,
-                        onSelectChannel = { ch -> viewModel.tuneToChannel(ch) },
+                        onSelectChannel = { ch ->
+                            tvPanelFocused = false
+                            viewModel.tuneToChannel(ch)
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -232,7 +342,7 @@ fun RetroTvScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Authentic 1990s phosphor-green OSD
+                // Authentic 1990s phosphor-green OSD + VOLUME bar
                 RetroPhosphorOsd(
                     channel = uiState.activeChannel,
                     slot = uiState.broadcastSlot,
@@ -240,19 +350,25 @@ fun RetroTvScreen(
                     visible = uiState.showOsd && !uiState.showGuideOverlay,
                     isTuning = uiState.isTuning,
                     isHoliday = uiState.isHolidayActive,
+                    volumeFraction = volumeFraction,
+                    isMuted = isMuted,
+                    showVolumeBar = showVolumeBar,
                     modifier = Modifier.fillMaxSize()
                 )
             }
         }
 
-        // Slide-out 90s Prevue TV Guide Overlay (DPAD_LEFT)
+        // Slide-out 90s Prevue TV Guide Overlay (DPAD_LEFT or Back to Guide button)
         RetroGuideSlideOverlay(
             visible = uiState.showGuideOverlay,
             channels = uiState.channels,
             currentChannelNumber = uiState.activeChannel.number,
             isHolidayActive = uiState.isHolidayActive,
             deadYoutubeIds = uiState.deadYoutubeIds,
-            onSelectChannel = { ch -> viewModel.tuneToChannel(ch) },
+            onSelectChannel = { ch ->
+                tvPanelFocused = false
+                viewModel.tuneToChannel(ch)
+            },
             modifier = Modifier.align(Alignment.CenterStart)
         )
 

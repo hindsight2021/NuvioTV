@@ -95,6 +95,9 @@ fun RetroPhosphorOsd(
     visible: Boolean,
     isTuning: Boolean,
     isHoliday: Boolean,
+    volumeFraction: Float = 0.7f,
+    isMuted: Boolean = false,
+    showVolumeBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -171,6 +174,59 @@ fun RetroPhosphorOsd(
                 isHoliday = isHoliday
             )
         }
+
+        // Classic 90s green phosphor VOLUME ||||||||---- bar
+        AnimatedVisibility(
+            visible = showVolumeBar,
+            enter = fadeIn(tween(100)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 42.dp)
+        ) {
+            RetroVolumeOsdBar(
+                volumeFraction = volumeFraction,
+                isMuted = isMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun RetroVolumeOsdBar(
+    volumeFraction: Float,
+    isMuted: Boolean
+) {
+    val segments = 16
+    val lit = if (isMuted) 0 else (volumeFraction.coerceIn(0f, 1f) * segments).toInt().coerceIn(0, segments)
+    Row(
+        modifier = Modifier
+            .background(OsdBarFill, RoundedCornerShape(3.dp))
+            .border(1.5.dp, PhosphorGreenDim, RoundedCornerShape(3.dp))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = if (isMuted) "MUTE" else "VOLUME",
+            style = OsdTextStyle.copy(fontSize = 18.sp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (i in 0 until segments) {
+                Box(
+                    modifier = Modifier
+                        .width(8.dp)
+                        .height(18.dp)
+                        .background(
+                            if (i < lit) PhosphorGreen else PhosphorGreenDim.copy(alpha = 0.24f)
+                        )
+                )
+            }
+        }
+        Text(
+            text = if (isMuted) "--" else "${(volumeFraction * 100).toInt()}%",
+            style = OsdTextStyle.copy(fontSize = 15.sp, color = Color.White, shadow = null)
+        )
     }
 }
 
@@ -409,7 +465,7 @@ fun RetroQuickBarOverlay(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "UP/DN: Flip Channel  •  LEFT: Prevue Guide  •  RIGHT: Last Channel  •  0-9: Direct Tune  •  BACK: Power Off",
+                text = "UP/DN: Flip Channel  •  LEFT: Prevue Guide  •  RIGHT: TV Dials & Guide  •  0-9: Direct Tune  •  BACK: Power Off",
                 style = OsdTextStyle.copy(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,

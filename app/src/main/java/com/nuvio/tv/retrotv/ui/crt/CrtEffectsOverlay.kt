@@ -2,12 +2,15 @@ package com.nuvio.tv.retrotv.ui.crt
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +23,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,8 +44,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Outer 1990s CRT television cabinet / bezel with procedural power-on & power-off
- * cathode-ray tube collapse animation, glass curvature cues, and seasonal woodgrain flair.
+ * Outer 1990s CRT television cabinet with procedural power-on & power-off cathode-ray
+ * tube collapse animation, glass curvature cues, and integrated right-hand physical TV
+ * control deck (Back-to-Guide button + rotating Channel & Volume rotary dials).
  */
 @Composable
 fun CrtTvFrame(
@@ -49,6 +54,17 @@ fun CrtTvFrame(
     aspectMode: RetroAspectMode,
     powerProgress: Float,
     isHoliday: Boolean,
+    channelFormatted: String,
+    channelNumber: Int,
+    volumeFraction: Float,
+    isMuted: Boolean,
+    guideFocusRequester: FocusRequester,
+    onOpenGuide: () -> Unit,
+    onChannelUp: () -> Unit,
+    onChannelDown: () -> Unit,
+    onVolumeUp: () -> Unit,
+    onVolumeDown: () -> Unit,
+    onExitPanelLeft: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -56,6 +72,7 @@ fun CrtTvFrame(
     val isWood = preset == RetroCrtPreset.WOODGRAIN
     val isAuthentic = preset == RetroCrtPreset.AUTHENTIC_90S
     val isStyled = isWood || isAuthentic
+    val showSideControlBay = isStyled && aspectMode == RetroAspectMode.CRT_4_3
 
     // Classic CRT horizontal beam expand -> vertical bloom
     val scaleX: Float
@@ -84,68 +101,104 @@ fun CrtTvFrame(
     }
 
     val cabinetPaddingV: Dp = when {
-        isWood -> 26.dp
+        isWood -> 24.dp
         isAuthentic -> 18.dp
         else -> 0.dp
     }
     val cabinetPaddingH: Dp = when {
-        isWood && aspectMode == RetroAspectMode.CRT_4_3 -> 36.dp
-        isWood -> 20.dp
-        isAuthentic && aspectMode == RetroAspectMode.CRT_4_3 -> 24.dp
+        isWood && aspectMode == RetroAspectMode.CRT_4_3 -> 24.dp
+        isWood -> 16.dp
+        isAuthentic && aspectMode == RetroAspectMode.CRT_4_3 -> 20.dp
         isAuthentic -> 12.dp
         else -> 0.dp
     }
 
     Box(modifier = modifier.background(Color.Black)) {
         when {
-            isWood -> WoodgrainCabinet(
-                aspectMode = aspectMode,
-                powerProgress = p,
-                isHoliday = isHoliday
-            )
-            isAuthentic -> AuthenticBezel(powerProgress = p)
+            isWood -> WoodgrainCabinet(isHoliday = isHoliday)
+            isAuthentic -> AuthenticBezel()
             else -> Unit
         }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = cabinetPaddingV, horizontal = cabinetPaddingH),
-            contentAlignment = Alignment.Center
-        ) {
-            val viewportModifier: Modifier = when (aspectMode) {
-                RetroAspectMode.CRT_4_3 -> Modifier
-                    .fillMaxHeight()
-                    .aspectRatio(4f / 3f)
-                RetroAspectMode.FULL_16_9 -> Modifier.fillMaxSize()
-            }
-
-            // Dark recessed glass backing (stays black while tube collapses)
-            Box(
-                modifier = viewportModifier
-                    .clip(RoundedCornerShape(glassCorner))
-                    .background(Color(0xFF060708))
+        if (showSideControlBay) {
+            // Authentic 1990s CRT TV set layout: curved 4:3 glass on left/center + physical rotary dial deck on right
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = cabinetPaddingV, horizontal = cabinetPaddingH),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            this.scaleX = scaleX
-                            this.scaleY = scaleY
-                            this.transformOrigin = TransformOrigin(0.5f, 0.5f)
-                        }
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    content()
-                    CrtGlassPhosphorOverlay(preset = preset, modifier = Modifier.fillMaxSize())
-                    if (flashAlpha > 0.01f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.White.copy(alpha = flashAlpha.coerceIn(0f, 1f)))
-                        )
-                    }
+                    CrtGlassTube(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(4f / 3f),
+                        glassCorner = glassCorner,
+                        scaleX = scaleX,
+                        scaleY = scaleY,
+                        flashAlpha = flashAlpha,
+                        preset = preset,
+                        content = content
+                    )
                 }
+
+                RetroTvControlPanel(
+                    channelFormatted = channelFormatted,
+                    channelNumber = channelNumber,
+                    volumeFraction = volumeFraction,
+                    isMuted = isMuted,
+                    isWoodgrain = isWood,
+                    powerProgress = p,
+                    guideFocusRequester = guideFocusRequester,
+                    onOpenGuide = onOpenGuide,
+                    onChannelUp = onChannelUp,
+                    onChannelDown = onChannelDown,
+                    onVolumeUp = onVolumeUp,
+                    onVolumeDown = onVolumeDown,
+                    onExitPanelLeft = onExitPanelLeft
+                )
             }
+        } else {
+            // 16:9 Fullscreen / Subtle / Clean modes: full viewport + sleek top-right Back to Guide button
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = cabinetPaddingV, horizontal = cabinetPaddingH),
+                contentAlignment = Alignment.Center
+            ) {
+                val viewportModifier: Modifier = when (aspectMode) {
+                    RetroAspectMode.CRT_4_3 -> Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(4f / 3f)
+                    RetroAspectMode.FULL_16_9 -> Modifier.fillMaxSize()
+                }
+                CrtGlassTube(
+                    modifier = viewportModifier,
+                    glassCorner = glassCorner,
+                    scaleX = scaleX,
+                    scaleY = scaleY,
+                    flashAlpha = flashAlpha,
+                    preset = preset,
+                    content = content
+                )
+            }
+
+            // Sleek top-right Back to Guide pill button in 16:9 / non-cabinet modes
+            RetroGuidePushButton(
+                label = "BACK TO GUIDE",
+                focusRequester = guideFocusRequester,
+                onClick = onOpenGuide,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 18.dp, end = 22.dp)
+                    .widthIn(min = 128.dp)
+            )
         }
 
         // Embossed brand badge on bottom bezel
@@ -159,18 +212,51 @@ fun CrtTvFrame(
                 letterSpacing = 2.4.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (isWood) 6.dp else 3.dp)
+                    .padding(bottom = if (isWood) 5.dp else 3.dp)
             )
         }
     }
 }
 
 @Composable
-private fun WoodgrainCabinet(
-    aspectMode: RetroAspectMode,
-    powerProgress: Float,
-    isHoliday: Boolean
+private fun CrtGlassTube(
+    modifier: Modifier,
+    glassCorner: Dp,
+    scaleX: Float,
+    scaleY: Float,
+    flashAlpha: Float,
+    preset: RetroCrtPreset,
+    content: @Composable () -> Unit
 ) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(glassCorner))
+            .background(Color(0xFF060708))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    this.scaleX = scaleX
+                    this.scaleY = scaleY
+                    this.transformOrigin = TransformOrigin(0.5f, 0.5f)
+                }
+        ) {
+            content()
+            CrtGlassPhosphorOverlay(preset = preset, modifier = Modifier.fillMaxSize())
+            if (flashAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.White.copy(alpha = flashAlpha.coerceIn(0f, 1f)))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WoodgrainCabinet(isHoliday: Boolean) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -185,7 +271,6 @@ private fun WoodgrainCabinet(
             ),
             size = size
         )
-        // Subtle vertical walnut woodgrain streaks
         val grainCount = 32
         for (i in 0 until grainCount) {
             val x = (i + 0.5f) / grainCount * w
@@ -197,24 +282,6 @@ private fun WoodgrainCabinet(
                 strokeWidth = 2f
             )
         }
-        // Speaker grille louvers on right wood panel in 4:3 mode
-        if (aspectMode == RetroAspectMode.CRT_4_3) {
-            val grilleLeft = w * 0.89f
-            val grilleRight = w * 0.975f
-            val grilleTop = h * 0.22f
-            val grilleBottom = h * 0.78f
-            val louvers = 16
-            for (i in 0 until louvers) {
-                val y = grilleTop + (grilleBottom - grilleTop) * (i + 0.5f) / louvers
-                drawLine(
-                    color = Color(0xB3160B05),
-                    start = Offset(grilleLeft, y),
-                    end = Offset(grilleRight, y),
-                    strokeWidth = 3.5f
-                )
-            }
-        }
-        // Warm cozy holiday string-light glow across top cabinet rim in December!
         if (isHoliday) {
             val bulbColors = listOf(
                 Color(0xFFFF3B30),
@@ -240,29 +307,11 @@ private fun WoodgrainCabinet(
                 drawCircle(color = c.copy(alpha = 0.88f), radius = 4f, center = Offset(bx, by))
             }
         }
-        // Glowing amber/red CRT power LED
-        val ledRadius = min(w, h) * 0.007f
-        val ledCenter = Offset(w * 0.945f, h * 0.962f)
-        val ledAlpha = 0.35f + 0.65f * powerProgress.coerceIn(0f, 1f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFF5232).copy(alpha = ledAlpha),
-                    Color(0xFFFF1A00).copy(alpha = ledAlpha * 0.45f),
-                    Color.Transparent
-                ),
-                center = ledCenter,
-                radius = ledRadius * 3.5f
-            ),
-            radius = ledRadius * 3.5f,
-            center = ledCenter
-        )
-        drawCircle(color = Color(0xFFFFB8A2).copy(alpha = ledAlpha), radius = ledRadius, center = ledCenter)
     }
 }
 
 @Composable
-private fun AuthenticBezel(powerProgress: Float) {
+private fun AuthenticBezel() {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -277,7 +326,6 @@ private fun AuthenticBezel(powerProgress: Float) {
             ),
             size = size
         )
-        // Subtle bevel frame
         val inset = min(w, h) * 0.016f
         drawRoundRect(
             color = Color(0xFF33363D),
@@ -286,24 +334,6 @@ private fun AuthenticBezel(powerProgress: Float) {
             cornerRadius = CornerRadius(12f, 12f),
             style = Stroke(width = 2f)
         )
-        // Power LED (Trinitron emerald green)
-        val ledRadius = min(w, h) * 0.0065f
-        val ledCenter = Offset(w * 0.955f, h * 0.972f)
-        val ledAlpha = 0.35f + 0.65f * powerProgress.coerceIn(0f, 1f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF39FF14).copy(alpha = ledAlpha),
-                    Color(0xFF00C853).copy(alpha = ledAlpha * 0.45f),
-                    Color.Transparent
-                ),
-                center = ledCenter,
-                radius = ledRadius * 3.5f
-            ),
-            radius = ledRadius * 3.5f,
-            center = ledCenter
-        )
-        drawCircle(color = Color(0xFFB5FFAA).copy(alpha = ledAlpha), radius = ledRadius, center = ledCenter)
     }
 }
 
@@ -331,7 +361,6 @@ fun CrtGlassPhosphorOverlay(preset: RetroCrtPreset, modifier: Modifier = Modifie
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Horizontal CRT phosphor scanlines
         val pitch = 4f
         var y = 0f
         while (y < h) {
@@ -344,7 +373,6 @@ fun CrtGlassPhosphorOverlay(preset: RetroCrtPreset, modifier: Modifier = Modifie
             y += pitch
         }
 
-        // Curved CRT glass edge vignette
         drawRect(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
@@ -359,7 +387,6 @@ fun CrtGlassPhosphorOverlay(preset: RetroCrtPreset, modifier: Modifier = Modifie
             size = size
         )
 
-        // Subtle curved glass tube glare at top-left
         if (preset != RetroCrtPreset.SUBTLE) {
             drawRect(
                 brush = Brush.linearGradient(
@@ -404,7 +431,6 @@ fun CrtStaticSnowOverlay(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        // Solid dark analog carrier base so full static cleanly hides channel transitions
         drawRect(
             color = Color(0xFF141518).copy(alpha = clamped * 0.96f),
             size = size
@@ -429,7 +455,6 @@ fun CrtStaticSnowOverlay(
             )
         }
 
-        // Sporadic bright horizontal analog interference streaks
         for (s in 0 until 5) {
             val r = fastNoiseHash(seed, 1000 + s)
             if ((r and 0x3) != 0) continue
@@ -442,7 +467,6 @@ fun CrtStaticSnowOverlay(
             )
         }
 
-        // Rolling dark v-sync retrace bar
         if (showVSyncRoll) {
             val rollProgress = ((frame * 0.075f) % 1.25f) - 0.15f
             val barY = rollProgress * h

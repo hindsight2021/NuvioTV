@@ -74,6 +74,7 @@ fun shouldRenderHolidayAtmosphere(
     if (isTransparentPlayerBackdrop) return false
     if (currentRoute?.startsWith("player/") == true) return false
     if (currentRoute == "now_playing") return false
+    if (currentRoute == "live_tv" || currentRoute == "retro_tv") return false
     return true
 }
 
