@@ -135,7 +135,25 @@ class AddonRepositoryImpl(
     private val manifestRefreshLock = Any()
 
     init {
-        syncScope.launch { loadManifestCacheFromDisk() }
+        syncScope.launch {
+            loadManifestCacheFromDisk()
+            pruneDeadInstalledAddons()
+        }
+    }
+
+    private suspend fun pruneDeadInstalledAddons() {
+        runCatching {
+            val urls = preferences.installedAddonUrls.first()
+            val dead = urls.filter(::isDeprecatedDeadAddonUrl)
+            if (dead.isEmpty()) return
+            dead.forEach { url ->
+                runCatching { removeAddon(url) }
+                    .onFailure { Log.w(TAG, "Failed to prune dead addon: $url", it) }
+            }
+            Log.i(TAG, "Pruned ${dead.size} deprecated dead addon(s)")
+        }.onFailure {
+            Log.w(TAG, "Failed checking for deprecated dead addons", it)
+        }
     }
 
     private fun isCacheStale(): Boolean =
@@ -231,7 +249,8 @@ class AddonRepositoryImpl(
             preferences.addonEnabledStates,
             manifestCacheRevision
         ) { urls, names, enabledStates, _ -> Triple(urls, names, enabledStates) }
-        .flatMapLatest { (urls, userNames, enabledStates) ->
+        .flatMapLatest { (rawUrls, userNames, enabledStates) ->
+            val urls = rawUrls.filterNot(::isDeprecatedDeadAddonUrl)
             flow {
                 if (urls.isEmpty()) {
                     emit(emptyList())
@@ -352,10 +371,12 @@ class AddonRepositoryImpl(
         remoteUrls: List<String>,
         removeMissingLocal: Boolean = true
     ) {
-        val normalizedRemote = remoteUrls
+        val rawNormalizedRemote = remoteUrls
             .map { canonicalizeUrl(it) }
             .filter { it.isNotBlank() }
             .distinctBy { normalizeUrl(it) }
+        val normalizedRemote = rawNormalizedRemote.filterNot(::isDeprecatedDeadAddonUrl)
+        val remoteHadDeadAddons = normalizedRemote.size != rawNormalizedRemote.size
         val remoteSet = normalizedRemote.map { normalizeUrl(it) }.toSet()
 
         val initialLocalUrls = preferences.installedAddonUrls.first()
@@ -385,13 +406,14 @@ class AddonRepositoryImpl(
         } else {
             val extras = initialLocalUrls
                 .map { canonicalizeUrl(it) }
-                .filter { normalizeUrl(it) !in remoteSet }
+                .filter { normalizeUrl(it) !in remoteSet && !isDeprecatedDeadAddonUrl(it) }
             remoteOrdered + extras
         }
 
-        if (shouldRemoveMissingLocal) {
+        if (shouldRemoveMissingLocal || remoteHadDeadAddons) {
+            val finalSet = finalList.map { normalizeUrl(it) }.toSet()
             val removedAny = initialLocalUrls
-                .filter { normalizeUrl(it) !in remoteSet }
+                .filter { normalizeUrl(it) !in finalSet }
                 .map { canonicalizeUrl(it) }
                 .fold(false) { removed, url -> removeCachedManifest(url) || removed }
             if (removedAny) {
@@ -404,6 +426,12 @@ class AddonRepositoryImpl(
         val currentCanonical = initialLocalUrls.map { canonicalizeUrl(it) }
         if (finalList != currentCanonical) {
             preferences.setAddonOrder(finalList)
+        }
+        if (remoteHadDeadAddons && authManager.isAuthenticated) {
+            syncScope.launch {
+                runCatching { addonSyncService.pushToRemote() }
+                    .onFailure { Log.w(TAG, "Failed to push cleaned addon list after pruning dead addon", it) }
+            }
         }
     }
 
@@ -520,4 +548,17 @@ class AddonRepositoryImpl(
             existing.stremioAddonsConfig != incoming.stremioAddonsConfig ||
             existing.manifestLanguage != incoming.manifestLanguage ||
             existing.configVersion != incoming.configVersion
+}
+
+internal fun isDeprecatedDeadAddonUrl(url: String): Boolean {
+    val host = runCatching { java.net.URI(url.trim()).host }.getOrNull()
+        ?: url.trim()
+            .substringAfter("://", url.trim())
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringAfter('@')
+            .substringBefore(':')
+            .takeIf { it.isNotBlank() }
+    return host?.equals("trakt-upnext-stremio2.onrender.com", ignoreCase = true) == true
 }

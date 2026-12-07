@@ -105,7 +105,7 @@ class HomeViewModel @Inject constructor(
         private const val MAX_RECENT_PROGRESS_ITEMS = 300
         private const val MAX_NEXT_UP_LOOKUPS = 24
         private const val MAX_NEXT_UP_CONCURRENCY = 4
-        private const val MAX_CATALOG_LOAD_CONCURRENCY = 3
+        private const val MAX_CATALOG_LOAD_CONCURRENCY = 6
 
         /** How long a home catalog is left alone before a return to Home re-requests it. */
         private const val HOME_CATALOG_REFRESH_TTL_MS = 15L * 60L * 1000L
@@ -241,6 +241,8 @@ class HomeViewModel @Inject constructor(
     internal var localMediaRows: List<CatalogRow> = emptyList()
     internal var newReleasesRow: CatalogRow? = null
     internal var catalogUpdateJob: Job? = null
+    @Volatile
+    internal var catalogUpdateDirty: Boolean = false
     internal var hasRenderedFirstCatalog = false
     internal val catalogLoadSemaphore = Semaphore(MAX_CATALOG_LOAD_CONCURRENCY)
     internal var pendingCatalogLoads = 0
@@ -336,7 +338,7 @@ class HomeViewModel @Inject constructor(
     internal var startupAuthNoticeJob: Job? = null
 
     // Lazy catalog loading
-    internal val eagerCatalogLoadCount: Int = 4
+    internal val eagerCatalogLoadCount: Int = 6
     internal val lazyLoadRequestedKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
     internal val pendingLazyCatalogs = linkedMapOf<String, Pair<Addon, CatalogDescriptor>>()
     /** All placeholder descriptors for homeRow construction. */
@@ -610,6 +612,7 @@ class HomeViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { enabled ->
                     _uiState.update { it.copy(separateMoviesTvEnabled = enabled) }
+                    eagerLoadTopCatalogsForActiveTab()
                     scheduleUpdateCatalogRows()
                     cwPipelineRefreshTrigger.value++
                     loadSimklTrending()
@@ -622,6 +625,7 @@ class HomeViewModel @Inject constructor(
                     val tab = if (tabStr.equals("movies", ignoreCase = true)) HomeTab.MOVIES else HomeTab.TV_SHOWS
                     if (_uiState.value.selectedHomeTab != tab) {
                         _uiState.update { it.copy(selectedHomeTab = tab) }
+                        eagerLoadTopCatalogsForActiveTab()
                         scheduleUpdateCatalogRows()
                         cwPipelineRefreshTrigger.value++
                         loadSimklTrending()
@@ -775,6 +779,7 @@ class HomeViewModel @Inject constructor(
     fun selectHomeTab(tab: HomeTab) {
         if (_uiState.value.selectedHomeTab == tab) return
         _uiState.update { it.copy(selectedHomeTab = tab) }
+        eagerLoadTopCatalogsForActiveTab()
         scheduleUpdateCatalogRows()
         cwPipelineRefreshTrigger.value++
         loadSimklTrending()
@@ -1056,26 +1061,55 @@ class HomeViewModel @Inject constructor(
         loadMoreCatalogItemsPipeline(catalogId, addonId, type)
 
     internal fun scheduleUpdateCatalogRows() {
+        catalogUpdateDirty = true
         if (catalogUpdateJob?.isActive == true) return
         catalogUpdateJob = viewModelScope.launch {
-            val debounceMs = when {
-                // First render: use a moderate debounce so near-simultaneous
-                // catalog arrivals are batched into a single heavy update pass.
-                !hasRenderedFirstCatalog && hasAnyCatalogRows() -> {
-                    hasRenderedFirstCatalog = true
-                    100L
+            while (catalogUpdateDirty) {
+                val debounceMs = when {
+                    // First render: use a moderate debounce so near-simultaneous
+                    // catalog arrivals are batched into a single heavy update pass.
+                    !hasRenderedFirstCatalog && hasAnyCatalogRows() -> {
+                        hasRenderedFirstCatalog = true
+                        100L
+                    }
+                    // During bulk loading, batch briefly so near-simultaneous arrivals
+                    // coalesce while still rendering each completed row promptly.
+                    pendingCatalogLoads > 8 -> 160L
+                    pendingCatalogLoads > 3 -> 100L
+                    pendingCatalogLoads > 0 -> 70L
+                    else -> 50L
                 }
-                // During bulk loading, batch aggressively — placeholders are
-                // already visible so the user won't notice the delay.
-                pendingCatalogLoads > 8 -> 180L
-                pendingCatalogLoads > 3 -> 120L
-                pendingCatalogLoads > 0 -> 80L
-                else -> 50L
+                delay(debounceMs)
+                catalogUpdateDirty = false
+                updateCatalogRows()
+                hasRenderedFirstCatalog = true
             }
-            delay(debounceMs)
-            updateCatalogRows()
-            hasRenderedFirstCatalog = true
         }
+    }
+
+    /**
+     * Immediately triggers loading for the top pending lazy catalogs visible on the
+     * currently active home tab (ordered by [catalogOrder]).
+     */
+    internal fun eagerLoadTopCatalogsForActiveTab() {
+        val state = _uiState.value
+        val (orderSnapshot, pendingKeys, apiTypesByKey) = synchronized(catalogStateLock) {
+            if (pendingLazyCatalogs.isEmpty()) return
+            Triple(
+                catalogOrder.toList(),
+                pendingLazyCatalogs.keys.toSet(),
+                pendingLazyCatalogs.mapValues { (_, pair) -> pair.second.apiType }
+            )
+        }
+        val keysToLoad = selectPendingCatalogKeysForTab(
+            catalogOrder = orderSnapshot,
+            pendingKeys = pendingKeys,
+            catalogApiTypeByKey = apiTypesByKey,
+            separateMoviesTvEnabled = state.separateMoviesTvEnabled,
+            selectedHomeTab = state.selectedHomeTab,
+            limit = eagerCatalogLoadCount
+        )
+        keysToLoad.forEach { requestLazyCatalogLoad(it) }
     }
 
     /**

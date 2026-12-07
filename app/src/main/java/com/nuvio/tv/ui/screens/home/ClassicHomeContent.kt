@@ -432,32 +432,43 @@ fun ClassicHomeContent(
     // Lazy catalog loading: trigger load when rows approach visibility
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
     val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
+    val latestHeroOffset = rememberUpdatedState(if (uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()) 1 else 0)
+    val latestCwOffset = rememberUpdatedState(if (uiState.continueWatchingEnabled && uiState.displayedContinueWatchingItems.isNotEmpty()) 1 else 0)
     LaunchedEffect(columnListState) {
-        val prefetchAhead = 1
+        val prefetchAhead = 2
         snapshotFlow {
-            val info = columnListState.layoutInfo
-            val firstVisible = info.visibleItemsInfo.firstOrNull()?.index ?: -1
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            firstVisible to lastVisible
-        }.collectLatest { (firstVisible, lastVisible) ->
-            if (lastVisible < 0) return@collectLatest
-            // Debounce: restarts on every new emission during rapid scroll.
-            // Only fires when visible indices stabilize for 240ms.
-            delay(240)
-            val rows = latestVisibleHomeRows.value
-            // Offset for hero + CW sections that precede homeRows in LazyColumn
-            val heroOffset = if (uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()) 1 else 0
-            val cwOffset = if (uiState.continueWatchingEnabled && uiState.displayedContinueWatchingItems.isNotEmpty()) 1 else 0
-            val rowsOffset = heroOffset + cwOffset
-            for (idx in firstVisible.coerceAtLeast(0)..(lastVisible + prefetchAhead)) {
-                val rowIdx = idx - rowsOffset
-                val row = rows.getOrNull(rowIdx) ?: continue
-                if (row is HomeRow.Catalog && row.row.isLoading &&
-                    row.row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                ) {
-                    val key = row.row.legacyKey()
-                    latestOnRequestLazyCatalogLoad.value(key)
+            val info = columnListState.layoutInfo.visibleItemsInfo
+            val firstVisible = info.firstOrNull()?.index ?: -1
+            val lastVisible = info.lastOrNull()?.index ?: -1
+            if (lastVisible < 0) {
+                emptyList()
+            } else {
+                val rows = latestVisibleHomeRows.value
+                val rowsOffset = latestHeroOffset.value + latestCwOffset.value
+                val start = (firstVisible - rowsOffset).coerceAtLeast(0)
+                val end = (lastVisible - rowsOffset + prefetchAhead).coerceAtMost(rows.lastIndex)
+                if (start > end) {
+                    emptyList()
+                } else {
+                    (start..end).mapNotNull { rowIdx ->
+                        val row = rows.getOrNull(rowIdx) ?: return@mapNotNull null
+                        if (row is HomeRow.Catalog && row.row.isLoading &&
+                            row.row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
+                        ) {
+                            row.row.legacyKey()
+                        } else {
+                            null
+                        }
+                    }
                 }
+            }
+        }.collectLatest { placeholderKeys ->
+            if (placeholderKeys.isEmpty()) return@collectLatest
+            // Debounce: restarts on every new emission during rapid scroll.
+            // Fires once visible placeholder keys stabilize for 120ms.
+            delay(120L)
+            placeholderKeys.forEach { key ->
+                latestOnRequestLazyCatalogLoad.value(key)
             }
         }
     }
