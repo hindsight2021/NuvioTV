@@ -255,18 +255,6 @@ fun KingsclearTvGuideView(
                         }
                         true
                     }
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP -> {
-                        lastManualInputMs = System.currentTimeMillis()
-                        pageIndex = (pageIndex - 1 + totalPages) % totalPages
-                        rowInPage = 0
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                        lastManualInputMs = System.currentTimeMillis()
-                        pageIndex = (pageIndex + 1) % totalPages
-                        rowInPage = 0
-                        true
-                    }
                     KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_NUMPAD_ENTER -> {
@@ -664,7 +652,7 @@ fun KingsclearTvGuideView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "▲▼ = Move    ◄► = Page    SELECT = Tune    EXIT = TV",
+                text = "▲▼ = Move    ◄ = Guide    ► = TV Controls    SELECT = Tune",
                 color = Color.White,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,

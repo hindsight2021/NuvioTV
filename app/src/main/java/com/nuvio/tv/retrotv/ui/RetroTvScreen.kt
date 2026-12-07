@@ -101,7 +101,9 @@ fun RetroTvScreen(
 
     fun focusScreenRoot() {
         tvPanelFocused = false
-        runCatching { rootFocusRequester.requestFocus() }
+        if (viewModel.uiState.value.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
     }
 
     // Start Retro TV session + CRT tube power-on bloom
@@ -216,6 +218,17 @@ fun RetroTvScreen(
                         viewModel.dismissOverlays()
                         focusScreenRoot()
                         return@onPreviewKeyEvent true
+                    }
+                    if (isInteractivePrevueChannel) {
+                        if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            viewModel.toggleGuideOverlay()
+                            return@onPreviewKeyEvent true
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                            tvPanelFocused = true
+                            runCatching { guideButtonFocusRequester.requestFocus() }
+                            return@onPreviewKeyEvent true
+                        }
                     }
                     return@onPreviewKeyEvent false
                 }
