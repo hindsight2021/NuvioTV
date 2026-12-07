@@ -346,20 +346,13 @@ object RetroChannelCatalog {
         RetroClip("TVRDExDLf8w", "Just For Laughs — Best of Stealing Pranks Vol. 4", 734, "Gags")
     )
     private val starTrekTngPlutoClips = listOf(
-        RetroClip("pluto_st_tng", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "LIVE", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8"),
-        RetroClip("pluto_st_alt", "Star Trek Classics — Full Episodes (Pluto TV Live)", 3600, "LIVE", streamUrl = "https://jmp2.uk/plu-5bd833b41843b56328bac189.m3u8"),
-        RetroClip("pluto_st_ds9", "Star Trek: Deep Space Nine — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8"),
-        RetroClip("pluto_st_voy", "Star Trek: Voyager — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8")
+        RetroClip("pluto_st_tng", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "TNG", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8")
     )
     private val starTrekDs9PlutoClips = listOf(
-        RetroClip("pluto_ds9_1", "Star Trek: Deep Space Nine 24/7 — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8"),
-        RetroClip("pluto_ds9_2", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "TNG", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8"),
-        RetroClip("pluto_ds9_3", "Star Trek: Voyager 24/7 — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8")
+        RetroClip("pluto_ds9_1", "Star Trek: Deep Space Nine 24/7 — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8")
     )
     private val starTrekVoyPlutoClips = listOf(
-        RetroClip("pluto_voy_1", "Star Trek: Voyager 24/7 — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8"),
-        RetroClip("pluto_voy_2", "Star Trek: Deep Space Nine 24/7 — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8"),
-        RetroClip("pluto_voy_3", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "TNG", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8")
+        RetroClip("pluto_voy_1", "Star Trek: Voyager 24/7 — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8")
     )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
@@ -884,7 +877,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
-        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (Skip swaps DS9/VOY)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
+        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (TNG & Classics)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
         add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips))
         add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "CFN '94 Cable Finance", "90s Financial Network • Investments, Savings Growth & Ticker", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_commercials", 21, "VAULT", "90s Commercial Vault", "Pure 1990–1999 TV Commercial Marathons", "Nostalgia", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = commercialsVaultClips))
@@ -950,7 +943,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
-        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (Skip swaps DS9/VOY)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
+        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (TNG & Classics)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
         add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips))
         add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "CFN '94 Cable Finance", "90s Financial Network • Investments, Savings Growth & Ticker", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_docs", 21, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))

@@ -118,7 +118,19 @@ class RetroTvEngineTest {
         }
 
         val hlsClips = dial.filter { it.kind == RetroChannelKind.HLS_LIVE }.flatMap { it.clips }
-        assertTrue("Expected live HLS Pluto TV Star Trek streams", hlsClips.size >= 5)
+        assertEquals("Expected 3 dedicated live HLS Pluto TV Star Trek streams", 3, hlsClips.size)
+        assertEquals(
+            "CH 18 TREK, CH 54 DS9, and CH 55 VOY must use 3 strictly distinct Pluto TV feeds",
+            3,
+            setOf(
+                ch18.clips.single().streamUrl,
+                ch54.clips.single().streamUrl,
+                ch55.clips.single().streamUrl
+            ).size
+        )
+        assertTrue(ch18.clips.single().streamUrl!!.contains("5efbd39f8c4ce900075d7698"))
+        assertTrue(ch54.clips.single().streamUrl!!.contains("65c69bbfd77d450008c7ffee"))
+        assertTrue(ch55.clips.single().streamUrl!!.contains("634dacf51d90320007fcd5fa"))
         hlsClips.forEach { clip ->
             assertNotNull("HLS_LIVE clip must have streamUrl: ${clip.title}", clip.streamUrl)
             assertTrue("HLS_LIVE streamUrl must be m3u8: ${clip.streamUrl}", clip.streamUrl!!.contains(".m3u8"))
