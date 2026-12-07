@@ -23,9 +23,11 @@ import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
 import com.nuvio.tv.retrotv.settings.RetroTvSettingsDataStore
 import com.nuvio.tv.retrotv.sound.RetroTvSoundEngine
+import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
 import com.nuvio.tv.retrotv.weather.RetroWeatherHostAudio
 import com.nuvio.tv.retrotv.weather.RetroWeatherRepository
+import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +92,9 @@ data class RetroTvUiState(
     val retroVolume: Float = 0.85f,
     val isRetroMuted: Boolean = false,
     val liveWeather: RetroLiveWeather? = null,
-    val isWeatherHostSpeaking: Boolean = false
+    val isWeatherHostSpeaking: Boolean = false,
+    val weeklyEvents: RetroWeeklyEvents? = null,
+    val financeSnapshot: RetroFinanceSnapshot? = null
 )
 
 @HiltViewModel
@@ -580,6 +584,27 @@ class RetroTvViewModel @Inject constructor(
                 RetroChannelKind.SCRAMBLED -> soundEngine?.startContinuousStatic()
                 RetroChannelKind.SMPTE_BARS -> soundEngine?.startTestTone()
                 RetroChannelKind.WEATHER_SCAN -> startWeatherBroadcast()
+                RetroChannelKind.WEEKLY_EVENTS -> {
+                    soundEngine?.startWeatherMusic(0.20f)
+                    viewModelScope.launch {
+                        val ev = weatherRepository.fetchWeeklyEvents()
+                        _uiState.update { it.copy(weeklyEvents = ev) }
+                    }
+                }
+                RetroChannelKind.FINANCE_90S -> {
+                    soundEngine?.startWeatherMusic(0.18f)
+                    viewModelScope.launch {
+                        val fin = weatherRepository.fetchFinanceSnapshot()
+                        _uiState.update { it.copy(financeSnapshot = fin) }
+                    }
+                }
+                RetroChannelKind.EASTER_EGG -> {
+                    if (channel.number == 69 || channel.number == 77 || channel.number == 81) {
+                        soundEngine?.startWeatherMusic(0.18f)
+                    } else if (channel.number == 71 || channel.number == 90) {
+                        soundEngine?.startContinuousStatic(0.10f)
+                    }
+                }
                 else -> Unit
             }
             persistLastChannel(channel.number)

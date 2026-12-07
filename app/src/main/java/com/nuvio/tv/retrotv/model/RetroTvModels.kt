@@ -5,6 +5,9 @@ enum class RetroChannelKind {
     SMPTE_BARS,
     WEATHER_SCAN,
     PREVUE_GUIDE,
+    WEEKLY_EVENTS,
+    FINANCE_90S,
+    EASTER_EGG,
     STATIC_SNOW,
     SCRAMBLED,
     VCR_BLUE

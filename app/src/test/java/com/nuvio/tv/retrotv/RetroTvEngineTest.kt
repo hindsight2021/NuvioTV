@@ -59,15 +59,19 @@ class RetroTvEngineTest {
         val decMs = utcMs(2026, 12, 5)
         val dial = RetroChannelCatalog.buildDial(RetroSeasonMode.AUTO, decMs)
 
-        assertTrue("Expected at least 44 channels on the December dial", dial.size >= 44)
-        assertEquals(RetroChannelKind.SMPTE_BARS, dial.first { it.number == 1 }.kind)
+        assertTrue("Expected at least 55 channels on the December dial", dial.size >= 55)
+        assertEquals(RetroChannelKind.PREVUE_GUIDE, dial.first { it.number == 1 }.kind)
         assertEquals(RetroChannelKind.WEATHER_SCAN, dial.first { it.number == 2 }.kind)
-        assertEquals(RetroChannelKind.PREVUE_GUIDE, dial.first { it.number == 3 }.kind)
+        assertNull("Test pattern CH 03 should be removed after moving Guide to CH 01", dial.firstOrNull { it.number == 3 })
 
         assertEquals("Retro Christmas TV", dial.first { it.number == 4 }.name)
         assertTrue(dial.first { it.number == 4 }.isHoliday)
         assertTrue(dial.first { it.number == 5 }.name.contains("Game Shows", ignoreCase = true))
         assertFalse(dial.first { it.number == 5 }.isHoliday)
+        assertEquals("GAGS", dial.first { it.number == 12 }.callSign)
+        assertEquals(RetroChannelKind.WEEKLY_EVENTS, dial.first { it.number == 13 }.kind)
+        assertEquals("TREK", dial.first { it.number == 18 }.callSign)
+        assertEquals(RetroChannelKind.FINANCE_90S, dial.first { it.number == 20 }.kind)
         assertTrue(dial.first { it.number == 24 }.isHoliday)
         assertTrue(dial.first { it.number == 25 }.isHoliday)
         assertTrue(dial.first { it.number == 26 }.name.contains("Christmas Movies", ignoreCase = true))
@@ -75,19 +79,24 @@ class RetroTvEngineTest {
         val ch37 = dial.first { it.number == 37 }
         assertFalse("Skinemax CH 37 should play real video", ch37.isFakeChannel)
         assertTrue("Skinemax CH 37 should show partial descrambler overlay", ch37.hasScrambledOverlay)
+        assertEquals("SIT90", dial.first { it.number == 39 }.callSign)
+        assertEquals("MIX90", dial.first { it.number == 40 }.callSign)
         assertTrue(dial.first { it.number == 45 }.name.contains("Muppet", ignoreCase = true))
         assertTrue(dial.first { it.number == 46 }.name.contains("YTV", ignoreCase = true))
         assertTrue(dial.first { it.number == 47 }.name.contains("90s Cartoons", ignoreCase = true))
         assertTrue(dial.first { it.number == 48 }.name.contains("Heritage", ignoreCase = true))
-        assertTrue(dial.first { it.number == 49 }.name.contains("AI TV", ignoreCase = true))
+        assertEquals("AI-TV", dial.first { it.number == 49 }.callSign)
         assertTrue(dial.first { it.number == 50 }.name.contains("Gay News", ignoreCase = true))
         assertTrue(dial.first { it.number == 51 }.name.contains("Muscle", ignoreCase = true))
         assertTrue(dial.first { it.number == 52 }.name.contains("Drag", ignoreCase = true))
         assertTrue(dial.first { it.number == 53 }.name.contains("Summer", ignoreCase = true))
+        listOf(69, 71, 74, 77, 81, 85, 88, 90).forEach { chNum ->
+            assertEquals("Easter egg CH $chNum should be EASTER_EGG", RetroChannelKind.EASTER_EGG, dial.first { it.number == chNum }.kind)
+        }
         assertTrue(dial.count { it.isHoliday } >= 14)
 
         val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
-        assertTrue("Expected rich verified catalog (>= 550 clips)", ytClips.size >= 550)
+        assertTrue("Expected rich verified catalog (>= 540 clips)", ytClips.size >= 540)
         val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen", RegexOption.IGNORE_CASE)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)

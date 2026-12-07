@@ -303,6 +303,8 @@ fun RetroTvScreen(
                         deadYoutubeIds = uiState.deadYoutubeIds,
                         liveWeather = uiState.liveWeather,
                         isWeatherHostSpeaking = uiState.isWeatherHostSpeaking,
+                        weeklyEvents = uiState.weeklyEvents,
+                        financeSnapshot = uiState.financeSnapshot,
                         onSelectChannel = { ch ->
                             tvPanelFocused = false
                             viewModel.tuneToChannel(ch)

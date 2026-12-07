@@ -63,7 +63,9 @@ import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
+import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -84,6 +86,8 @@ fun FakeChannelView(
     deadYoutubeIds: Set<String>,
     liveWeather: RetroLiveWeather? = null,
     isWeatherHostSpeaking: Boolean = false,
+    weeklyEvents: RetroWeeklyEvents? = null,
+    financeSnapshot: RetroFinanceSnapshot? = null,
     onSelectChannel: (RetroChannel) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -105,6 +109,18 @@ fun FakeChannelView(
                 isHoliday = isHoliday,
                 deadYoutubeIds = deadYoutubeIds,
                 onSelectChannel = onSelectChannel
+            )
+            RetroChannelKind.WEEKLY_EVENTS -> WeeklyEventsChannelView(
+                events = weeklyEvents,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.FINANCE_90S -> FinanceChannelView(
+                finance = financeSnapshot,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.EASTER_EGG -> EasterEggChannelView(
+                channelNumber = channel.number,
+                modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.STATIC_SNOW -> StaticSnowScreen(channel)
             RetroChannelKind.SCRAMBLED -> ScrambledCableScreen(channel)

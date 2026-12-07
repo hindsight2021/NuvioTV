@@ -83,9 +83,9 @@ data class RetroAstronomy(
 data class RetroLiveWeather(
     val updatedAtSec: Long = 0L,
     val live: Boolean = false,
-    val stationName: String = "THE WEATHER NETWORK • FREDERICTON, NB",
-    val hostName: String = "Liam MacLeod",
-    val hostTitle: String = "Chief Meteorologist",
+    val stationName: String = "THE WEATHER NETWORK '94 • LOCAL FORECAST",
+    val hostName: String = "Local Weather Desk",
+    val hostTitle: String = "24-Hour Broadcast",
     val outdoor: RetroOutdoorWeather = RetroOutdoorWeather(),
     val indoor: RetroIndoorClimate = RetroIndoorClimate(),
     val weatherBrain: RetroWeatherBrain = RetroWeatherBrain(),
@@ -97,6 +97,132 @@ data class RetroLiveWeather(
     val radarGuruUrls: List<String> = emptyList(),
     val narrationUrl: String? = null
 )
+
+data class RetroEventItem(
+    val title: String,
+    val date: String,
+    val dayBanner: String,
+    val time: String,
+    val location: String,
+    val community: String,
+    val category: String,
+    val free: Boolean,
+    val family: Boolean,
+    val isWeekend: Boolean
+)
+
+data class RetroEventDay(
+    val date: String,
+    val dayBanner: String,
+    val isWeekend: Boolean,
+    val events: List<RetroEventItem>
+)
+
+data class RetroWeeklyEvents(
+    val live: Boolean = false,
+    val stationName: String = "CABLE 13 COMMUNITY BULLETIN BOARD",
+    val subtitle: String = "LOCAL WEEK & WEEKEND LISTINGS • 1990s TELETEXT",
+    val totalEvents: Int = 6,
+    val days: List<RetroEventDay> = genericDefaultDays(),
+    val tickerItems: List<String> = listOf(
+        "CABLE 13 COMMUNITY BULLETIN • LOCAL WEEK & WEEKEND LISTINGS",
+        "SATURDAY 8:00 AM: FARMERS MARKET AT MARKET SQUARE [FREE]",
+        "SUNDAY 1:30 PM: CLASSIC MATINEE AT CAPITOL THEATRE"
+    )
+) {
+    companion object {
+        fun genericDefault(): RetroWeeklyEvents = RetroWeeklyEvents()
+
+        private fun genericDefaultDays(): List<RetroEventDay> = listOf(
+            RetroEventDay(
+                date = "THIS WEEK",
+                dayBanner = "TONIGHT • LOCAL BULLETIN",
+                isWeekend = false,
+                events = listOf(
+                    RetroEventItem("Friday Night VHS New Releases", "TONIGHT", "TONIGHT", "7:00 PM", "Neighborhood Video Store", "Downtown", "Movies", false, true, false),
+                    RetroEventItem("Community Trivia & Coffee Social", "TONIGHT", "TONIGHT", "7:30 PM", "Civic Centre Hall", "Local", "Community", true, true, false)
+                )
+            ),
+            RetroEventDay(
+                date = "SATURDAY",
+                dayBanner = "THIS WEEKEND • SATURDAY",
+                isWeekend = true,
+                events = listOf(
+                    RetroEventItem("Saturday Morning Farmers Market", "SAT", "THIS WEEKEND", "8:00 AM", "Market Square Pavilion", "Downtown", "Market", true, true, true),
+                    RetroEventItem("Retro Arcade & Pinball Tournament", "SAT", "THIS WEEKEND", "2:00 PM", "Main Street Arcade", "Midtown", "Gaming", false, true, true)
+                )
+            ),
+            RetroEventDay(
+                date = "SUNDAY",
+                dayBanner = "THIS WEEKEND • SUNDAY",
+                isWeekend = true,
+                events = listOf(
+                    RetroEventItem("Sunday Afternoon Classic Matinee", "SUN", "THIS WEEKEND", "1:30 PM", "Capitol Theatre", "Downtown", "Shows", false, true, true),
+                    RetroEventItem("Public Skating & Hot Chocolate", "SUN", "THIS WEEKEND", "4:00 PM", "Community Arena", "Parkside", "Sports", true, true, true)
+                )
+            )
+        )
+    }
+}
+
+data class RetroFinanceAccount(
+    val name: String,
+    val balance: Double,
+    val bucket: String,
+    val sharePct: Double
+)
+
+data class RetroFinancePoint(
+    val label: String,
+    val value: Double,
+    val savingsYtd: Double
+)
+
+data class RetroFinanceSummary(
+    val totalInvestments: Double = 124850.0,
+    val totalCashSavings: Double = 18420.0,
+    val totalAssets: Double = 143270.0,
+    val netWorth: Double = 143270.0,
+    val ytdIncome: Double = 84500.0,
+    val ytdExpense: Double = 61200.0,
+    val ytdSavings: Double = 23300.0,
+    val savingsRatePct: Double = 27.6,
+    val growthDelta: Double = 11420.0,
+    val growthPct: Double = 10.1
+)
+
+data class RetroFinanceSnapshot(
+    val live: Boolean = false,
+    val stationName: String = "CFN '94 • CABLE FINANCIAL NETWORK",
+    val sourceLabel: String = "1994 MARKET WATCH • SIMULATED WIRE",
+    val currency: String = "USD",
+    val summary: RetroFinanceSummary = RetroFinanceSummary(),
+    val accounts: List<RetroFinanceAccount> = listOf(
+        RetroFinanceAccount("S&P 500 Index Fund", 58400.0, "INVEST", 40.8),
+        RetroFinanceAccount("Blue Chip Growth RRSP", 39250.0, "INVEST", 27.4),
+        RetroFinanceAccount("Tech & Media Equities", 27200.0, "INVEST", 19.0),
+        RetroFinanceAccount("High-Interest Savings", 18420.0, "CASH", 12.8)
+    ),
+    val chartPoints: List<RetroFinancePoint> = listOf(
+        RetroFinancePoint("MAY", 113430.0, 9800.0),
+        RetroFinancePoint("JUN", 115200.0, 12100.0),
+        RetroFinancePoint("JUL", 114650.0, 14200.0),
+        RetroFinancePoint("AUG", 117900.0, 16500.0),
+        RetroFinancePoint("SEP", 119400.0, 18400.0),
+        RetroFinancePoint("OCT", 121800.0, 20100.0),
+        RetroFinancePoint("NOV", 123100.0, 21900.0),
+        RetroFinancePoint("DEC", 124850.0, 23300.0)
+    ),
+    val tickerItems: List<String> = listOf(
+        "CFN '94 MARKET WIRE • DJIA 3,842.10 ▲ +1.2% • NASDAQ 768.45 ▲ +0.9% • S&P 500 462.80 ▲ +0.7%",
+        "TECH MOVERS • MSFT ▲ +2.4% • IBM ▲ +1.1% • INTC ▲ +1.8% • SONY ▲ +0.9% • NINTENDO ▲ +1.5%",
+        "SAVINGS BENCHMARK • 5-YR GIC 6.75% • SAVINGS RATE 27.6% • PORTFOLIO +10.1% YTD"
+    )
+) {
+    companion object {
+        fun genericDefault(): RetroFinanceSnapshot = RetroFinanceSnapshot()
+    }
+}
 
 /**
  * Fetches live Home Assistant weather, indoor climate, Environment Canada forecast,
@@ -113,15 +239,181 @@ class RetroWeatherRepository @Inject constructor() {
     }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(2, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
         .build()
 
     @Volatile
     private var cached: RetroLiveWeather? = null
-
     @Volatile
     private var cachedAtMs: Long = 0L
+
+    @Volatile
+    private var cachedEvents: RetroWeeklyEvents? = null
+    @Volatile
+    private var cachedEventsAtMs: Long = 0L
+
+    @Volatile
+    private var cachedFinance: RetroFinanceSnapshot? = null
+    @Volatile
+    private var cachedFinanceAtMs: Long = 0L
+
+    suspend fun fetchWeeklyEvents(force: Boolean = false): RetroWeeklyEvents = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val hit = cachedEvents
+        if (!force && hit != null && (now - cachedEventsAtMs) < CACHE_TTL_MS) {
+            return@withContext hit
+        }
+        val req = Request.Builder()
+            .url("$LAN_BRIDGE_BASE/api/lan/retrotv/events")
+            .header("Accept", "application/json")
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body.string()
+                parseEventsPayload(JSONObject(body))
+            }
+        }.onFailure {
+            Log.d(TAG, "LAN Events unavailable, using generic 90s community bulletin: ${it.message}")
+        }.getOrNull()?.also { parsed ->
+            cachedEvents = parsed
+            cachedEventsAtMs = System.currentTimeMillis()
+        } ?: hit ?: RetroWeeklyEvents.genericDefault()
+    }
+
+    suspend fun fetchFinanceSnapshot(force: Boolean = false): RetroFinanceSnapshot = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val hit = cachedFinance
+        if (!force && hit != null && (now - cachedFinanceAtMs) < CACHE_TTL_MS) {
+            return@withContext hit
+        }
+        val req = Request.Builder()
+            .url("$LAN_BRIDGE_BASE/api/lan/retrotv/finance")
+            .header("Accept", "application/json")
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body.string()
+                parseFinancePayload(JSONObject(body))
+            }
+        }.onFailure {
+            Log.d(TAG, "LAN Finance unavailable, using generic 1994 market watch: ${it.message}")
+        }.getOrNull()?.also { parsed ->
+            cachedFinance = parsed
+            cachedFinanceAtMs = System.currentTimeMillis()
+        } ?: hit ?: RetroFinanceSnapshot.genericDefault()
+    }
+
+    private fun parseEventsPayload(root: JSONObject): RetroWeeklyEvents {
+        val daysArr = root.optJSONArray("days")
+        val days = buildList {
+            if (daysArr != null) {
+                for (i in 0 until daysArr.length()) {
+                    val dObj = daysArr.optJSONObject(i) ?: continue
+                    val evArr = dObj.optJSONArray("events")
+                    val events = buildList {
+                        if (evArr != null) {
+                            for (j in 0 until evArr.length()) {
+                                val e = evArr.optJSONObject(j) ?: continue
+                                add(
+                                    RetroEventItem(
+                                        title = e.optString("title", "Local Event"),
+                                        date = e.optString("date", ""),
+                                        dayBanner = e.optString("day_banner", ""),
+                                        time = e.optString("time", "TBA"),
+                                        location = e.optString("location", "Local Area"),
+                                        community = e.optString("community", "Local"),
+                                        category = e.optString("category", "Community"),
+                                        free = e.optBoolean("free", false),
+                                        family = e.optBoolean("family", false),
+                                        isWeekend = e.optBoolean("is_weekend", false)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (events.isNotEmpty()) {
+                        add(
+                            RetroEventDay(
+                                date = dObj.optString("date", ""),
+                                dayBanner = dObj.optString("day_banner", "UPCOMING"),
+                                isWeekend = dObj.optBoolean("is_weekend", false),
+                                events = events
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        if (days.isEmpty()) return RetroWeeklyEvents.genericDefault()
+        return RetroWeeklyEvents(
+            live = root.optBoolean("live", false),
+            stationName = root.optString("station_name", "COMMUNITY EVENTS BULLETIN"),
+            subtitle = root.optString("subtitle", "THIS WEEK & WEEKEND"),
+            totalEvents = root.optInt("total_events", days.sumOf { it.events.size }),
+            days = days,
+            tickerItems = root.optJSONArray("ticker_items").toStringList()
+        )
+    }
+
+    private fun parseFinancePayload(root: JSONObject): RetroFinanceSnapshot {
+        val sObj = root.optJSONObject("summary") ?: return RetroFinanceSnapshot.genericDefault()
+        val summary = RetroFinanceSummary(
+            totalInvestments = sObj.optDouble("total_investments", 0.0),
+            totalCashSavings = sObj.optDouble("total_cash_savings", 0.0),
+            totalAssets = sObj.optDouble("total_assets", 0.0),
+            netWorth = sObj.optDouble("net_worth", 0.0),
+            ytdIncome = sObj.optDouble("ytd_income", 0.0),
+            ytdExpense = sObj.optDouble("ytd_expense", 0.0),
+            ytdSavings = sObj.optDouble("ytd_savings", 0.0),
+            savingsRatePct = sObj.optDouble("savings_rate_pct", 0.0),
+            growthDelta = sObj.optDouble("growth_delta", 0.0),
+            growthPct = sObj.optDouble("growth_pct", 0.0)
+        )
+        val accArr = root.optJSONArray("accounts")
+        val accounts = buildList {
+            if (accArr != null) {
+                for (i in 0 until accArr.length()) {
+                    val a = accArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroFinanceAccount(
+                            name = a.optString("name", "Account"),
+                            balance = a.optDouble("balance", 0.0),
+                            bucket = a.optString("bucket", "INVEST"),
+                            sharePct = a.optDouble("share_pct", 0.0)
+                        )
+                    )
+                }
+            }
+        }
+        val ptsArr = root.optJSONArray("chart_points")
+        val pts = buildList {
+            if (ptsArr != null) {
+                for (i in 0 until ptsArr.length()) {
+                    val p = ptsArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroFinancePoint(
+                            label = p.optString("label", ""),
+                            value = p.optDouble("value", 0.0),
+                            savingsYtd = p.optDouble("savings_ytd", 0.0)
+                        )
+                    )
+                }
+            }
+        }
+        return RetroFinanceSnapshot(
+            live = root.optBoolean("live", false),
+            stationName = root.optString("station_name", "CFN '94 • CABLE FINANCIAL NETWORK"),
+            sourceLabel = root.optString("source_label", "1994 MARKET WATCH"),
+            currency = root.optString("currency", "CAD"),
+            summary = summary,
+            accounts = accounts,
+            chartPoints = pts,
+            tickerItems = root.optJSONArray("ticker_items").toStringList()
+        )
+    }
 
     suspend fun fetchLiveWeather(force: Boolean = false): RetroLiveWeather? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -290,7 +582,7 @@ class RetroWeatherRepository @Inject constructor() {
         return RetroLiveWeather(
             updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L),
             live = root.optBoolean("live", false),
-            stationName = root.optString("station_name", "THE WEATHER NETWORK • FREDERICTON, NB"),
+            stationName = root.optString("station_name", "THE WEATHER NETWORK • LOCAL FORECAST"),
             hostName = host?.optString("name", "Liam MacLeod") ?: "Liam MacLeod",
             hostTitle = host?.optString("title", "Chief Meteorologist") ?: "Chief Meteorologist",
             outdoor = outdoor,

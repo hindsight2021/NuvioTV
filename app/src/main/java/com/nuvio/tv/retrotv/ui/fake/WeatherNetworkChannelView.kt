@@ -180,7 +180,11 @@ fun LiveWeatherNetworkView(
                 }
 
                 Text(
-                    text = if (isHoliday) "FREDERICTON, NB • WINTER EDITION" else "FREDERICTON, NB",
+                    text = if (data.live) {
+                        if (isHoliday) "FREDERICTON, NB • WINTER EDITION" else "FREDERICTON, NB"
+                    } else {
+                        if (isHoliday) "LOCAL FORECAST • WINTER EDITION" else "LOCAL FORECAST • 24/7"
+                    },
                     color = Color(0xFFE3F2FD),
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
