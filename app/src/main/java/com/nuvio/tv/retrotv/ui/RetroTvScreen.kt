@@ -111,7 +111,9 @@ fun RetroTvScreen(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
         )
-        runCatching { rootFocusRequester.requestFocus() }
+        if (viewModel.uiState.value.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
     }
 
     // Reclaim focus whenever overlays close
@@ -208,16 +210,11 @@ fun RetroTvScreen(
                     return@onPreviewKeyEvent true
                 }
 
-                // When an overlay, the physical TV control panel, or interactive CH 03 Prevue is active
+                // When an overlay, the physical TV control panel, or interactive CH 01 Kingsclear Guide is active
                 if (overlayOwnsDpad || isInteractivePrevueChannel) {
                     if (uiState.showGuideOverlay && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         viewModel.dismissOverlays()
                         focusScreenRoot()
-                        return@onPreviewKeyEvent true
-                    }
-                    if (isInteractivePrevueChannel && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                        tvPanelFocused = true
-                        runCatching { guideButtonFocusRequester.requestFocus() }
                         return@onPreviewKeyEvent true
                     }
                     return@onPreviewKeyEvent false
@@ -305,6 +302,7 @@ fun RetroTvScreen(
                         isWeatherHostSpeaking = uiState.isWeatherHostSpeaking,
                         weeklyEvents = uiState.weeklyEvents,
                         financeSnapshot = uiState.financeSnapshot,
+                        shouldGuideHoldFocus = !overlayOwnsDpad,
                         onSelectChannel = { ch ->
                             tvPanelFocused = false
                             viewModel.tuneToChannel(ch)

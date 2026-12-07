@@ -345,31 +345,21 @@ object RetroChannelCatalog {
         RetroClip("kxnncAP5jjA", "Just For Laughs — Best of Elaborate Pranks Vol. 2", 713, "Gags"),
         RetroClip("TVRDExDLf8w", "Just For Laughs — Best of Stealing Pranks Vol. 4", 734, "Gags")
     )
-    private val starTrekClips = listOf(
-        RetroClip("Ormhq325p6Q", "Star Trek: TNG — Picard Will Not Compromise His Principles", 295, "TNG"),
-        RetroClip("fTK9RKLgvJQ", "Star Trek: Deep Space Nine — Garak & Dr. Bashir Classic Scenes", 893, "DS9"),
-        RetroClip("IJYNJsEB2uk", "Star Trek: Voyager — Lightest & Funniest Crew Moments", 1254, "Voyager"),
-        RetroClip("IljgQLbA-GY", "Star Trek: TNG — 32 Minutes of Data's Greatest Scenes", 1977, "TNG"),
-        RetroClip("an1bP_s2_cI", "Star Trek: Deep Space Nine — Odo & Quark Classic Feud", 270, "DS9"),
-        RetroClip("kumGE0UH7Q4", "Star Trek: Voyager — Janeway & Seven of Nine Scenes Pt. 1", 922, "Voyager"),
-        RetroClip("yu0pI_JS5Rg", "Star Trek: TNG — Captain Picard Greatest Moments", 912, "TNG"),
-        RetroClip("TNCw_avF_Qg", "Star Trek: Deep Space Nine — In the Pale Moonlight (Sisko & Garak)", 241, "DS9"),
-        RetroClip("WLs4SiKHJkg", "Star Trek: Voyager — The Doctor's Best Musical Moments", 671, "Voyager"),
-        RetroClip("kBwoEXlTph0", "Star Trek: TNG — Q's Greatest Lessons to Picard", 404, "TNG"),
-        RetroClip("l_G-wbmOYMo", "Star Trek: Deep Space Nine — Odo & Garak: You Blew Up Your Own Shop", 297, "DS9"),
-        RetroClip("NM-4E2lAeQ0", "Star Trek: Voyager — Janeway & Seven of Nine Scenes Pt. 2", 745, "Voyager"),
-        RetroClip("mGU6C0ojn7s", "Star Trek: TNG — The Measure of a Man: Trial of Data", 195, "TNG"),
-        RetroClip("3SDNWRDtzEI", "Star Trek: Deep Space Nine — Battle for Cardassia Space Battle", 472, "DS9"),
-        RetroClip("OAS5sA88udo", "Star Trek: Voyager — Scorpion Part I (Borg & Species 8472)", 276, "Voyager"),
-        RetroClip("RQKp27ZDuCk", "Star Trek: TNG — S05E25 The Inner Light (1992)", 243, "TNG"),
-        RetroClip("iHMbA8mUros", "Star Trek: Deep Space Nine — Captain Sisko Best Moments", 727, "DS9"),
-        RetroClip("IZMFE0V7D1M", "Star Trek: Voyager — The Doctor Steals the Delta Flyer", 276, "Voyager"),
-        RetroClip("Q4yPrNWtDX0", "Star Trek: TNG — Q Classic Scenes Compilation", 322, "TNG"),
-        RetroClip("L4BKdeBcruw", "Star Trek: Deep Space Nine — Nov 1995 UPN Broadcast Commercials", 943, "DS9"),
-        RetroClip("CTGlPCWlViw", "Star Trek: Voyager — Captain Janeway Iconic Moments", 474, "Voyager"),
-        RetroClip("adhkEVCgs4k", "Star Trek: TNG — Picard: All Hands Stand To Battle Stations", 260, "TNG"),
-        RetroClip("BVKQZVy4baE", "Star Trek: Voyager — Entering Borg Space", 297, "Voyager"),
-        RetroClip("qiZjg3WcDpI", "Star Trek: Voyager — 1997 UPN Original Broadcast Commercials", 1928, "Voyager")
+    private val starTrekTngPlutoClips = listOf(
+        RetroClip("pluto_st_tng", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "LIVE", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8"),
+        RetroClip("pluto_st_alt", "Star Trek Classics — Full Episodes (Pluto TV Live)", 3600, "LIVE", streamUrl = "https://jmp2.uk/plu-5bd833b41843b56328bac189.m3u8"),
+        RetroClip("pluto_st_ds9", "Star Trek: Deep Space Nine — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8"),
+        RetroClip("pluto_st_voy", "Star Trek: Voyager — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8")
+    )
+    private val starTrekDs9PlutoClips = listOf(
+        RetroClip("pluto_ds9_1", "Star Trek: Deep Space Nine 24/7 — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8"),
+        RetroClip("pluto_ds9_2", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "TNG", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8"),
+        RetroClip("pluto_ds9_3", "Star Trek: Voyager 24/7 — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8")
+    )
+    private val starTrekVoyPlutoClips = listOf(
+        RetroClip("pluto_voy_1", "Star Trek: Voyager 24/7 — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8"),
+        RetroClip("pluto_voy_2", "Star Trek: Deep Space Nine 24/7 — Full Episodes (Pluto TV Live)", 3600, "DS9", streamUrl = "https://jmp2.uk/plu-65c69bbfd77d450008c7ffee.m3u8"),
+        RetroClip("pluto_voy_3", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "TNG", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8")
     )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
@@ -894,7 +884,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
-        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7", "Rotating TNG, Deep Space Nine & Voyager Broadcasts", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.YOUTUBE, clips = starTrekClips))
+        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (Skip swaps DS9/VOY)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
         add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips))
         add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "CFN '94 Cable Finance", "90s Financial Network • Investments, Savings Growth & Ticker", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_commercials", 21, "VAULT", "90s Commercial Vault", "Pure 1990–1999 TV Commercial Marathons", "Nostalgia", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = commercialsVaultClips))
@@ -933,6 +923,9 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_hot_men", 51, "BEEF", "Muscle & Men After Dark", "Classic Physique, Firefighters, Olympic Divers & Muscle Beach", "Pride / Men", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = hotMenMuscleClips))
         add(RetroChannel("retro_drag_camp", 52, "DRAG", "Drag, Camp & Ballroom TV", "Drag Race Comedy, Trixie & Katya, Voguing & Buddy Cole", "Pride / Men", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = dragCampBallroomClips))
         add(RetroChannel("retro_hunks_vhs", 53, "HUNK", "Boys of Summer & Beefcake", "90s Male Supermodels, Chippendales, Calvin Klein & Gay Cinema", "Pride / Men", 0xFFFF9100, RetroChannelKind.YOUTUBE, clips = hunksBoysSummerClips))
+        // Dedicated 24/7 Full-Episode Star Trek Pluto TV Channels (CH 54–55)
+        add(RetroChannel("retro_star_trek_ds9", 54, "DS9", "Star Trek: DS9 24/7", "24/7 Full Episodes • Pluto TV Deep Space Nine Live", "Sci-Fi", 0xFF29B6F6, RetroChannelKind.HLS_LIVE, clips = starTrekDs9PlutoClips))
+        add(RetroChannel("retro_star_trek_voy", 55, "VOY", "Star Trek: Voyager 24/7", "24/7 Full Episodes • Pluto TV Voyager Live", "Sci-Fi", 0xFF7E57C2, RetroChannelKind.HLS_LIVE, clips = starTrekVoyPlutoClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
@@ -957,7 +950,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
-        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7", "Rotating TNG, Deep Space Nine & Voyager Broadcasts", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.YOUTUBE, clips = starTrekClips))
+        add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (Skip swaps DS9/VOY)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
         add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips))
         add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "CFN '94 Cable Finance", "90s Financial Network • Investments, Savings Growth & Ticker", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_docs", 21, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))
@@ -981,6 +974,9 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_hot_men", 51, "BEEF", "Muscle & Men After Dark", "Classic Physique, Firefighters, Olympic Divers & Muscle Beach", "Pride / Men", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = hotMenMuscleClips))
         add(RetroChannel("retro_drag_camp", 52, "DRAG", "Drag, Camp & Ballroom TV", "Drag Race Comedy, Trixie & Katya, Voguing & Buddy Cole", "Pride / Men", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = dragCampBallroomClips))
         add(RetroChannel("retro_hunks_vhs", 53, "HUNK", "Boys of Summer & Beefcake", "90s Male Supermodels, Chippendales, Calvin Klein & Gay Cinema", "Pride / Men", 0xFFFF9100, RetroChannelKind.YOUTUBE, clips = hunksBoysSummerClips))
+        // Dedicated 24/7 Full-Episode Star Trek Pluto TV Channels (CH 54–55)
+        add(RetroChannel("retro_star_trek_ds9", 54, "DS9", "Star Trek: DS9 24/7", "24/7 Full Episodes • Pluto TV Deep Space Nine Live", "Sci-Fi", 0xFF29B6F6, RetroChannelKind.HLS_LIVE, clips = starTrekDs9PlutoClips))
+        add(RetroChannel("retro_star_trek_voy", 55, "VOY", "Star Trek: Voyager 24/7", "24/7 Full Episodes • Pluto TV Voyager Live", "Sci-Fi", 0xFF7E57C2, RetroChannelKind.HLS_LIVE, clips = starTrekVoyPlutoClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 

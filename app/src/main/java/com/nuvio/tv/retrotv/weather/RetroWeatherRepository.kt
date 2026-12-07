@@ -1,5 +1,6 @@
 package com.nuvio.tv.retrotv.weather
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.util.Log
@@ -95,7 +96,9 @@ data class RetroLiveWeather(
     val hostSegments: List<String> = emptyList(),
     val radarFrederictonUrl: String? = null,
     val radarGuruUrls: List<String> = emptyList(),
-    val narrationUrl: String? = null
+    val narrationUrl: String? = null,
+    val musicUrl: String? = null,
+    val musicTitle: String? = null
 )
 
 data class RetroEventItem(
@@ -128,7 +131,15 @@ data class RetroWeeklyEvents(
         "CABLE 13 COMMUNITY BULLETIN • LOCAL WEEK & WEEKEND LISTINGS",
         "SATURDAY 8:00 AM: FARMERS MARKET AT MARKET SQUARE [FREE]",
         "SUNDAY 1:30 PM: CLASSIC MATINEE AT CAPITOL THEATRE"
-    )
+    ),
+    val hostName: String = "Claire Arsenault",
+    val hostTitle: String = "Community Events Host",
+    val hostSegments: List<String> = listOf(
+        "Welcome to the Cable 13 Community Bulletin Board! Watch this week's rotating local listings."
+    ),
+    val narrationUrl: String? = null,
+    val musicUrl: String? = null,
+    val musicTitle: String? = null
 ) {
     companion object {
         fun genericDefault(): RetroWeeklyEvents = RetroWeeklyEvents()
@@ -217,7 +228,15 @@ data class RetroFinanceSnapshot(
         "CFN '94 MARKET WIRE • DJIA 3,842.10 ▲ +1.2% • NASDAQ 768.45 ▲ +0.9% • S&P 500 462.80 ▲ +0.7%",
         "TECH MOVERS • MSFT ▲ +2.4% • IBM ▲ +1.1% • INTC ▲ +1.8% • SONY ▲ +0.9% • NINTENDO ▲ +1.5%",
         "SAVINGS BENCHMARK • 5-YR GIC 6.75% • SAVINGS RATE 27.6% • PORTFOLIO +10.1% YTD"
-    )
+    ),
+    val hostName: String = "Gordon Vance",
+    val hostTitle: String = "Senior Markets Anchor",
+    val hostSegments: List<String> = listOf(
+        "Welcome to CFN '94, your 24-hour Cable Financial Network with live portfolio and market tracking."
+    ),
+    val narrationUrl: String? = null,
+    val musicUrl: String? = null,
+    val musicTitle: String? = null
 ) {
     companion object {
         fun genericDefault(): RetroFinanceSnapshot = RetroFinanceSnapshot()
@@ -348,13 +367,20 @@ class RetroWeatherRepository @Inject constructor() {
             }
         }
         if (days.isEmpty()) return RetroWeeklyEvents.genericDefault()
+        val host = root.optJSONObject("host")
         return RetroWeeklyEvents(
             live = root.optBoolean("live", false),
             stationName = root.optString("station_name", "COMMUNITY EVENTS BULLETIN"),
             subtitle = root.optString("subtitle", "THIS WEEK & WEEKEND"),
             totalEvents = root.optInt("total_events", days.sumOf { it.events.size }),
             days = days,
-            tickerItems = root.optJSONArray("ticker_items").toStringList()
+            tickerItems = root.optJSONArray("ticker_items").toStringList(),
+            hostName = host?.optString("name", "Claire Arsenault") ?: "Claire Arsenault",
+            hostTitle = host?.optString("title", "Community Events Host") ?: "Community Events Host",
+            hostSegments = root.optJSONArray("host_segments").toStringList(),
+            narrationUrl = resolveUrl(root.optString("narration_url")),
+            musicUrl = resolveUrl(root.optString("music_url")),
+            musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
         )
     }
 
@@ -403,6 +429,7 @@ class RetroWeatherRepository @Inject constructor() {
                 }
             }
         }
+        val host = root.optJSONObject("host")
         return RetroFinanceSnapshot(
             live = root.optBoolean("live", false),
             stationName = root.optString("station_name", "CFN '94 • CABLE FINANCIAL NETWORK"),
@@ -411,7 +438,13 @@ class RetroWeatherRepository @Inject constructor() {
             summary = summary,
             accounts = accounts,
             chartPoints = pts,
-            tickerItems = root.optJSONArray("ticker_items").toStringList()
+            tickerItems = root.optJSONArray("ticker_items").toStringList(),
+            hostName = host?.optString("name", "Gordon Vance") ?: "Gordon Vance",
+            hostTitle = host?.optString("title", "Senior Markets Anchor") ?: "Senior Markets Anchor",
+            hostSegments = root.optJSONArray("host_segments").toStringList(),
+            narrationUrl = resolveUrl(root.optString("narration_url")),
+            musicUrl = resolveUrl(root.optString("music_url")),
+            musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
         )
     }
 
@@ -594,8 +627,119 @@ class RetroWeatherRepository @Inject constructor() {
             hostSegments = root.optJSONArray("host_segments").toStringList(),
             radarFrederictonUrl = resolveUrl(radarObj?.optString("fredericton_gif")),
             radarGuruUrls = guruUrls,
-            narrationUrl = resolveUrl(root.optString("narration_url"))
+            narrationUrl = resolveUrl(root.optString("narration_url")),
+            musicUrl = resolveUrl(root.optString("music_url")),
+            musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
         )
+    }
+}
+
+/**
+ * Streams royalty-free classical & smooth instrumental MP3 background music for
+ * Weather (CH 02), Weekly Events (CH 13), and CFN '94 Finance (CH 20), with
+ * automatic ducking whenever an AI broadcast anchor is speaking.
+ */
+class RetroBroadcastMusicAudio {
+    private val lock = Any()
+    private var mediaPlayer: MediaPlayer? = null
+    @Volatile
+    private var masterVolume: Float = 0.85f
+    @Volatile
+    private var ducked: Boolean = false
+
+    private fun effectiveGain(): Float {
+        val base = if (ducked) 0.18f else 0.48f
+        return (masterVolume * base).coerceIn(0f, 1f)
+    }
+
+    fun start(
+        url: String,
+        volume: Float,
+        onReady: () -> Unit = {},
+        onError: () -> Unit = {}
+    ) {
+        stop()
+        masterVolume = volume.coerceIn(0f, 1f)
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                isLooping = true
+                setDataSource(url)
+                setOnPreparedListener { player ->
+                    val g = effectiveGain()
+                    player.setVolume(g, g)
+                    onReady()
+                    player.start()
+                }
+                setOnErrorListener { _, _, _ ->
+                    onError()
+                    true
+                }
+                prepareAsync()
+            }
+            synchronized(lock) {
+                mediaPlayer = mp
+            }
+        }.onFailure {
+            onError()
+        }
+    }
+
+    fun startRawResource(
+        context: Context,
+        resId: Int,
+        volume: Float,
+        gainScale: Float = 0.65f
+    ) {
+        stop()
+        masterVolume = volume.coerceIn(0f, 1f)
+        runCatching {
+            val mp = MediaPlayer.create(context, resId)?.apply {
+                isLooping = true
+                val g = (masterVolume * gainScale).coerceIn(0f, 1f)
+                setVolume(g, g)
+                start()
+            }
+            synchronized(lock) {
+                mediaPlayer = mp
+            }
+        }
+    }
+
+    fun setVolume(volume: Float) {
+        masterVolume = volume.coerceIn(0f, 1f)
+        val g = effectiveGain()
+        synchronized(lock) {
+            runCatching { mediaPlayer?.setVolume(g, g) }
+        }
+    }
+
+    fun setDucked(isDucked: Boolean) {
+        ducked = isDucked
+        val g = effectiveGain()
+        synchronized(lock) {
+            runCatching { mediaPlayer?.setVolume(g, g) }
+        }
+    }
+
+    fun stop() {
+        ducked = false
+        val old = synchronized(lock) {
+            val p = mediaPlayer
+            mediaPlayer = null
+            p
+        }
+        if (old != null) {
+            runCatching {
+                if (old.isPlaying) old.stop()
+            }
+            runCatching { old.release() }
+        }
     }
 }
 

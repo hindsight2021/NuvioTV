@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -46,25 +47,27 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.sin
 
-private val FinBgTop = Color(0xFF041A14)
-private val FinBgMid = Color(0xFF072B21)
-private val FinBgBot = Color(0xFF03100C)
-private val FinGreen = Color(0xFF00E676)
+private val FinBgTop = Color(0xFF04262E)
+private val FinBgMid = Color(0xFF073E3A)
+private val FinBgBot = Color(0xFF021619)
+private val FinGreen = Color(0xFF00FF87)
 private val FinGold = Color(0xFFFFD54F)
-private val FinCyan = Color(0xFF4DD0E1)
+private val FinCyan = Color(0xFF00E5FF)
 private val FinRed = Color(0xFFFF5252)
-private val FinCardBg = Color(0xD6041410)
-private val FinBorder = Color(0xFF1DE9B6)
+private val FinCardBg = Color(0xCC031A1F)
+private val FinBorder = Color(0xFF00E5B4)
 
 /**
- * CH 20: 1990s Cable Financial Network (CFN '94) — Fully Animated Portfolio & Savings Broadcast.
- * Powered live by Home Assistant Monarch Money when available; renders a classic 1994 Wall Street
- * Market Watch broadcast for public installations without Home Assistant.
+ * CH 20: 1990s Cable Financial Network (CFN '94) — Fully Animated Portfolio & Savings Broadcast
+ * with live Bay Street AI Anchor Desk, VU meter, classical music interlude, and glowing CRT chart.
  */
 @Composable
 fun FinanceChannelView(
     finance: RetroFinanceSnapshot?,
+    isHostSpeaking: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val data = finance ?: remember { RetroFinanceSnapshot.genericDefault() }
@@ -72,17 +75,21 @@ fun FinanceChannelView(
         NumberFormat.getCurrencyInstance(Locale.US).apply { maximumFractionDigits = 0 }
     }
     var rightSlide by remember { mutableIntStateOf(0) }
+    var segIdx by remember(data.hostSegments.size) { mutableIntStateOf(0) }
     var tickerIdx by remember { mutableIntStateOf(0) }
     var chartReveal by remember { mutableFloatStateOf(0f) }
     var pulseTick by remember { mutableIntStateOf(0) }
     var clock by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(data.hostSegments.size) {
         val fmt = SimpleDateFormat("EEE MMM d  h:mm:ss a", Locale.US)
         var sec = 0
         while (true) {
             clock = fmt.format(Date()).uppercase(Locale.US)
             if (sec > 0 && sec % 9 == 0) rightSlide = (rightSlide + 1) % 2
+            if (sec > 0 && sec % 8 == 0 && data.hostSegments.isNotEmpty()) {
+                segIdx = (segIdx + 1) % data.hostSegments.size
+            }
             if (sec > 0 && sec % 5 == 0 && data.tickerItems.isNotEmpty()) {
                 tickerIdx = (tickerIdx + 1) % data.tickerItems.size
             }
@@ -417,24 +424,73 @@ fun FinanceChannelView(
                         CashflowRow("YTD SAVINGS", "+${moneyFmt.format(sum.ytdSavings)}", FinGold)
                         CashflowRow("SAVINGS RATE", String.format(Locale.US, "%.1f%%", sum.savingsRatePct), FinGreen)
                     }
-                    Text(
-                        text = "LIVE PORTFOLIO MONITOR • AUTO-REFRESH",
-                        color = Color(0xFF80CBC4),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp
-                    )
+                    // Live CFN '94 Anchor Desk Strip with VU meter & commentary
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0x99021216))
+                            .border(1.dp, if (isHostSpeaking) FinGold else FinBorder.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${data.hostName.uppercase(Locale.US)}  •  ${if (isHostSpeaking) "ON AIR" else "CFN DESK"}",
+                                color = if (isHostSpeaking) FinGold else FinCyan,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier.height(14.dp)
+                            ) {
+                                for (b in 0 until 5) {
+                                    val lv = if (isHostSpeaking) {
+                                        0.25f + 0.75f * abs(sin((pulseTick * 0.4f) + b * 1.1f))
+                                    } else {
+                                        0.18f + 0.18f * abs(sin((pulseTick * 0.12f) + b * 0.7f))
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .fillMaxHeight(lv)
+                                            .background(if (lv > 0.75f) FinGold else FinGreen)
+                                    )
+                                }
+                            }
+                        }
+                        val caption = data.hostSegments.getOrNull(segIdx)
+                            ?: "Live CFN '94 portfolio telemetry and savings growth monitor."
+                        Text(
+                            text = "“$caption”",
+                            color = Color(0xFFE0F7FA),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            lineHeight = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
-        // Bottom 1990s Glowing Wall Street Ticker Tape
+        // Bottom 1990s Glowing Wall Street Ticker Tape + Classical Music Credit
         val ticker = data.tickerItems.getOrNull(tickerIdx) ?: "CFN '94 MARKET WIRE • LIVE PORTFOLIO TRACKER"
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(30.dp)
-                .background(Color(0xFF020C09))
-                .border(1.dp, FinGreen.copy(alpha = 0.7f))
+                .background(Color(0xFF020E12))
+                .border(1.dp, FinGreen.copy(alpha = 0.75f))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -457,8 +513,24 @@ fun FinanceChannelView(
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            if (!data.musicTitle.isNullOrBlank()) {
+                Text(
+                    text = "♪ ${data.musicTitle}",
+                    color = FinGold,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0x55004D40))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
         }
     }
 }

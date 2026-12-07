@@ -2,6 +2,7 @@ package com.nuvio.tv.retrotv.model
 
 enum class RetroChannelKind {
     YOUTUBE,
+    HLS_LIVE,
     SMPTE_BARS,
     WEATHER_SCAN,
     PREVUE_GUIDE,
@@ -49,7 +50,8 @@ data class RetroClip(
     val youtubeId: String,
     val title: String,
     val durationSec: Int,
-    val yearTag: String = "90s"
+    val yearTag: String = "90s",
+    val streamUrl: String? = null
 )
 
 data class RetroChannel(
@@ -66,7 +68,7 @@ data class RetroChannel(
     val clips: List<RetroClip> = emptyList()
 ) {
     val formattedNumber: String get() = number.toString().padStart(2, '0')
-    val isFakeChannel: Boolean get() = kind != RetroChannelKind.YOUTUBE
+    val isFakeChannel: Boolean get() = kind != RetroChannelKind.YOUTUBE && kind != RetroChannelKind.HLS_LIVE
 }
 
 data class ScheduledBroadcastSlot(

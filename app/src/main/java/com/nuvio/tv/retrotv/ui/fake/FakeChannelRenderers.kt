@@ -88,6 +88,7 @@ fun FakeChannelView(
     isWeatherHostSpeaking: Boolean = false,
     weeklyEvents: RetroWeeklyEvents? = null,
     financeSnapshot: RetroFinanceSnapshot? = null,
+    shouldGuideHoldFocus: Boolean = true,
     onSelectChannel: (RetroChannel) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -104,18 +105,21 @@ fun FakeChannelView(
                 isHoliday = isHoliday,
                 modifier = Modifier.fillMaxSize()
             )
-            RetroChannelKind.PREVUE_GUIDE -> PrevueGuideScreen(
+            RetroChannelKind.PREVUE_GUIDE -> KingsclearTvGuideView(
                 allChannels = allChannels,
-                isHoliday = isHoliday,
                 deadYoutubeIds = deadYoutubeIds,
-                onSelectChannel = onSelectChannel
+                onSelectChannel = onSelectChannel,
+                shouldHoldFocus = shouldGuideHoldFocus,
+                modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.WEEKLY_EVENTS -> WeeklyEventsChannelView(
                 events = weeklyEvents,
+                isHostSpeaking = isWeatherHostSpeaking,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.FINANCE_90S -> FinanceChannelView(
                 finance = financeSnapshot,
+                isHostSpeaking = isWeatherHostSpeaking,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.EASTER_EGG -> EasterEggChannelView(
@@ -125,7 +129,8 @@ fun FakeChannelView(
             RetroChannelKind.STATIC_SNOW -> StaticSnowScreen(channel)
             RetroChannelKind.SCRAMBLED -> ScrambledCableScreen(channel)
             RetroChannelKind.VCR_BLUE -> VcrBlueScreen()
-            RetroChannelKind.YOUTUBE -> Unit
+            RetroChannelKind.YOUTUBE,
+            RetroChannelKind.HLS_LIVE -> Unit
         }
     }
 }

@@ -72,7 +72,16 @@ class RetroTvEngineTest {
         assertEquals(RetroChannelKind.WEEKLY_EVENTS, dial.first { it.number == 13 }.kind)
         assertEquals("OLDTV", dial.first { it.number == 14 }.callSign)
         assertTrue(dial.first { it.number == 14 }.name.contains("Old Time", ignoreCase = true))
-        assertEquals("TREK", dial.first { it.number == 18 }.callSign)
+        val ch18 = dial.first { it.number == 18 }
+        assertEquals("TREK", ch18.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, ch18.kind)
+        assertFalse("Star Trek CH 18 should play live HLS video", ch18.isFakeChannel)
+        val ch54 = dial.first { it.number == 54 }
+        assertEquals("DS9", ch54.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, ch54.kind)
+        val ch55 = dial.first { it.number == 55 }
+        assertEquals("VOY", ch55.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, ch55.kind)
         assertEquals(RetroChannelKind.FINANCE_90S, dial.first { it.number == 20 }.kind)
         assertTrue(dial.first { it.number == 24 }.isHoliday)
         assertTrue(dial.first { it.number == 25 }.isHoliday)
@@ -99,13 +108,21 @@ class RetroTvEngineTest {
         }
         assertTrue(dial.count { it.isHoliday } >= 14)
 
-        val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
-        assertTrue("Expected rich verified catalog (>= 620 clips)", ytClips.size >= 620)
+        val ytClips = dial.filter { it.kind == RetroChannelKind.YOUTUBE }.flatMap { it.clips }
+        assertTrue("Expected rich verified catalog (>= 610 YouTube clips)", ytClips.size >= 610)
         val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen|#live\\b", RegexOption.IGNORE_CASE)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)
             assertTrue("Clip duration must be positive: ${clip.title}", clip.durationSec > 0)
             assertFalse("Audio-only/black-screen clip not allowed: ${clip.title}", audioOnlyRegex.containsMatchIn(clip.title))
+        }
+
+        val hlsClips = dial.filter { it.kind == RetroChannelKind.HLS_LIVE }.flatMap { it.clips }
+        assertTrue("Expected live HLS Pluto TV Star Trek streams", hlsClips.size >= 5)
+        hlsClips.forEach { clip ->
+            assertNotNull("HLS_LIVE clip must have streamUrl: ${clip.title}", clip.streamUrl)
+            assertTrue("HLS_LIVE streamUrl must be m3u8: ${clip.streamUrl}", clip.streamUrl!!.contains(".m3u8"))
+            assertTrue("Clip duration must be positive: ${clip.title}", clip.durationSec > 0)
         }
     }
 

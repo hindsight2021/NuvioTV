@@ -52,13 +52,13 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val TwnNavyTop = Color(0xFF001447)
-private val TwnNavyMid = Color(0xFF002776)
-private val TwnNavyBottom = Color(0xFF000E30)
-private val TwnCardBg = Color(0xD4000A2E)
-private val TwnBorder = Color(0xFF3E7BFF)
+private val TwnNavyTop = Color(0xFF00247D)
+private val TwnNavyMid = Color(0xFF0047B3)
+private val TwnNavyBottom = Color(0xFF00164F)
+private val TwnCardBg = Color(0xCC031446)
+private val TwnBorder = Color(0xFF38BDF8)
 private val TwnGold = Color(0xFFFFD54F)
-private val TwnCyan = Color(0xFF4DD0E1)
+private val TwnCyan = Color(0xFF00E5FF)
 private val TwnGreen = Color(0xFF39FF14)
 
 /**
@@ -458,8 +458,24 @@ fun LiveWeatherNetworkView(
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            if (!data.musicTitle.isNullOrBlank()) {
+                Text(
+                    text = "♪ ${data.musicTitle}",
+                    color = TwnCyan,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0x55003B8E))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
         }
     }
 }
