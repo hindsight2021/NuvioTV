@@ -332,32 +332,44 @@ object RetroChannelCatalog {
         RetroClip("k8ZWZw8kykw", "Cher Calls Dave An A**hole! | Letterman", 1045, "90s")
     )
     private val jflGagsClips = listOf(
-        RetroClip("a5GXjFrnX4U", "Just For Laughs Gags: Best Of Summer Pranks", 3885, "Gags"),
-        RetroClip("vT1R9f6lxd8", "Just For Laughs Classic Gags Vol. 145", 1407, "Gags"),
+        RetroClip("a5GXjFrnX4U", "Just For Laughs Gags — Best Of Summer Pranks", 3885, "Gags"),
+        RetroClip("QsK8n1Ndv-Y", "Just For Laughs Gags — Greatest Pranks Vol. 1", 4648, "Gags"),
         RetroClip("IBuaBOktNio", "Best of Just For Laughs Gags (One Hour Special)", 3609, "Gags"),
-        RetroClip("QsK8n1Ndv-Y", "Greatest Pranks Vol. 1 — Just For Laughs Gags", 4649, "Gags"),
-        RetroClip("ucNLKP9RiKk", "Best Christmas Pranks Of All Time — Just For Laughs Gags", 979, "Holiday"),
-        RetroClip("NK721NGzzI0", "Just For Laughs: Best Christmas Pranks", 482, "Holiday"),
-        RetroClip("7JUrji7vQXs", "Top 100 Best Pranks Of All Time — Just For Laughs Gags", 1686, "Gags"),
-        RetroClip("rhoE9C9m0Ok", "Try Not To Laugh Prank Marathon — Just For Laughs Gags", 25108, "Gags"),
-        RetroClip("TVRDExDLf8w", "Best of Stealing Pranks Vol. 4 — Just For Laughs Gags", 735, "Gags")
+        RetroClip("uehhpib9iaw", "Just For Laughs Gags — Epic 1-Hour Collection", 3830, "Gags"),
+        RetroClip("vT1R9f6lxd8", "Just For Laughs Classic Gags Vol. 145", 1406, "Gags"),
+        RetroClip("wwyQCicSwFY", "Just For Laughs Gags — Best Of Christmas Pranks", 977, "Holiday"),
+        RetroClip("ucNLKP9RiKk", "Best Christmas Pranks Of All Time — Just For Laughs Gags", 978, "Holiday"),
+        RetroClip("hddJx31IzJE", "Just For Laughs — Best of Instant Accomplice Pranks Vol. 3", 714, "Gags"),
+        RetroClip("MXjajnQnnWE", "Just For Laughs — Best of Elaborate Pranks Vol. 3", 716, "Gags"),
+        RetroClip("IWI82Qp6sis", "Just For Laughs — Best of Elaborate Pranks Vol. 7", 696, "Gags"),
+        RetroClip("kxnncAP5jjA", "Just For Laughs — Best of Elaborate Pranks Vol. 2", 713, "Gags"),
+        RetroClip("TVRDExDLf8w", "Just For Laughs — Best of Stealing Pranks Vol. 4", 734, "Gags")
     )
     private val starTrekClips = listOf(
-        RetroClip("6AuwOANNJsc", "Star Trek: The Next Generation — \"The Divided Hour\" (Full Episode)", 1722, "TNG"),
-        RetroClip("nmXb2cggjBs", "Star Trek: Deep Space Nine — \"Harbinger\" (Feature-Length Episode)", 13125, "DS9"),
-        RetroClip("IljgQLbA-GY", "Star Trek: TNG — 32 Minutes of Data's Greatest Scenes", 1978, "TNG"),
-        RetroClip("Jph2qWXJ-Tk", "Star Trek: TNG — Captain Picard's Best Inspirational Speeches", 900, "TNG"),
-        RetroClip("qiZjg3WcDpI", "Star Trek: Voyager — 1997 UPN Original Broadcast Commercials", 1928, "Voyager"),
-        RetroClip("hR71xMyyyyA", "Star Trek: Deep Space Nine — 24 Minutes of Odo Moments", 1465, "DS9"),
-        RetroClip("IJYNJsEB2uk", "Star Trek: Voyager — Lightest & Funniest Moments", 1254, "Voyager"),
-        RetroClip("jLY1Q27d_4A", "Star Trek: TNG — Data's Funniest Moments", 1380, "TNG"),
-        RetroClip("L4BKdeBcruw", "Star Trek: Deep Space Nine — Nov 1995 UPN Premiere Commercials", 943, "DS9"),
-        RetroClip("kBwoEXlTph0", "Star Trek: TNG — Q's Greatest Lessons", 404, "TNG"),
-        RetroClip("eXCVlfAkiws", "Star Trek: Voyager — Janeway & Seven Iconic Moments", 803, "Voyager"),
-        RetroClip("iHMbA8mUros", "Star Trek: Deep Space Nine — Captain Sisko's Best Moments", 727, "DS9"),
-        RetroClip("D7KCb-O20Fg", "Star Trek: First Contact — Borg Cube Space Battle HD", 434, "TNG"),
-        RetroClip("kumGE0UH7Q4", "Star Trek: Voyager — Best Janeway & Seven Scenes", 923, "Voyager"),
-        RetroClip("jyWfcHnUGLo", "Star Trek: Deep Space Nine — Plain, Simple Garak Tribute", 566, "DS9")
+        RetroClip("Ormhq325p6Q", "Star Trek: TNG — Picard Will Not Compromise His Principles", 295, "TNG"),
+        RetroClip("fTK9RKLgvJQ", "Star Trek: Deep Space Nine — Garak & Dr. Bashir Classic Scenes", 893, "DS9"),
+        RetroClip("IJYNJsEB2uk", "Star Trek: Voyager — Lightest & Funniest Crew Moments", 1254, "Voyager"),
+        RetroClip("IljgQLbA-GY", "Star Trek: TNG — 32 Minutes of Data's Greatest Scenes", 1977, "TNG"),
+        RetroClip("an1bP_s2_cI", "Star Trek: Deep Space Nine — Odo & Quark Classic Feud", 270, "DS9"),
+        RetroClip("kumGE0UH7Q4", "Star Trek: Voyager — Janeway & Seven of Nine Scenes Pt. 1", 922, "Voyager"),
+        RetroClip("yu0pI_JS5Rg", "Star Trek: TNG — Captain Picard Greatest Moments", 912, "TNG"),
+        RetroClip("TNCw_avF_Qg", "Star Trek: Deep Space Nine — In the Pale Moonlight (Sisko & Garak)", 241, "DS9"),
+        RetroClip("WLs4SiKHJkg", "Star Trek: Voyager — The Doctor's Best Musical Moments", 671, "Voyager"),
+        RetroClip("kBwoEXlTph0", "Star Trek: TNG — Q's Greatest Lessons to Picard", 404, "TNG"),
+        RetroClip("l_G-wbmOYMo", "Star Trek: Deep Space Nine — Odo & Garak: You Blew Up Your Own Shop", 297, "DS9"),
+        RetroClip("NM-4E2lAeQ0", "Star Trek: Voyager — Janeway & Seven of Nine Scenes Pt. 2", 745, "Voyager"),
+        RetroClip("mGU6C0ojn7s", "Star Trek: TNG — The Measure of a Man: Trial of Data", 195, "TNG"),
+        RetroClip("3SDNWRDtzEI", "Star Trek: Deep Space Nine — Battle for Cardassia Space Battle", 472, "DS9"),
+        RetroClip("OAS5sA88udo", "Star Trek: Voyager — Scorpion Part I (Borg & Species 8472)", 276, "Voyager"),
+        RetroClip("RQKp27ZDuCk", "Star Trek: TNG — S05E25 The Inner Light (1992)", 243, "TNG"),
+        RetroClip("iHMbA8mUros", "Star Trek: Deep Space Nine — Captain Sisko Best Moments", 727, "DS9"),
+        RetroClip("IZMFE0V7D1M", "Star Trek: Voyager — The Doctor Steals the Delta Flyer", 276, "Voyager"),
+        RetroClip("Q4yPrNWtDX0", "Star Trek: TNG — Q Classic Scenes Compilation", 322, "TNG"),
+        RetroClip("L4BKdeBcruw", "Star Trek: Deep Space Nine — Nov 1995 UPN Broadcast Commercials", 943, "DS9"),
+        RetroClip("CTGlPCWlViw", "Star Trek: Voyager — Captain Janeway Iconic Moments", 474, "Voyager"),
+        RetroClip("adhkEVCgs4k", "Star Trek: TNG — Picard: All Hands Stand To Battle Stations", 260, "TNG"),
+        RetroClip("BVKQZVy4baE", "Star Trek: Voyager — Entering Borg Space", 297, "Voyager"),
+        RetroClip("qiZjg3WcDpI", "Star Trek: Voyager — 1997 UPN Original Broadcast Commercials", 1928, "Voyager")
     )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
@@ -425,17 +437,35 @@ object RetroChannelCatalog {
         RetroClip("x6VxVRzvYOE", "Vintage TV Commercials from the 90s! 7 Hours!!", 25109, "90s"),
         RetroClip("deX60ClSHZE", "Comedy central 2001 Full episodes W/ bumps/ Commercials", 7416, "2001")
     )
-    private val proWrestlingClips = listOf(
-        RetroClip("tw0EYPrx4E8", "WWF Superstars - Dec. 23/1995 - TSN Canada Broadcast with Commercials", 3563, "1995"),
-        RetroClip("RjsuW-Vu6kc", "All of Jim Cornette's Shoot Promos From RAW 1997", 856, "1997"),
-        RetroClip("-413QnWncD4", "2+ Hours of 90s WWE Nostalgia To Fall Asleep To", 8066, "90s"),
-        RetroClip("OGdO9DrKS8g", "1999 Wrestling Commercials (The Rock, Steve Austin, Sting, Mankind, Goldb...", 2670, "1999"),
-        RetroClip("WYt8B8kNpis", "WWF RAW: November 17: 1997", 5213, "1997"),
-        RetroClip("nxEgAcsRgWo", "6/10/ 1989 WWF Superstars Full Broadcast w/ Commercials KTVU 2", 3666, "1989"),
-        RetroClip("ly-mM3tqTUM", "Looking Back at the First WCW Nitro", 1552, "90s"),
-        RetroClip("QDMVmAvDOZI", "FULL EPISODE: Lex Luger shocks the world in Nitro premiere: WCW Monday Ni...", 2705, "90s"),
-        RetroClip("r6wNuUBWbyI", "Saturn wins WCW TV Title: WCW Monday Nitro, Nov. 3, 1997", 552, "1997"),
-        RetroClip("fPrMbvFWnT8", "FULL HOME VIDEO: The Very Best of WCW Monday Nitro", 3336, "90s")
+    private val oldTimeTvClips = listOf(
+        RetroClip("GSRXPwIR3AE", "Little House on the Prairie (1974 Pilot Movie)", 4676, "1974"),
+        RetroClip("2R6m1LMenRI", "Anne of Green Gables (1985) — Anne & Gilbert Classic Scenes", 2154, "1985"),
+        RetroClip("m69vs3x6mnw", "I Dream of Jeannie — Season 1 Full Episode", 1543, "1965"),
+        RetroClip("GVAcwdCf3Jw", "Lassie — The Watch Dog (Full Classic Episode)", 1518, "Classic"),
+        RetroClip("N81Gr1n0V6Q", "Bewitched — Classic Samantha & Darrin Moments", 2656, "1960s"),
+        RetroClip("hqJGxxj10UY", "The Castaways on Gilligan's Island (1979 Full TV Movie)", 4017, "1979"),
+        RetroClip("YOviRIccnys", "Anne of Avonlea — Classic Feature Broadcast", 3104, "1987"),
+        RetroClip("OwKx8XJhTYg", "Little House on the Prairie — 50 Minutes of Classic Prairie Drama", 2970, "1970s"),
+        RetroClip("towzrxGRrLo", "Road to Avonlea — Gus & Felicity Classic Scenes", 1364, "1990s"),
+        RetroClip("w_-Sy0RGlTw", "I Dream of Jeannie — Dr. Bellows Full Episode", 1520, "1960s"),
+        RetroClip("j7-8xR3CkPE", "The Andy Griffith Show — Barney Fife's Funniest Moments", 1208, "1960s"),
+        RetroClip("Um8bF-GoAoI", "Lassie: The Miracle (1970 Full TV Movie)", 5721, "1970"),
+        RetroClip("jcBlSH_oB1Y", "Gilligan's Island — Gilligan's Best Classic Moments", 639, "1960s"),
+        RetroClip("V3GKmehi6Ts", "Bewitched — Top Classic Spellbound Moments", 1209, "1960s"),
+        RetroClip("z1PcxSSH4VM", "I Love Lucy — 45 Minutes of Classic Comedy", 2670, "1950s"),
+        RetroClip("BNkIDbc16Rw", "Little House on the Prairie — Season 3 Heartfelt Moments", 2455, "1970s"),
+        RetroClip("fWVk9epeOTw", "I Dream of Jeannie — Crazy Storm (Full Episode)", 1458, "1960s"),
+        RetroClip("jYWh1g_9K1o", "The Beverly Hillbillies — S01E01 The Clampetts Strike Oil (1962)", 1492, "1962"),
+        RetroClip("GqxIZ0GPzcc", "The Dick Van Dyke Show — S05E29 Full Episode", 1526, "1960s"),
+        RetroClip("ZhDQ4pGwWNI", "Road to Avonlea — 1989 CBC Behind-the-Scenes Special", 386, "1989"),
+        RetroClip("IWU6gfcskTA", "The Carol Burnett Show — S09E16 w/ Betty White (Full Episode)", 3091, "1970s"),
+        RetroClip("Eo-xAgU5KK4", "I Dream of Jeannie — A Tiger Attacks Major Nelson (Full Episode)", 1518, "1960s"),
+        RetroClip("78a1wo0zUgc", "Bonanza — The Savage (Full HD Classic Episode)", 2574, "1960s"),
+        RetroClip("fkFDKu54ZfU", "Danny Meets Andy Griffith — Classic 1960 Full Episode", 1562, "1960"),
+        RetroClip("82K8tVkqUJo", "The Beverly Hillbillies — S01E02 Getting Settled (1962)", 1518, "1962"),
+        RetroClip("DMJUxeFrYsc", "The Dick Van Dyke Show — S03E15 Full Episode", 1498, "1960s"),
+        RetroClip("x0V2GLAQ61Y", "Lassie: The Painted Hills (1951 Full Classic Movie)", 4103, "1951"),
+        RetroClip("FFE6Ihp3kz0", "Highway to Heaven — S01E01 Pilot w/ Michael Landon (Full Episode)", 2716, "1984")
     )
     private val actionAdventureClips = listOf(
         RetroClip("kxHQmRgcWis", "Matt Houston - 80's Private Detective tv series 1982 to 1985", 5628, "1982"),
@@ -726,6 +756,94 @@ object RetroChannelCatalog {
         RetroClip("wNKaYvhTauM", "Making a \$300M Sci-Fi Blockbuster in 7 Days With AI", 886, "AI Cinema"),
         RetroClip("M3B1PpZZz24", "1950s Super Panavision 70 — AI Retro Movie Trailers", 1171, "AI Retro")
     )
+    private val ee69HotlinesClips = listOf(
+        RetroClip("XWAsOMC8x5k", "Psychic Friends Network — 1995 Full Late-Night Infomercial", 1711, "1995"),
+        RetroClip("41dZMPn6GxM", "Miss Cleo Mind & Spirit Psychic Commercials", 1614, "90s"),
+        RetroClip("5dzuGYBgGkc", "1991 Late-Night 1-900 Hotline TV Commercials", 371, "1991"),
+        RetroClip("9Jggsr2QVa0", "Dionne Warwick's Psychic Friends Network (1992 Infomercial)", 1693, "1992"),
+        RetroClip("ndn3MR7CPXM", "1980s Video Dating VHS Profiles Montage", 264, "1980s"),
+        RetroClip("gJIZzCkudM0", "Classic 1-900 Late-Night Retro Cable Ads", 499, "90s"),
+        RetroClip("MWxSb1tjYP0", "Miss Cleo 'Call Me Now!' Infomercials Compilation", 211, "90s"),
+        RetroClip("TG1CQF18uxE", "USA Network Late-Night Phone Line Commercials", 410, "90s"),
+        RetroClip("xNs2soGXS54", "Psychic Friends Network 1992 Broadcast Special", 1732, "1992")
+    )
+    private val ee71AlienUfoClips = listOf(
+        RetroClip("e22djJThptk", "Beyond Belief: Fact or Fiction w/ Jonathan Frakes — S03E02 (Full Episode)", 2734, "90s"),
+        RetroClip("LWy-IoMSC-Q", "In Search Of... UFOs w/ Leonard Nimoy (1976 Full Episode)", 1366, "1976"),
+        RetroClip("GjQuU7StBZU", "Sightings (1992) — S01E01 UFO Gulf Breeze Incident (Full Episode)", 2810, "1992"),
+        RetroClip("BTKHt-8JBOs", "Beyond Belief: Fact or Fiction w/ Jonathan Frakes — S02E13 (Full Episode)", 2739, "90s"),
+        RetroClip("0fJ_Tto16sQ", "In Search Of... UFO Cover-Ups w/ Leonard Nimoy (1980 Full Episode)", 1357, "1980"),
+        RetroClip("IwOWq65KyiU", "Sightings (1992) — S01E02 The Entity Paranormal Investigation", 2775, "1992"),
+        RetroClip("WLROgZ4Y0Js", "Beyond Belief: Fact or Fiction w/ Jonathan Frakes — S03E01 (Full Episode)", 2734, "90s"),
+        RetroClip("vx8BQNT4Xyg", "In Search Of... UFO Captives w/ Leonard Nimoy", 1355, "1970s"),
+        RetroClip("Gw1EINqqpDw", "Art Bell Coast to Coast AM — Area 51 Employee Live Call (1997)", 3979, "1997"),
+        RetroClip("oU9idVU8wsA", "In Search Of... Bigfoot w/ Leonard Nimoy (1977 Full Episode)", 1354, "1977"),
+        RetroClip("FtYzmci_tw8", "Ancient Mysteries: UFO First Encounters w/ Leonard Nimoy", 2680, "90s"),
+        RetroClip("8YWuIKZCEnI", "Art Bell Open Lines (Aug 1997) — Area 51 Caller Broadcast", 608, "1997")
+    )
+    private val ee74CatTvClips = listOf(
+        RetroClip("ntJGvQYAqdo", "Cat TV 4K — Live Birds & Squirrels Garden Feed", 7405, "Cat TV"),
+        RetroClip("eHxbMa2RVTQ", "4K Coral Reef Tropical Aquarium — Real Reef Audio", 7200, "Aquarium"),
+        RetroClip("IDi2m1Jgbtw", "Cat TV 60fps — Real Red Laser Pointer Chaser", 10800, "Cat TV"),
+        RetroClip("rUajKCb967w", "Cat TV 4K 60fps — Ultimate Interactive Laser Game", 10800, "Cat TV")
+    )
+    private val ee77PublicAccessClips = listOf(
+        RetroClip("eTDsJd1l7Aw", "SCTV — Half-Wits w/ John Candy, Martin Short & Eugene Levy", 476, "SCTV"),
+        RetroClip("XlW3wvRaaaM", "The Kids in the Hall — Iconic Unusual Sketches Marathon", 7759, "90s"),
+        RetroClip("x5jV9n6zM6I", "SCTV Official — Best of Eugene Levy Sketches", 3731, "SCTV"),
+        RetroClip("nx3EzCi_dOc", "The Kids in the Hall — Girl Drink Drunk (Classic Sketch)", 399, "90s"),
+        RetroClip("XKIFCEB8l8U", "SCTV Official — Best of Catherine O'Hara Season 1", 3702, "SCTV"),
+        RetroClip("XJ5rJRJpgTw", "This Hour Has 22 Minutes — Season 1 Episode 1 (Classic CBC)", 1398, "1993"),
+        RetroClip("7HnsXIMXBfw", "SCTV — Classic Fake Cable Sketches Vol. 1", 1341, "SCTV"),
+        RetroClip("f6ddbP7nBMU", "The Kids in the Hall — Best of Gavin Supercut", 1719, "90s"),
+        RetroClip("oYPq_275mWM", "SCTV — Classic Fake Cable Sketches Vol. 2", 770, "SCTV"),
+        RetroClip("iszMFv3B1Jk", "The Kids in the Hall — Slipped My Mind", 282, "90s")
+    )
+    private val ee81BloopersClips = listOf(
+        RetroClip("rKBjpwyTb9s", "TV's Bloopers & Practical Jokes — Dick Clark & Ed McMahon (1984 NBC)", 2863, "1984"),
+        RetroClip("LpqCzUlaCxg", "Local News Anchors Losing It On Live TV Compilation", 253, "News Fails"),
+        RetroClip("OMx0PMLtLwM", "Classic TV Bloopers & Practical Jokes Full Broadcast", 3796, "80s/90s"),
+        RetroClip("2b5C6Xp3pwA", "The Carol Burnett Show — Best Cast Breaking Character Bloopers", 826, "Classic"),
+        RetroClip("ECAk_T8fyK0", "Dick Clark's Classic TV Bloopers Special", 2626, "80s/90s"),
+        RetroClip("3CVclve1rEw", "Funniest Classic TV Show Bloopers & Outtakes", 631, "Bloopers"),
+        RetroClip("P_tKTCupZaA", "Dick Clark's All-New Bloopers Broadcast", 2625, "90s"),
+        RetroClip("o_NitcHFAio", "1994 Super Bloopers & New Practical Jokes Marathon", 8668, "1994"),
+        RetroClip("2uVbYUAxVU0", "Classic Hollywood & Television Outtakes Vault", 1066, "Classic"),
+        RetroClip("fKi6eZNaQx8", "TV's Bloopers & Practical Jokes (March 1984 Broadcast)", 660, "1984")
+    )
+    private val ee85TrainingVhsClips = listOf(
+        RetroClip("aObe-ng1DOg", "Wendy's Grill Skills (1989) — Legendary Rap Employee Training Tape", 928, "1989"),
+        RetroClip("7HpCJov3Uj0", "Pizza Hut 1988 Employee Orientation Training VHS", 1006, "1988"),
+        RetroClip("cQ4iAvnzaaw", "Blockbuster Video 1990 Store Training VHS Tape", 1921, "1990"),
+        RetroClip("95qhRUZlOwg", "Vintage 80s & 90s Cheesy PSAs and Nonprofit TV Ads", 1205, "80s/90s"),
+        RetroClip("l0NOhQj1m3s", "McDonald's 1972 Crew Training Film (Full Vintage Reel)", 838, "1972"),
+        RetroClip("hqNOWk5TSeM", "Hilariously Weird Corporate Training Videos Showcase", 978, "VHS"),
+        RetroClip("t7NdU6baKVc", "Wildly Unhinged 1980s & 1990s Canadian TV Commercials", 345, "80s/90s"),
+        RetroClip("RGWqpPmAjGE", "Ident-a-Thon: Classic 80s & 90s VHS Distributor Logos", 3051, "80s/90s")
+    )
+    private val ee88RetroFutureClips = listOf(
+        RetroClip("_wwcVY0ugw0", "Beyond 2000 (1992) — Full Vintage Tech & Future Episode", 3600, "1992"),
+        RetroClip("rocT3byoPko", "Back to the Future (1985) — Vintage Behind-the-Scenes Special", 1217, "1985"),
+        RetroClip("PKdZnWJbqbc", "1990s TV News Predicting Smartphones & The Future", 1405, "90s"),
+        RetroClip("076ablMJA6o", "Beyond 2000 (1992) — Future Gadgets & Robotics Full Episode", 3671, "1992"),
+        RetroClip("Fbc5b8FbPWI", "Back to the Future Part II (1989) — Vintage TV Special Presentation", 1630, "1989"),
+        RetroClip("9YUT1yiUt-w", "1990s TV Explaining What The Internet Will Be", 575, "90s"),
+        RetroClip("N596fCQRXDc", "Beyond 2000 (1991) — Classic Full Broadcast", 2531, "1991"),
+        RetroClip("oidfqLQXzUk", "Beyond 2000 — The Future of Computers Special", 3512, "90s"),
+        RetroClip("83R1-vpGiJk", "Back to the Future — Making The Trilogy Featurette", 930, "1985"),
+        RetroClip("Hlux4Q2L0Bk", "Beyond 2000 (1991) — Sci-Fi Tech Forecast", 2697, "1991")
+    )
+    private val ee90BlockbusterClips = listOf(
+        RetroClip("HFNfVDQdMxs", "Renting Movies Inside a Real Blockbuster Video Store (1993)", 384, "1993"),
+        RetroClip("EmH3lHKBboo", "Official Blockbuster Video 1990s Commercials Compilation", 1208, "90s"),
+        RetroClip("OBLby-KwVZU", "90s VHS Opening Trailers & Preview Reel Vol. 1", 847, "90s"),
+        RetroClip("LzlWgyUFzEA", "The Ultimate Blockbuster Video 90s Ad Vault", 2251, "90s"),
+        RetroClip("MnSRbispKSg", "1990s Disney VHS Opening Previews & Coming Soon Bumpers", 5887, "90s"),
+        RetroClip("ke9lPfBdrsQ", "1999 VHS Tape Opening Trailers & Feature Previews", 677, "1999"),
+        RetroClip("Pc_yHON1oiQ", "Blockbuster Video (1990) — Buster Sales Orientation Tape", 488, "1990"),
+        RetroClip("qFxowsHZVSs", "Classic 1993–1995 Nickelodeon VHS Preview Trailers", 638, "90s"),
+        RetroClip("XPBgLD-6V1Y", "Nostalgic 90s VHS Opening Previews Marathon", 8244, "90s")
+    )
 
     fun buildDial(
         seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
@@ -742,14 +860,14 @@ object RetroChannelCatalog {
 
     private fun fakeChannelsBottom(): List<RetroChannel> = listOf(
         RetroChannel("retro_ch_68_uhf", 68, "UHF68", "UHF Dead Air", "Weak Antenna Signal • Static Snow", "UHF / Cable", 0xFF9E9E9E, RetroChannelKind.STATIC_SNOW),
-        RetroChannel("retro_ch_69_nice", 69, "NICE", "1-900-555-NICE", "Late-Night 90s Comedy Hotline Parody", "Easter Egg", 0xFFFF4081, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_71_alien", 71, "ALIEN", "Area 51 Intercept", "Encrypted UHF Satellite Feed • Groom Lake", "Easter Egg", 0xFF39FF14, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_74_cattv", 74, "CATTV", "Cat TV Laser & Fish", "24/7 Bouncing Laser Dot & CRT Aquarium", "Easter Egg", 0xFFFF1744, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_77_bingo", 77, "BINGO", "Basement Cable Bingo", "Community Access B-12 • Caller Live", "Easter Egg", 0xFFFFD54F, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_81_tele", 81, "TELE", "Ceefax Teletext '92", "Page 100 • 1992 News, Horoscopes & Weather", "Easter Egg", 0xFF00E5FF, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_85_dvd", 85, "DVD", "Bouncing DVD Logo", "Will It Hit the Corner? • Corner Hit Counter", "Easter Egg", 0xFF7C4DFF, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_88_time", 88, "TIME", "88 MPH Flux Capacitor", "Time Circuits On • Oct 21, 1994", "Easter Egg", 0xFFFF9100, RetroChannelKind.EASTER_EGG),
-        RetroChannel("retro_ch_90_tape", 90, "TAPE", "Blockbuster Late Fee", "BE KIND, REWIND • Unpaid Balance \$4,892.50", "Easter Egg", 0xFF1565C0, RetroChannelKind.EASTER_EGG),
+        RetroChannel("retro_ch_69_hotln", 69, "HOTLN", "90s 1-900 & Psychic Hotlines", "Miss Cleo, Dionne Warwick Psychic Friends & 80s Video Dating", "Easter Egg", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = ee69HotlinesClips),
+        RetroChannel("retro_ch_71_alien", 71, "ALIEN", "Area 51 & 90s UFO TV", "Beyond Belief w/ Jonathan Frakes, Leonard Nimoy, Sightings & Art Bell", "Easter Egg", 0xFF39FF14, RetroChannelKind.YOUTUBE, clips = ee71AlienUfoClips),
+        RetroChannel("retro_ch_74_cattv", 74, "CATTV", "Cat TV 4K & Reef Aquarium", "Real Birds, Squirrels, Coral Reef Aquarium & 60fps Laser Pointer", "Easter Egg", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = ee74CatTvClips),
+        RetroChannel("retro_ch_77_cable", 77, "CABLE", "SCTV, Kids in the Hall & 22 Min", "Absurd Canadian Sketch & Fake Public Access Cable Gold", "Easter Egg", 0xFFFFD54F, RetroChannelKind.YOUTUBE, clips = ee77PublicAccessClips),
+        RetroChannel("retro_ch_81_bloop", 81, "BLOOP", "90s TV Bloopers & News Fails", "Dick Clark Bloopers, Laughing Anchors & Carol Burnett Outtakes", "Easter Egg", 0xFF00E5FF, RetroChannelKind.YOUTUBE, clips = ee81BloopersClips),
+        RetroChannel("retro_ch_85_vhs85", 85, "VHS85", "Cursed 80s/90s Training Tapes", "Wendy's Grill Skills Rap, Pizza Hut 1988 & Wild Corporate VHS", "Easter Egg", 0xFF7C4DFF, RetroChannelKind.YOUTUBE, clips = ee85TrainingVhsClips),
+        RetroChannel("retro_ch_88_2000", 88, "2000", "Beyond 2000 & Retro Futurism", "Full 90s Beyond 2000, Internet Predictions & Back to the Future", "Easter Egg", 0xFFFF9100, RetroChannelKind.YOUTUBE, clips = ee88RetroFutureClips),
+        RetroChannel("retro_ch_90_block", 90, "BLOCK", "1994 Blockbuster In-Store TV", "Inside a 1993 Blockbuster, Classic Ads & 90s VHS Preview Reels", "Easter Egg", 0xFF1565C0, RetroChannelKind.YOUTUBE, clips = ee90BlockbusterClips),
         RetroChannel("retro_ch_99_vcr", 99, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE)
     )
 
@@ -772,7 +890,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_comedy", 11, "LAUGH", "90s Stand-Up & Sketch", "Comedy Central, Whose Line & 90s Specials", "Comedy", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = comedyStandupClips))
         add(RetroChannel("retro_jfl_gags", 12, "GAGS", "Just For Laughs: Gags", "Non-Stop Classic Hidden Camera Pranks from Montreal", "Comedy", 0xFFFF5252, RetroChannelKind.YOUTUBE, clips = jflGagsClips))
         add(RetroChannel("retro_ch_13_events", 13, "EVENT", "Weekly Events Channel", "90s Rotating Community Bulletin • This Week & Weekend", "Community", 0xFF00C853, RetroChannelKind.WEEKLY_EVENTS))
-        add(RetroChannel("retro_wrestling", 14, "SLAM", "90s Pro Wrestling", "WWF Raw, WCW Nitro & Classic Promos", "Wrestling", 0xFFE53935, RetroChannelKind.YOUTUBE, clips = proWrestlingClips))
+        add(RetroChannel("retro_old_time_tv", 14, "OLDTV", "The Old Time Channel", "Little House, Anne of Green Gables, Road to Avonlea, Lassie, Gilligan, Jeannie & Bewitched", "Classic TV", 0xFF8D6E63, RetroChannelKind.YOUTUBE, clips = oldTimeTvClips))
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))
@@ -835,7 +953,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_latenight", 11, "LATE", "Late Night 90s", "Classic Conan & Letterman Broadcasts", "Talk TV", 0xFF3949AB, RetroChannelKind.YOUTUBE, clips = lateNightClips))
         add(RetroChannel("retro_jfl_gags", 12, "GAGS", "Just For Laughs: Gags", "Non-Stop Classic Hidden Camera Pranks from Montreal", "Comedy", 0xFFFF5252, RetroChannelKind.YOUTUBE, clips = jflGagsClips))
         add(RetroChannel("retro_ch_13_events", 13, "EVENT", "Weekly Events Channel", "90s Rotating Community Bulletin • This Week & Weekend", "Community", 0xFF00C853, RetroChannelKind.WEEKLY_EVENTS))
-        add(RetroChannel("retro_wrestling", 14, "SLAM", "90s Pro Wrestling", "WWF Raw, WCW Nitro & Classic Promos", "Wrestling", 0xFFE53935, RetroChannelKind.YOUTUBE, clips = proWrestlingClips))
+        add(RetroChannel("retro_old_time_tv", 14, "OLDTV", "The Old Time Channel", "Little House, Anne of Green Gables, Road to Avonlea, Lassie, Gilligan, Jeannie & Bewitched", "Classic TV", 0xFF8D6E63, RetroChannelKind.YOUTUBE, clips = oldTimeTvClips))
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_news90", 17, "NEWS", "90s Broadcast News", "Original 80s/90s Evening News & CNN Vault", "News", 0xFF1E88E5, RetroChannelKind.YOUTUBE, clips = news90sClips))

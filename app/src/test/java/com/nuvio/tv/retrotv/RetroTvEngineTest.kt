@@ -70,6 +70,8 @@ class RetroTvEngineTest {
         assertFalse(dial.first { it.number == 5 }.isHoliday)
         assertEquals("GAGS", dial.first { it.number == 12 }.callSign)
         assertEquals(RetroChannelKind.WEEKLY_EVENTS, dial.first { it.number == 13 }.kind)
+        assertEquals("OLDTV", dial.first { it.number == 14 }.callSign)
+        assertTrue(dial.first { it.number == 14 }.name.contains("Old Time", ignoreCase = true))
         assertEquals("TREK", dial.first { it.number == 18 }.callSign)
         assertEquals(RetroChannelKind.FINANCE_90S, dial.first { it.number == 20 }.kind)
         assertTrue(dial.first { it.number == 24 }.isHoliday)
@@ -91,13 +93,15 @@ class RetroTvEngineTest {
         assertTrue(dial.first { it.number == 52 }.name.contains("Drag", ignoreCase = true))
         assertTrue(dial.first { it.number == 53 }.name.contains("Summer", ignoreCase = true))
         listOf(69, 71, 74, 77, 81, 85, 88, 90).forEach { chNum ->
-            assertEquals("Easter egg CH $chNum should be EASTER_EGG", RetroChannelKind.EASTER_EGG, dial.first { it.number == chNum }.kind)
+            val egg = dial.first { it.number == chNum }
+            assertEquals("Easter egg CH $chNum should broadcast real video", RetroChannelKind.YOUTUBE, egg.kind)
+            assertTrue("Easter egg CH $chNum should have verified video clips", egg.clips.size >= 4)
         }
         assertTrue(dial.count { it.isHoliday } >= 14)
 
         val ytClips = dial.filter { !it.isFakeChannel }.flatMap { it.clips }
-        assertTrue("Expected rich verified catalog (>= 540 clips)", ytClips.size >= 540)
-        val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen", RegexOption.IGNORE_CASE)
+        assertTrue("Expected rich verified catalog (>= 620 clips)", ytClips.size >= 620)
+        val audioOnlyRegex = Regex("black\\s*screen|dark\\s*screen|screen\\s*off|audio\\s*only|blank\\s*screen|#live\\b", RegexOption.IGNORE_CASE)
         ytClips.forEach { clip ->
             assertEquals("Invalid YouTube ID: ${clip.youtubeId}", 11, clip.youtubeId.length)
             assertTrue("Clip duration must be positive: ${clip.title}", clip.durationSec > 0)
