@@ -64,7 +64,9 @@ import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
 import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
+import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
 import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -88,6 +90,10 @@ fun FakeChannelView(
     isWeatherHostSpeaking: Boolean = false,
     weeklyEvents: RetroWeeklyEvents? = null,
     financeSnapshot: RetroFinanceSnapshot? = null,
+    knnNews: RetroKnnBroadcast? = null,
+    vacuumStatus: RetroVacuumStatus? = null,
+    vacuumCommandMessage: String? = null,
+    onDispatchVacuumCommand: (String, String) -> Unit = { _, _ -> },
     shouldGuideHoldFocus: Boolean = true,
     onSelectChannel: (RetroChannel) -> Unit,
     modifier: Modifier = Modifier
@@ -105,6 +111,11 @@ fun FakeChannelView(
                 isHoliday = isHoliday,
                 modifier = Modifier.fillMaxSize()
             )
+            RetroChannelKind.KNN_NEWS -> KnnNewsChannelView(
+                news = knnNews,
+                isHostSpeaking = isWeatherHostSpeaking,
+                modifier = Modifier.fillMaxSize()
+            )
             RetroChannelKind.PREVUE_GUIDE -> KingsclearTvGuideView(
                 allChannels = allChannels,
                 deadYoutubeIds = deadYoutubeIds,
@@ -120,6 +131,13 @@ fun FakeChannelView(
             RetroChannelKind.FINANCE_90S -> FinanceChannelView(
                 finance = financeSnapshot,
                 isHostSpeaking = isWeatherHostSpeaking,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.ROBOT_VACUUM -> RobotVacuumChannelView(
+                status = vacuumStatus,
+                lastCommandMessage = vacuumCommandMessage,
+                onDispatchCommand = onDispatchVacuumCommand,
+                shouldHoldFocus = shouldGuideHoldFocus,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.EASTER_EGG -> EasterEggChannelView(

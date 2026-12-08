@@ -165,6 +165,8 @@ fun RetroTvScreen(
     val overlayOwnsDpad = uiState.showGuideOverlay || uiState.showQuickBar || tvPanelFocused
     val isInteractivePrevueChannel =
         uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
+    val isInteractiveRobotChannel =
+        uiState.activeChannel.kind == RetroChannelKind.ROBOT_VACUUM && !overlayOwnsDpad
 
     Box(
         modifier = Modifier
@@ -212,8 +214,8 @@ fun RetroTvScreen(
                     return@onPreviewKeyEvent true
                 }
 
-                // When an overlay, the physical TV control panel, or interactive CH 01 Kingsclear Guide is active
-                if (overlayOwnsDpad || isInteractivePrevueChannel) {
+                // When an overlay, the physical TV control panel, or interactive CH 01 Guide / CH 66 Robot Control is active
+                if (overlayOwnsDpad || isInteractivePrevueChannel || isInteractiveRobotChannel) {
                     if (uiState.showGuideOverlay && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         viewModel.dismissOverlays()
                         focusScreenRoot()
@@ -227,6 +229,16 @@ fun RetroTvScreen(
                         if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                             tvPanelFocused = true
                             runCatching { guideButtonFocusRequester.requestFocus() }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    if (isInteractiveRobotChannel) {
+                        if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                            viewModel.flipChannel(+1)
+                            return@onPreviewKeyEvent true
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                            viewModel.flipChannel(-1)
                             return@onPreviewKeyEvent true
                         }
                     }
@@ -315,6 +327,10 @@ fun RetroTvScreen(
                         isWeatherHostSpeaking = uiState.isWeatherHostSpeaking,
                         weeklyEvents = uiState.weeklyEvents,
                         financeSnapshot = uiState.financeSnapshot,
+                        knnNews = uiState.knnNews,
+                        vacuumStatus = uiState.vacuumStatus,
+                        vacuumCommandMessage = uiState.vacuumCommandMessage,
+                        onDispatchVacuumCommand = viewModel::dispatchVacuumCommand,
                         shouldGuideHoldFocus = !overlayOwnsDpad,
                         onSelectChannel = { ch ->
                             tvPanelFocused = false

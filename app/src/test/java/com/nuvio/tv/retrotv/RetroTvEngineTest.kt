@@ -62,7 +62,10 @@ class RetroTvEngineTest {
         assertTrue("Expected at least 55 channels on the December dial", dial.size >= 55)
         assertEquals(RetroChannelKind.PREVUE_GUIDE, dial.first { it.number == 1 }.kind)
         assertEquals(RetroChannelKind.WEATHER_SCAN, dial.first { it.number == 2 }.kind)
-        assertNull("Test pattern CH 03 should be removed after moving Guide to CH 01", dial.firstOrNull { it.number == 3 })
+        assertEquals(RetroChannelKind.KNN_NEWS, dial.first { it.number == 3 }.kind)
+        assertEquals("BEAU", dial.last().callSign)
+        assertEquals(99, dial.last().number)
+        assertEquals(RetroChannelKind.ROBOT_VACUUM, dial.first { it.number == 66 }.kind)
 
         assertEquals("Retro Christmas TV", dial.first { it.number == 4 }.name)
         assertTrue(dial.first { it.number == 4 }.isHoliday)
@@ -118,7 +121,7 @@ class RetroTvEngineTest {
         }
 
         val hlsClips = dial.filter { it.kind == RetroChannelKind.HLS_LIVE }.flatMap { it.clips }
-        assertEquals("Expected 3 dedicated live HLS Pluto TV Star Trek streams", 3, hlsClips.size)
+        assertTrue("Expected at least 9 live HLS channels (Star Trek, Sabrina, X-Files, MSW, RetroStrange, Degrassi, Cheers)", hlsClips.size >= 9)
         assertEquals(
             "CH 18 TREK, CH 54 DS9, and CH 55 VOY must use 3 strictly distinct Pluto TV feeds",
             3,

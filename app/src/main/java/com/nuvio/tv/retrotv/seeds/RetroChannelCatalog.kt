@@ -354,6 +354,74 @@ object RetroChannelCatalog {
     private val starTrekVoyPlutoClips = listOf(
         RetroClip("pluto_voy_1", "Star Trek: Voyager 24/7 — Full Episodes (Pluto TV Live)", 3600, "VOY", streamUrl = "https://jmp2.uk/plu-634dacf51d90320007fcd5fa.m3u8")
     )
+    private val sabrinaPlutoClips = listOf(
+        RetroClip("pluto_sabrina", "Sabrina the Teenage Witch 24/7 — Peak 90s After-School TV (Pluto Live)", 3600, "90s", streamUrl = "https://jmp2.uk/plu-6ad7c302365deb3f0242d25b.m3u8")
+    )
+    private val xFilesPlutoClips = listOf(
+        RetroClip("pluto_xfiles", "The X-Files 24/7 — Paranormal & Sci-Fi Full Episodes (Pluto Live)", 3600, "90s", streamUrl = "https://jmp2.uk/plu-691b023a7613e09a8b209539.m3u8")
+    )
+    private val murderSheWrotePlutoClips = listOf(
+        RetroClip("pluto_msw", "Murder, She Wrote 24/7 — Jessica Fletcher Mysteries (Pluto Live)", 3600, "80s", streamUrl = "https://jmp2.uk/plu-6aeb2344525f7ccedc0594c5.m3u8")
+    )
+    private val retroStrangeHlsClips = listOf(
+        RetroClip("hls_retrostr", "RetroStrange TV — 24/7 Curated Cult, Weird & Vintage TV", 3600, "RETRO", streamUrl = "https://live.retrostrange.com/hls/stream.m3u8")
+    )
+    private val degrassiPlutoClips = listOf(
+        RetroClip("pluto_degras", "Degrassi Classic Canada 24/7 — Full Episodes (Pluto Live)", 3600, "90s", streamUrl = "https://jmp2.uk/plu-62bdaf3470f09a000714a2f6.m3u8")
+    )
+    private val cheersPlutoClips = listOf(
+        RetroClip("pluto_cheers", "Cheers 24/7 — Where Everybody Knows Your Name (Pluto Live)", 3600, "80s", streamUrl = "https://jmp2.uk/plu-62bdb7f0db2eb30007376d4d.m3u8")
+    )
+    private val goldenGirlsClips = listOf(
+        RetroClip("up5k-WgJpYU", "23 Fan Favorite Golden Girls Scenes (Part 1)", 2385, "80s"),
+        RetroClip("Ms1uYc28pD4", "Dorothy's Most Savage Moments — The Golden Girls", 879, "80s"),
+        RetroClip("NSjBvI0ivnc", "The Golden Girls — Golden Moments Season 2", 2191, "80s"),
+        RetroClip("5NGqVj9YPmU", "Sophia Petrillo: The OG Comeback Queen — Golden Girls", 622, "80s"),
+        RetroClip("0OyuyLV0C7c", "The Best of Sophia Petrillo — The Golden Girls", 310, "80s"),
+        RetroClip("tSsCBDD7syM", "Every Shady Pines Story — Best Moments of Sophia", 744, "80s")
+    )
+    private val steveIrwinClips = listOf(
+        RetroClip("zMmw8_PJiT8", "Steve Irwin's Adventures in the Outback — The Crocodile Hunter", 3971, "90s"),
+        RetroClip("0LcMHCY8vy4", "Steve Vs. The Craziest Crocs He's Ever Encountered — Crocodile Hunter", 3314, "90s"),
+        RetroClip("lPOKwO_WWKg", "Steve's Wildest Croc Encounters — The Crocodile Hunter", 1325, "90s"),
+        RetroClip("GA0L9Wio-IY", "Steve Irwin Meets The World's Most Venomous Snakes", 2956, "90s"),
+        RetroClip("vSYYT-8ZeLg", "The Crocodile Hunter Wildest Moments Part 1", 991, "90s"),
+        RetroClip("mlDXZywedvc", "Australia Zoo Tour with Steve Irwin", 201, "90s")
+    )
+    private val cherTvClips = listOf(
+        RetroClip("nZXRV4MezEw", "Cher — Believe (Official Music Video 4K Remaster)", 237, "1998"),
+        RetroClip("9n3A_-HRFfc", "Cher — If I Could Turn Back Time (Official Video)", 246, "1989"),
+        RetroClip("k8ZWZw8kykw", "Cher Calls Dave An A**hole! — Classic David Letterman", 1045, "80s"),
+        RetroClip("tXOgmvZyzxk", "Cher — Strong Enough (Official HD Remaster)", 247, "1999"),
+        RetroClip("14yJ4fJJJjo", "The Sonny & Cher Comedy Hour — Hilarious Classic Bloopers", 462, "70s"),
+        RetroClip("TOSZwEwl_1Q", "Cher — Gypsys, Tramps & Thieves (Classic Performance)", 173, "70s"),
+        RetroClip("6pqr48mpnTM", "Best of Letterman & Cher Roasting & Flirting", 717, "90s"),
+        RetroClip("ZM5qIJdBtX0", "Cher — The Shoop Shoop Song (It's In His Kiss)", 169, "1990"),
+        RetroClip("8lpd6y-PUWI", "Cher Is A Hard Woman To Please — David Letterman", 492, "90s"),
+        RetroClip("t0d3kCEsrkU", "Cher Explains What 'Nice' Really Means — Oprah Interview", 164, "90s")
+    )
+    private val divaTvClips = listOf(
+        RetroClip("eH3giaIzONA", "Whitney Houston — I Wanna Dance With Somebody (4K Official Video)", 315, "1987"),
+        RetroClip("qq09UkPRdFY", "Mariah Carey — Fantasy (4K Official Video)", 249, "1995"),
+        RetroClip("j8fHNdrZTSI", "Céline Dion — It's All Coming Back to Me Now (Extended Official)", 460, "1996"),
+        RetroClip("GuJQSAiODqI", "Madonna — Vogue (Official Music Video)", 294, "1990"),
+        RetroClip("oGpFcHTxjZs", "Tina Turner — What's Love Got To Do With It (Official HD)", 227, "1984"),
+        RetroClip("ZJL4UGSbeFg", "Shania Twain — Man! I Feel Like A Woman! (Official Video)", 235, "1997"),
+        RetroClip("PIb6AZdTr-A", "Cyndi Lauper — Girls Just Want To Have Fun (Official Video)", 267, "1983"),
+        RetroClip("OAwaNWGLM0c", "Janet Jackson — Rhythm Nation (Official Music Video)", 267, "1989"),
+        RetroClip("p2Rch6WvPJE", "Toni Braxton — Un-Break My Heart (Official HD Video)", 274, "1996"),
+        RetroClip("3JWTaaS7LdU", "Whitney Houston — I Will Always Love You (4K Official Video)", 274, "1992")
+    )
+    private val beauTvClips = listOf(
+        RetroClip("S5a1efQvFNo", "Beau TV: Squirrels & Backyard Wildlife for Beauregard", 633, "DOG"),
+        RetroClip("kBkU24z_iTk", "Beau TV: 10 Hours of Squirrels & Songbirds in 4K Nature", 36001, "DOG"),
+        RetroClip("aBX9-cCrVAw", "Beau TV: Boisterous Boston Terriers Playing!", 482, "DOG"),
+        RetroClip("NyC7pxHJYC4", "Beau TV: Chipmunks, Squirrels & Mountain Birds 4K", 29370, "DOG"),
+        RetroClip("iWR9gwxW-4k", "Beau TV: Funniest Boston Terrier Playtime Compilation", 327, "DOG"),
+        RetroClip("fP40ZgOiT2Q", "Beau TV: Entertaining Doggy Daycare & Happy Pups", 21448, "DOG"),
+        RetroClip("KLHwDJHAVMY", "Beau TV: Silly Boston Terriers & Dog Friends", 686, "DOG"),
+        RetroClip("pLQ6H91VPrI", "Beau TV: Calming Forest Birds & Woodland Squirrels", 36002, "DOG")
+    )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
         RetroClip("IYMoSwmfTHY", "Unsolved Mysteries | Robert Stack | S2 E18 | UPDATED EPISODE #truestory", 2575, "90s"),
@@ -837,8 +905,9 @@ object RetroChannelCatalog {
     }
 
     private fun fakeUtilityChannelsTop(): List<RetroChannel> = listOf(
-        RetroChannel("retro_ch_01_prevue", 1, "GUIDE", "Prevue TV Guide", "Interactive 90s Scrolling Channel Listings", "Guide", 0xFFFFD54F, RetroChannelKind.PREVUE_GUIDE),
-        RetroChannel("retro_ch_02_weather", 2, "TWN94", "The Weather Network '94", "Local Forecast, Live Radar & Indoor Climate", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN)
+        RetroChannel("retro_ch_01_prevue", 1, "GUIDE", "Kingsclear TV Guide", "1995 Kingsclear TV Program Guide & Cable Ads", "Guide", 0xFFFFD54F, RetroChannelKind.PREVUE_GUIDE),
+        RetroChannel("retro_ch_02_weather", 2, "TWN94", "The Weather Network '94", "Local Forecast, Live Radar & Indoor Climate", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
+        RetroChannel("retro_ch_03_knn", 3, "KNN", "Kingsclear News Network", "Daily 1990s Local AI News • Weather, Gas, Mail, Calendar & Home Beat", "News", 0xFFD50000, RetroChannelKind.KNN_NEWS)
     )
 
     private fun fakeChannelsBottom(): List<RetroChannel> = listOf(
@@ -851,7 +920,8 @@ object RetroChannelCatalog {
         RetroChannel("retro_ch_85_vhs85", 85, "VHS85", "Cursed 80s/90s Training Tapes", "Wendy's Grill Skills Rap, Pizza Hut 1988 & Wild Corporate VHS", "Easter Egg", 0xFF7C4DFF, RetroChannelKind.YOUTUBE, clips = ee85TrainingVhsClips),
         RetroChannel("retro_ch_88_2000", 88, "2000", "Beyond 2000 & Retro Futurism", "Full 90s Beyond 2000, Internet Predictions & Back to the Future", "Easter Egg", 0xFFFF9100, RetroChannelKind.YOUTUBE, clips = ee88RetroFutureClips),
         RetroChannel("retro_ch_90_block", 90, "BLOCK", "1994 Blockbuster In-Store TV", "Inside a 1993 Blockbuster, Classic Ads & 90s VHS Preview Reels", "Easter Egg", 0xFF1565C0, RetroChannelKind.YOUTUBE, clips = ee90BlockbusterClips),
-        RetroChannel("retro_ch_99_vcr", 99, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE)
+        RetroChannel("retro_ch_98_vcr", 98, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE),
+        RetroChannel("retro_ch_99_beau", 99, "BEAU", "Beau TV (Beauregard)", "Squirrels, Birds, Nature & Boston Terrier Friends — Made for Beauregard!", "Pets", 0xFFFFAB00, RetroChannelKind.YOUTUBE, clips = beauTvClips)
     )
 
     /**
@@ -919,6 +989,18 @@ object RetroChannelCatalog {
         // Dedicated 24/7 Full-Episode Star Trek Pluto TV Channels (CH 54–55)
         add(RetroChannel("retro_star_trek_ds9", 54, "DS9", "Star Trek: DS9 24/7", "24/7 Full Episodes • Pluto TV Deep Space Nine Live", "Sci-Fi", 0xFF29B6F6, RetroChannelKind.HLS_LIVE, clips = starTrekDs9PlutoClips))
         add(RetroChannel("retro_star_trek_voy", 55, "VOY", "Star Trek: Voyager 24/7", "24/7 Full Episodes • Pluto TV Voyager Live", "Sci-Fi", 0xFF7E57C2, RetroChannelKind.HLS_LIVE, clips = starTrekVoyPlutoClips))
+        // Curated 90s Classics, Divas, Cult TV & Home Robotics (CH 56–66)
+        add(RetroChannel("retro_sabrina", 56, "SABRN", "Sabrina the Teenage Witch", "Peak 90s After-School TV • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFAB47BC, RetroChannelKind.HLS_LIVE, clips = sabrinaPlutoClips))
+        add(RetroChannel("retro_xfiles", 57, "XFILE", "The X-Files 24/7", "Paranormal & Sci-Fi Full Episodes • The Truth Is Out There", "Sci-Fi", 0xFF00E676, RetroChannelKind.HLS_LIVE, clips = xFilesPlutoClips))
+        add(RetroChannel("retro_golden_girls", 58, "GLDEN", "The Golden Girls", "Thank You For Being a Friend • Sophia, Dorothy, Rose & Blanche", "Sitcoms", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = goldenGirlsClips))
+        add(RetroChannel("retro_steve_irwin", 59, "IRWIN", "Steve Irwin Animal Channel", "Crikey! The Crocodile Hunter & Australia Zoo Wildlife", "Nature", 0xFF66BB6A, RetroChannelKind.YOUTUBE, clips = steveIrwinClips))
+        add(RetroChannel("retro_murder_she_wrote", 60, "MURDR", "Murder, She Wrote 24/7", "Jessica Fletcher Mysteries • Cabot Cove 24/7 (Pluto Live)", "Mystery", 0xFFFF7043, RetroChannelKind.HLS_LIVE, clips = murderSheWrotePlutoClips))
+        add(RetroChannel("retro_strange_tv", 61, "STRNG", "RetroStrange TV", "24/7 Curated Cult, Weird, Sci-Fi & Vintage Public-Domain TV", "Cult TV", 0xFF00BCD4, RetroChannelKind.HLS_LIVE, clips = retroStrangeHlsClips))
+        add(RetroChannel("retro_degrassi", 62, "DEGRS", "Degrassi Classic Canada", "Classic Canadian 80s/90s Teen Drama • 24/7 (Pluto Live)", "Canada 90s", 0xFF26A69A, RetroChannelKind.HLS_LIVE, clips = degrassiPlutoClips))
+        add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
+        add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Superfan Host!", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
+        add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
+        add(RetroChannel("retro_ch_66_robo", 66, "ROBO", "Gilbert & Anne Robot TV", "Live Robot Vacuum Stats, Floor Maps & Dispatch Controls", "Utility", 0xFF00E5FF, RetroChannelKind.ROBOT_VACUUM))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
@@ -970,6 +1052,18 @@ object RetroChannelCatalog {
         // Dedicated 24/7 Full-Episode Star Trek Pluto TV Channels (CH 54–55)
         add(RetroChannel("retro_star_trek_ds9", 54, "DS9", "Star Trek: DS9 24/7", "24/7 Full Episodes • Pluto TV Deep Space Nine Live", "Sci-Fi", 0xFF29B6F6, RetroChannelKind.HLS_LIVE, clips = starTrekDs9PlutoClips))
         add(RetroChannel("retro_star_trek_voy", 55, "VOY", "Star Trek: Voyager 24/7", "24/7 Full Episodes • Pluto TV Voyager Live", "Sci-Fi", 0xFF7E57C2, RetroChannelKind.HLS_LIVE, clips = starTrekVoyPlutoClips))
+        // Curated 90s Classics, Divas, Cult TV & Home Robotics (CH 56–66)
+        add(RetroChannel("retro_sabrina", 56, "SABRN", "Sabrina the Teenage Witch", "Peak 90s After-School TV • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFAB47BC, RetroChannelKind.HLS_LIVE, clips = sabrinaPlutoClips))
+        add(RetroChannel("retro_xfiles", 57, "XFILE", "The X-Files 24/7", "Paranormal & Sci-Fi Full Episodes • The Truth Is Out There", "Sci-Fi", 0xFF00E676, RetroChannelKind.HLS_LIVE, clips = xFilesPlutoClips))
+        add(RetroChannel("retro_golden_girls", 58, "GLDEN", "The Golden Girls", "Thank You For Being a Friend • Sophia, Dorothy, Rose & Blanche", "Sitcoms", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = goldenGirlsClips))
+        add(RetroChannel("retro_steve_irwin", 59, "IRWIN", "Steve Irwin Animal Channel", "Crikey! The Crocodile Hunter & Australia Zoo Wildlife", "Nature", 0xFF66BB6A, RetroChannelKind.YOUTUBE, clips = steveIrwinClips))
+        add(RetroChannel("retro_murder_she_wrote", 60, "MURDR", "Murder, She Wrote 24/7", "Jessica Fletcher Mysteries • Cabot Cove 24/7 (Pluto Live)", "Mystery", 0xFFFF7043, RetroChannelKind.HLS_LIVE, clips = murderSheWrotePlutoClips))
+        add(RetroChannel("retro_strange_tv", 61, "STRNG", "RetroStrange TV", "24/7 Curated Cult, Weird, Sci-Fi & Vintage Public-Domain TV", "Cult TV", 0xFF00BCD4, RetroChannelKind.HLS_LIVE, clips = retroStrangeHlsClips))
+        add(RetroChannel("retro_degrassi", 62, "DEGRS", "Degrassi Classic Canada", "Classic Canadian 80s/90s Teen Drama • 24/7 (Pluto Live)", "Canada 90s", 0xFF26A69A, RetroChannelKind.HLS_LIVE, clips = degrassiPlutoClips))
+        add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
+        add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Superfan Host!", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
+        add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
+        add(RetroChannel("retro_ch_66_robo", 66, "ROBO", "Gilbert & Anne Robot TV", "Live Robot Vacuum Stats, Floor Maps & Dispatch Controls", "Utility", 0xFF00E5FF, RetroChannelKind.ROBOT_VACUUM))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 

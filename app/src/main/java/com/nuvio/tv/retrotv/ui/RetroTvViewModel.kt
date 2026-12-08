@@ -27,8 +27,11 @@ import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
 import com.nuvio.tv.retrotv.settings.RetroTvSettingsDataStore
 import com.nuvio.tv.retrotv.sound.RetroTvSoundEngine
 import com.nuvio.tv.retrotv.weather.RetroBroadcastMusicAudio
+import com.nuvio.tv.retrotv.weather.RetroExtraChannelsRepository
 import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
+import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
 import com.nuvio.tv.retrotv.weather.RetroWeatherHostAudio
 import com.nuvio.tv.retrotv.weather.RetroWeatherRepository
 import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
@@ -99,7 +102,10 @@ data class RetroTvUiState(
     val liveWeather: RetroLiveWeather? = null,
     val isWeatherHostSpeaking: Boolean = false,
     val weeklyEvents: RetroWeeklyEvents? = null,
-    val financeSnapshot: RetroFinanceSnapshot? = null
+    val financeSnapshot: RetroFinanceSnapshot? = null,
+    val knnNews: RetroKnnBroadcast? = null,
+    val vacuumStatus: RetroVacuumStatus? = null,
+    val vacuumCommandMessage: String? = null
 )
 
 @HiltViewModel
@@ -110,6 +116,7 @@ class RetroTvViewModel @Inject constructor(
     private val streamCache: RetroTvStreamCache,
     private val settingsDataStore: RetroTvSettingsDataStore,
     private val weatherRepository: RetroWeatherRepository,
+    private val extraChannelsRepository: RetroExtraChannelsRepository,
     private val trailerPlayerPool: TrailerPlayerPool,
     private val ambientPlayerPool: AmbientPlayerPool,
     private val eclipseAudioPlayer: EclipseAudioPlayer
@@ -632,6 +639,59 @@ class RetroTvViewModel @Inject constructor(
         }
     }
 
+    private fun startKnnBroadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            val knn = extraChannelsRepository.fetchKnnNews(force = false)
+            _uiState.update { it.copy(knnNews = knn) }
+            startChannelMusicOrFallback(knn.musicUrl)
+            delay(400L)
+            if (coroutineContextActive()) {
+                startAnchorNarration(knn.narrationUrl)
+            }
+        }
+    }
+
+    private fun startVacuumBroadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            while (coroutineContextActive()) {
+                val vac = extraChannelsRepository.fetchVacuumStatus()
+                _uiState.update { it.copy(vacuumStatus = vac) }
+                delay(12_000L)
+            }
+        }
+    }
+
+    fun dispatchVacuumCommand(robotId: String, action: String) {
+        soundEngine?.playTunerClick()
+        viewModelScope.launch {
+            val msg = extraChannelsRepository.sendVacuumCommand(robotId, action)
+            _uiState.update { it.copy(vacuumCommandMessage = msg) }
+            delay(1_200L)
+            val refreshed = extraChannelsRepository.fetchVacuumStatus()
+            _uiState.update { it.copy(vacuumStatus = refreshed) }
+            delay(4_500L)
+            _uiState.update { it.copy(vacuumCommandMessage = null) }
+        }
+    }
+
+    private fun triggerCherHostIntroIfNeeded(channel: RetroChannel) {
+        if (channel.id != "retro_cher_tv") return
+        viewModelScope.launch {
+            val intro = extraChannelsRepository.fetchCherIntro() ?: return@launch
+            if (_uiState.value.activeChannel.id != "retro_cher_tv" || intro.audioUrl.isBlank()) return@launch
+            weatherHostAudio?.start(
+                url = intro.audioUrl,
+                volume = effectiveRetroVolume(),
+                onSpeakingChanged = { speaking ->
+                    val targetVol = if (speaking) effectiveRetroVolume() * 0.22f else effectiveRetroVolume()
+                    playerPool.peekPlayer(_uiState.value.activeSlot)?.volume = targetVol
+                }
+            )
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Core Dual-Slot Instant Tuning Engine
     // ---------------------------------------------------------------------
@@ -664,8 +724,10 @@ class RetroTvViewModel @Inject constructor(
                     )
                 }
                 RetroChannelKind.WEATHER_SCAN -> startWeatherBroadcast()
+                RetroChannelKind.KNN_NEWS -> startKnnBroadcast()
                 RetroChannelKind.WEEKLY_EVENTS -> startEventsBroadcast()
                 RetroChannelKind.FINANCE_90S -> startFinanceBroadcast()
+                RetroChannelKind.ROBOT_VACUUM -> startVacuumBroadcast()
                 RetroChannelKind.EASTER_EGG -> {
                     if (channel.number == 71 || channel.number == 90) {
                         soundEngine?.startContinuousStatic(0.10f)
@@ -678,6 +740,7 @@ class RetroTvViewModel @Inject constructor(
             scheduleNeighborUrlPrefetch(channel)
             return
         }
+        triggerCherHostIntroIfNeeded(channel)
 
         // Ultra-short debounce (75ms) so rapid flipping stays snappy without spamming YouTube
         if (!immediate) {
