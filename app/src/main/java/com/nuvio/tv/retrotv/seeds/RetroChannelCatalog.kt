@@ -422,6 +422,33 @@ object RetroChannelCatalog {
         RetroClip("KLHwDJHAVMY", "Beau TV: Silly Boston Terriers & Dog Friends", 686, "DOG"),
         RetroClip("pLQ6H91VPrI", "Beau TV: Calming Forest Birds & Woodland Squirrels", 36002, "DOG")
     )
+    private val mash4077Clips = listOf(
+        RetroClip("De2AYTlUU0I", "The Best of Hawkeye (Compilation) — M*A*S*H 4077th", 268, "70s"),
+        RetroClip("NYu0844VZ2s", "Classic M*A*S*H 4077th Moments (Season 4)", 748, "70s"),
+        RetroClip("1A-7ubCZrZE", "M*A*S*H 4077th Bloopers & Outtakes Gag Reel", 1348, "70s"),
+        RetroClip("c2YOWVPlnl4", "M*A*S*H: Radar & First Appearance of Klinger", 193, "70s"),
+        RetroClip("HUYp7lFidMM", "M*A*S*H: Classic Klinger Moments at the 4077th", 343, "70s"),
+        RetroClip("Ywgv3WFRFB4", "Hilarious M*A*S*H 4077th Bloopers & Classic Scenes", 507, "70s"),
+        RetroClip("kqySIwP4sog", "Hawkeye Pierce Best Classic Moments — M*A*S*H", 451, "70s"),
+        RetroClip("DY2PTUCfTqU", "M*A*S*H Classic Cast Bloopers", 216, "70s")
+    )
+    private val gilligansIslandClips = listOf(
+        RetroClip("jcBlSH_oB1Y", "Gilligan's Island — Gilligan's Best Moments (Warner Classics)", 640, "60s"),
+        RetroClip("WDMMqdLpR5U", "Gilligan's Island — Classic Castaway Marathon", 1460, "60s"),
+        RetroClip("OHEST_WXKt0", "Gilligan's Island — The Best of The Skipper", 667, "60s"),
+        RetroClip("CTdw_lyU9HE", "Gilligan's Island — Best of Gilligan Compilation", 479, "60s"),
+        RetroClip("7BeDPfhhBoQ", "Gilligan's Island — Classic Funny Clips", 399, "60s"),
+        RetroClip("PSGKdYnVXsQ", "Gilligan & The Skipper — Classic Island Shenanigans", 319, "60s")
+    )
+    private val iDreamOfJeannieClips = listOf(
+        RetroClip("m69vs3x6mnw", "I Dream of Jeannie — Full Episode (Season 1 Classic)", 1543, "60s"),
+        RetroClip("w_-Sy0RGlTw", "I Dream of Jeannie — Full Episode (Dr. Bellows Classic)", 1521, "60s"),
+        RetroClip("qjXObEPoD1A", "I Dream of Jeannie — Full Episode (Major Nelson Classic)", 1459, "60s"),
+        RetroClip("AhylzRp2iuI", "Best Moments in I Dream of Jeannie (Fan Favorites)", 948, "60s"),
+        RetroClip("bJk3iqsqSxc", "I Dream of Jeannie — Best of Dr. Bellows", 1252, "60s"),
+        RetroClip("cdIXT0l5FRI", "I Dream of Jeannie — Classic Comedy Compilation", 796, "60s"),
+        RetroClip("7Qm4zXHZIaw", "I Dream of Jeannie — Classic Barbara Eden Moments", 680, "60s")
+    )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
         RetroClip("IYMoSwmfTHY", "Unsolved Mysteries | Robert Stack | S2 E18 | UPDATED EPISODE #truestory", 2575, "90s"),
@@ -1001,6 +1028,9 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Superfan Host!", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
         add(RetroChannel("retro_ch_66_robo", 66, "ROBO", "Gilbert & Anne Robot TV", "Live Robot Vacuum Stats, Floor Maps & Dispatch Controls", "Utility", 0xFF00E5FF, RetroChannelKind.ROBOT_VACUUM))
+        add(RetroChannel("retro_mash_4077", 67, "MASH", "M*A*S*H 4077th", "Hawkeye, Radar, Klinger & Classic 4077th Comedy & Outtakes", "Classic TV", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = mash4077Clips))
+        add(RetroChannel("retro_gilligans_island", 70, "GILLN", "Gilligan's Island", "A Three-Hour Tour • Gilligan, The Skipper, Ginger & Mary Ann", "Classic TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = gilligansIslandClips))
+        add(RetroChannel("retro_i_dream_jeannie", 72, "JEANN", "I Dream of Jeannie", "Barbara Eden & Larry Hagman • Full Episodes & Classic Magic", "Classic TV", 0xFFEC407A, RetroChannelKind.YOUTUBE, clips = iDreamOfJeannieClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
@@ -1064,6 +1094,9 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Superfan Host!", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
         add(RetroChannel("retro_ch_66_robo", 66, "ROBO", "Gilbert & Anne Robot TV", "Live Robot Vacuum Stats, Floor Maps & Dispatch Controls", "Utility", 0xFF00E5FF, RetroChannelKind.ROBOT_VACUUM))
+        add(RetroChannel("retro_mash_4077", 67, "MASH", "M*A*S*H 4077th", "Hawkeye, Radar, Klinger & Classic 4077th Comedy & Outtakes", "Classic TV", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = mash4077Clips))
+        add(RetroChannel("retro_gilligans_island", 70, "GILLN", "Gilligan's Island", "A Three-Hour Tour • Gilligan, The Skipper, Ginger & Mary Ann", "Classic TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = gilligansIslandClips))
+        add(RetroChannel("retro_i_dream_jeannie", 72, "JEANN", "I Dream of Jeannie", "Barbara Eden & Larry Hagman • Full Episodes & Classic Magic", "Classic TV", 0xFFEC407A, RetroChannelKind.YOUTUBE, clips = iDreamOfJeannieClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
