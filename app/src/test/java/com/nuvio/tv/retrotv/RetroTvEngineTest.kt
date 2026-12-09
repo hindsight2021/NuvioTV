@@ -91,8 +91,8 @@ class RetroTvEngineTest {
         assertTrue(dial.first { it.number == 26 }.name.contains("Christmas Movies", ignoreCase = true))
         assertTrue(dial.first { it.number == 36 }.name.contains("Classic TV Christmas", ignoreCase = true))
         val ch37 = dial.first { it.number == 37 }
-        assertFalse("Skinemax CH 37 should play real video", ch37.isFakeChannel)
-        assertTrue("Skinemax CH 37 should show partial descrambler overlay", ch37.hasScrambledOverlay)
+        assertEquals("SWTPNT", ch37.callSign)
+        assertFalse("SWTPNT CH 37 should play real video", ch37.isFakeChannel)
         assertEquals("SIT90", dial.first { it.number == 39 }.callSign)
         assertEquals("MIX90", dial.first { it.number == 40 }.callSign)
         assertTrue(dial.first { it.number == 45 }.name.contains("Muppet", ignoreCase = true))
@@ -101,13 +101,21 @@ class RetroTvEngineTest {
         assertTrue(dial.first { it.number == 48 }.name.contains("Heritage", ignoreCase = true))
         assertEquals("AI-TV", dial.first { it.number == 49 }.callSign)
         assertTrue(dial.first { it.number == 50 }.name.contains("Gay News", ignoreCase = true))
-        assertTrue(dial.first { it.number == 51 }.name.contains("Muscle", ignoreCase = true))
+        assertEquals("TWINK", dial.first { it.number == 51 }.callSign)
         assertTrue(dial.first { it.number == 52 }.name.contains("Drag", ignoreCase = true))
         assertTrue(dial.first { it.number == 53 }.name.contains("Summer", ignoreCase = true))
-        listOf(69, 71, 74, 77, 81, 85, 88, 90).forEach { chNum ->
+        assertEquals("SANTA", dial.first { it.number == 28 }.callSign)
+        assertEquals("MTV80", dial.first { it.number == 61 }.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, dial.first { it.number == 68 }.kind)
+        assertEquals("HIST", dial.first { it.number == 74 }.callSign)
+        assertEquals("NB-TV", dial.first { it.number == 77 }.callSign)
+        assertEquals("BOYS", dial.first { it.number == 89 }.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, dial.first { it.number == 90 }.kind)
+        assertEquals("DISCV", dial.first { it.number == 91 }.callSign)
+        listOf(69, 71, 74, 77, 81, 85, 88, 89, 91).forEach { chNum ->
             val egg = dial.first { it.number == chNum }
-            assertEquals("Easter egg CH $chNum should broadcast real video", RetroChannelKind.YOUTUBE, egg.kind)
-            assertTrue("Easter egg CH $chNum should have verified video clips", egg.clips.size >= 4)
+            assertEquals("CH $chNum should broadcast real video", RetroChannelKind.YOUTUBE, egg.kind)
+            assertTrue("CH $chNum should have verified video clips", egg.clips.size >= 4)
         }
         assertTrue(dial.count { it.isHoliday } >= 14)
 
