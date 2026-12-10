@@ -525,6 +525,20 @@ object RetroChannelCatalog {
         RetroClip("vVRtsopCBWM", "McDonald's 1988 Training VHS: Hostessing at McDonald's", 1430, "1988"),
         RetroClip("pV2gV_Q6KGw", "Pizza Hut Classic Salad Bar & Beverage Training VHS", 835, "1988")
     )
+    private val wonderfulWorldOfDisneyClips = listOf(
+        RetroClip("_nCpUpF5Xzk", "Principal Takes A Holiday (1999) — ABC Wonderful World of Disney Full Movie", 7137, "1999"),
+        RetroClip("ert3iDATOuw", "Geppetto (2000) — ABC Wonderful World of Disney Full Movie w/ Commercials", 7164, "2000"),
+        RetroClip("6tD7TPD62Ig", "Toothless (1997) — Wonderful World of Disney Full Movie (Kirstie Alley)", 5085, "1997"),
+        RetroClip("D69fGW_mCM0", "The Miracle Worker (2000) — ABC Wonderful World of Disney Full Movie", 7205, "2000"),
+        RetroClip("eizXWftIRRk", "Susie Q (1996) — Classic 90s Disney Full TV Movie", 5580, "1996"),
+        RetroClip("Ox2XVdOj7O4", "Casper Meets Wendy (1998) — Full Family Movie", 5400, "1998"),
+        RetroClip("-NyrWaKkLIQ", "Sunday Drive (1986) — ABC Disney Sunday Movie Full Broadcast (Carrie Fisher)", 7133, "1986"),
+        RetroClip("QdgBLg2odsI", "Young Harry Houdini — The Disney Sunday Movie Full Feature", 7055, "80s"),
+        RetroClip("dPv3HWM2pPU", "Young Again — The Disney Sunday Movie Full Feature", 7103, "80s"),
+        RetroClip("MpXsJeCBp3Q", "Little Spies — The Disney Sunday Movie Full Feature", 7044, "80s"),
+        RetroClip("NHgqMVVOXuM", "Halloweentown High — Full Disney Movie", 4871, "2000s"),
+        RetroClip("iS_uc4mXrD0", "The Fox and the Hound (1981) — Full Animated Disney Feature", 4975, "1981")
+    )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
         RetroClip("IYMoSwmfTHY", "Unsolved Mysteries | Robert Stack | S2 E18 | UPDATED EPISODE #truestory", 2575, "90s"),
@@ -1025,6 +1039,7 @@ object RetroChannelCatalog {
         RetroChannel("retro_ch_89_boys", 89, "BOYS", "BOYS • All Hot Men 24/7", "Male Fitness Models, Miami Swimwear Runways & Firefighters Calendar", "Pride / Men", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = boysChannelClips),
         RetroChannel("retro_ch_90_blk90", 90, "BLK90", "90s Blockbuster Movies (Pluto)", "24/7 Retro Action & 90s Blockbuster Movies (Pluto TV Live)", "Movies", 0xFF1565C0, RetroChannelKind.HLS_LIVE, clips = blockbuster90sPlutoClips),
         RetroChannel("retro_ch_91_discv", 91, "DISCV", "Discovery Canada '90s", "How It's Made, Mayday Air Crash Investigation & Daily Planet Canada", "Docs", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = discoveryCanada90sClips),
+        RetroChannel("retro_ch_92_disney", 92, "DISNY", "Wonderful World of Disney", "Full-Length 90s ABC Sunday Night Disney Movies & Family Features", "Movies", 0xFF2979FF, RetroChannelKind.YOUTUBE, clips = wonderfulWorldOfDisneyClips),
         RetroChannel("retro_ch_98_vcr", 98, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE),
         RetroChannel("retro_ch_99_beau", 99, "BEAU", "Beau TV (Beauregard)", "Squirrels, Birds, Nature & Boston Terrier Friends — Made for Beauregard!", "Pets", 0xFFFFAB00, RetroChannelKind.YOUTUBE, clips = beauTvClips)
     )
@@ -1103,7 +1118,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_mtv_80s", 61, "MTV80", "All 80s Music Videos (MTV)", "1980s MTV Music Videos, Original VJs & Classic 80s Hits 24/7", "Music TV", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = mtv80sClips))
         add(RetroChannel("retro_degrassi", 62, "DEGRS", "Degrassi Classic Canada", "Classic Canadian 80s/90s Teen Drama • 24/7 (Pluto Live)", "Canada 90s", 0xFF26A69A, RetroChannelKind.HLS_LIVE, clips = degrassiPlutoClips))
         add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
-        add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Superfan Host!", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
+        add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Sonny & Cher", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
         add(RetroChannel("retro_ch_66_robo", 66, "ROBO", "Gilbert & Anne Robot TV", "Live Robot Vacuum Stats, Floor Maps & Dispatch Controls", "Utility", 0xFF00E5FF, RetroChannelKind.ROBOT_VACUUM))
         add(RetroChannel("retro_mash_4077", 67, "MASH", "M*A*S*H 4077th", "Hawkeye, Radar, Klinger & Classic 4077th Comedy & Outtakes", "Classic TV", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = mash4077Clips))
@@ -1169,7 +1184,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_mtv_80s", 61, "MTV80", "All 80s Music Videos (MTV)", "1980s MTV Music Videos, Original VJs & Classic 80s Hits 24/7", "Music TV", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = mtv80sClips))
         add(RetroChannel("retro_degrassi", 62, "DEGRS", "Degrassi Classic Canada", "Classic Canadian 80s/90s Teen Drama • 24/7 (Pluto Live)", "Canada 90s", 0xFF26A69A, RetroChannelKind.HLS_LIVE, clips = degrassiPlutoClips))
         add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
-        add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Superfan Host!", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
+        add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Sonny & Cher", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
         add(RetroChannel("retro_ch_66_robo", 66, "ROBO", "Gilbert & Anne Robot TV", "Live Robot Vacuum Stats, Floor Maps & Dispatch Controls", "Utility", 0xFF00E5FF, RetroChannelKind.ROBOT_VACUUM))
         add(RetroChannel("retro_mash_4077", 67, "MASH", "M*A*S*H 4077th", "Hawkeye, Radar, Klinger & Classic 4077th Comedy & Outtakes", "Classic TV", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = mash4077Clips))
