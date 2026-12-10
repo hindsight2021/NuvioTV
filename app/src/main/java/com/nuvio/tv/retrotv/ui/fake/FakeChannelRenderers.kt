@@ -67,6 +67,7 @@ import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
 import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
+import com.nuvio.tv.retrotv.weather.RetroWarRoomTelemetry
 import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -94,6 +95,9 @@ fun FakeChannelView(
     vacuumStatus: RetroVacuumStatus? = null,
     vacuumCommandMessage: String? = null,
     onDispatchVacuumCommand: (String, String) -> Unit = { _, _ -> },
+    warRoomTelemetry: RetroWarRoomTelemetry? = null,
+    warRoomActionMessage: String? = null,
+    onExecuteWarRoomAction: (String) -> Unit = {},
     shouldGuideHoldFocus: Boolean = true,
     onSelectChannel: (RetroChannel) -> Unit,
     modifier: Modifier = Modifier
@@ -141,6 +145,9 @@ fun FakeChannelView(
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.HIDDEN_100 -> HiddenChannel100View(
+                telemetry = warRoomTelemetry,
+                lastActionMessage = warRoomActionMessage,
+                onExecuteAction = onExecuteWarRoomAction,
                 shouldHoldFocus = shouldGuideHoldFocus,
                 modifier = Modifier.fillMaxSize()
             )

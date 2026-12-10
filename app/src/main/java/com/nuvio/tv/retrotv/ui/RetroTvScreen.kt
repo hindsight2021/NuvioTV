@@ -169,7 +169,8 @@ fun RetroTvScreen(
     val isInteractivePrevueChannel =
         uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
     val isInteractiveRobotChannel =
-        uiState.activeChannel.kind == RetroChannelKind.ROBOT_VACUUM && !overlayOwnsDpad
+        (uiState.activeChannel.kind == RetroChannelKind.ROBOT_VACUUM ||
+            uiState.activeChannel.kind == RetroChannelKind.HIDDEN_100) && !overlayOwnsDpad
 
     Box(
         modifier = Modifier
@@ -334,6 +335,9 @@ fun RetroTvScreen(
                         vacuumStatus = uiState.vacuumStatus,
                         vacuumCommandMessage = uiState.vacuumCommandMessage,
                         onDispatchVacuumCommand = viewModel::dispatchVacuumCommand,
+                        warRoomTelemetry = uiState.warRoomTelemetry,
+                        warRoomActionMessage = uiState.warRoomActionMessage,
+                        onExecuteWarRoomAction = viewModel::executeWarRoomAction,
                         shouldGuideHoldFocus = !overlayOwnsDpad,
                         onSelectChannel = { ch ->
                             tvPanelFocused = false

@@ -1,5 +1,6 @@
 package com.nuvio.tv.retrotv.ui.fake
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -13,306 +14,360 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val KnnNavyTop = Color(0xFF0A1236)
-private val KnnNavyBot = Color(0xFF04081A)
-private val KnnCrimson = Color(0xFFC62828)
-private val KnnGold = Color(0xFFFFD54F)
+private val CbcCrimson = Color(0xFFB71C1C)
+private val CbcCrimsonDark = Color(0xFF7F0000)
+private val CbcObsidian = Color(0xFF0A0E1C)
+private val CbcSlate = Color(0xFF141B30)
+private val CbcGold = Color(0xFFFFD54F)
 
+/**
+ * CH 03: Authentic 1997 CBC Maritimes / KNN Evening News Broadcast.
+ * - Custom 1997 CBC-Gem-style vector KNN logo.
+ * - Full-bleed live CBC photojournalism imagery behind each story with broadcast gradient scrim.
+ * - Readable 18-second story pacing with live progress bar (never rushes past stories!).
+ * - Dual-anchor lower-third chyron (Graham MacAllister & Nadine Arsenault) + animated VU meter.
+ */
 @Composable
 fun KnnNewsChannelView(
     news: RetroKnnBroadcast?,
     isHostSpeaking: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val storyDurationSec = 18
     var storyIdx by remember { mutableIntStateOf(0) }
-    var segIdx by remember { mutableIntStateOf(0) }
+    var storyProgress by remember { mutableFloatStateOf(0f) }
     var vuTick by remember { mutableIntStateOf(0) }
     var clockText by remember { mutableStateOf("") }
 
     LaunchedEffect(news?.dateKey) {
         val fmt = SimpleDateFormat("EEE MMM d  •  h:mm:ss a", Locale.US)
-        var secs = 0
+        var halfSecs = 0
         while (true) {
             clockText = fmt.format(Date())
             vuTick++
-            if (secs > 0 && secs % 8 == 0) {
-                val stories = news?.stories.orEmpty()
-                if (stories.isNotEmpty()) storyIdx = (storyIdx + 1) % stories.size
-                val segs = news?.hostSegments.orEmpty()
-                if (segs.isNotEmpty()) segIdx = (segIdx + 1) % segs.size
+            val stories = news?.stories.orEmpty()
+            val cycleTicks = storyDurationSec * 2
+            storyProgress = ((halfSecs % cycleTicks).toFloat() / cycleTicks.toFloat()).coerceIn(0f, 1f)
+            if (halfSecs > 0 && halfSecs % cycleTicks == 0 && stories.isNotEmpty()) {
+                storyIdx = (storyIdx + 1) % stories.size
             }
             delay(500L)
-            secs++
+            halfSecs++
         }
     }
 
     val stories = news?.stories.orEmpty()
     val activeStory = stories.getOrNull(storyIdx % stories.size.coerceAtLeast(1))
-    val caption = news?.hostSegments?.getOrNull(segIdx % news.hostSegments.size.coerceAtLeast(1))
-        ?: "Stand by — connecting to Kingsclear News Network satellite feed..."
+    val activeAnchor = activeStory?.anchor?.takeIf { it.isNotBlank() } ?: "Graham MacAllister"
+    val caption = news?.hostSegments?.getOrNull(storyIdx % news.hostSegments.size.coerceAtLeast(1))
+        ?: "Live from Studio A in Kingsclear — connecting to CBC Maritimes satellite desk..."
     val ticker = news?.tickerItems?.joinToString("   ◆   ")
-        ?: "KNN KINGSCLEAR NEWS NETWORK • LIVE LOCAL TELEMETRY & DAILY BRIEFING"
+        ?: "KNN KINGSCLEAR NEWS NETWORK • CBC MARITIMES EVENING EDITION"
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(KnnNavyTop, Color(0xFF101D52), KnnNavyBot)))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .background(CbcObsidian)
     ) {
-        // Top 1990s Network Broadcast Header
+        // -----------------------------------------------------------------
+        // TOP 1997 CBC MARITIMES NETWORK HEADER BAR
+        // -----------------------------------------------------------------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(KnnCrimson, Color(0xFF8E0000), Color(0xFF1A237E))))
-                .border(1.5.dp, KnnGold)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .background(Brush.horizontalGradient(listOf(CbcCrimson, CbcCrimsonDark, Color(0xFF1A1F38))))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .background(Color.White, RoundedCornerShape(3.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "KNN",
-                        color = KnnCrimson,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontStyle = FontStyle.Italic,
-                        fontSize = 18.sp
-                    )
-                }
+                KnnCbcGemLogo(modifier = Modifier.size(34.dp))
                 Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "KNN",
+                            color = Color.White,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Black,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 18.sp,
+                            letterSpacing = 1.5.sp
+                        )
+                        Text(
+                            text = "KINGSCLEAR NEWS NETWORK",
+                            color = CbcGold,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    }
                     Text(
-                        text = news?.stationName ?: "KNN • KINGSCLEAR NEWS NETWORK",
-                        color = Color.White,
+                        text = "${news?.seasonTheme ?: "CBC Maritimes • Evening Edition"}  •  STUDIO A",
+                        color = Color(0xFFE2E8F0),
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = "${news?.seasonTheme ?: "Evening Edition"}  •  ${news?.tagline ?: "LOCAL DESK"}",
-                        color = KnnGold,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontSize = 9.5.sp
                     )
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = if (news?.live == true) "● LIVE NEWSROOM" else "● KNN ARCHIVE",
-                    color = if (news?.live == true) Color(0xFF39FF14) else KnnGold,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 10.sp
-                )
-                Text(
-                    text = clockText,
-                    color = Color.White,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .background(if (isHostSpeaking) Color(0xFFEF4444) else Color(0xFF1E293B), RoundedCornerShape(2.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = if (isHostSpeaking) "● ON AIR" else "● LIVE",
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 9.5.sp
+                        )
+                    }
+                    Text(
+                        text = clockText,
+                        color = Color.White,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
+                if (!news?.musicTitle.isNullOrBlank()) {
+                    Text(
+                        text = "♪ ${news?.musicTitle}",
+                        color = Color(0xFF93C5FD),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 8.5.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
-        // Main Split: Spotlight Story (Left) + Rundown List (Right)
+        // -----------------------------------------------------------------
+        // MAIN BROADCAST STUDIO MONITOR (Full-Bleed Photo + Chyron + Rundown)
+        // -----------------------------------------------------------------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Left: Featured Story + Live Anchor Teleprompter
-            Column(
+            // Left 68%: Broadcast Studio Photo Monitor + Authentic 1997 Lower-Third Chyron
+            Box(
                 modifier = Modifier
-                    .weight(0.62f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .weight(0.68f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF15224A), Color(0xFF0A1026))))
+                    .border(1.5.dp, Color(0xFF334155), RoundedCornerShape(4.dp))
             ) {
+                if (activeStory != null && activeStory.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = activeStory.imageUrl,
+                        contentDescription = activeStory.headline,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                // Broadcast gradient scrim so chyron & headline are razor-sharp
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(Color(0xFF0E1A4A), RoundedCornerShape(4.dp))
-                        .border(1.5.dp, Color(0xFF38BDF8), RoundedCornerShape(4.dp))
-                        .padding(12.dp)
-                ) {
-                    if (activeStory != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = activeStory.badge,
-                                    color = Color(0xFF04081A),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 10.sp,
-                                    modifier = Modifier
-                                        .background(KnnGold, RoundedCornerShape(2.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0x55000000),
+                                    Color(0x33000000),
+                                    Color(0xDD0A0E1C),
+                                    Color(0xF50A0E1C)
                                 )
-                                Text(
-                                    text = activeStory.category,
-                                    color = Color(0xFF7DD3FC),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Text(
-                                text = activeStory.headline,
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 17.sp,
-                                lineHeight = 21.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = activeStory.summary,
-                                color = Color(0xFFDBEAFE),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
+                        )
+                )
+
+                // Top-left live story badge
+                if (activeStory != null) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "PREPARING TODAY'S KINGSCLEAR EDITION...",
-                            color = KnnGold,
+                            text = activeStory.badge,
+                            color = Color.White,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            modifier = Modifier.align(Alignment.Center)
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .background(CbcCrimson, RoundedCornerShape(2.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                        Text(
+                            text = activeStory.category,
+                            color = CbcGold,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .background(Color(0xCC0A0E1C), RoundedCornerShape(2.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
 
-                // Live Anchor Desk Box
+                // Bottom Broadcast Lower-Third Chyron (Headline + Summary + Anchor)
                 Column(
                     modifier = Modifier
+                        .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .background(
-                            if (isHostSpeaking) Color(0xFF3A0C1E) else Color(0xFF0A143A),
-                            RoundedCornerShape(4.dp)
-                        )
-                        .border(
-                            1.5.dp,
-                            if (isHostSpeaking) Color(0xFFFF3D57) else Color(0xFF475569),
-                            RoundedCornerShape(4.dp)
-                        )
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (activeStory != null) {
+                        Text(
+                            text = activeStory.headline,
+                            color = Color.White,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = activeStory.summary,
+                            color = Color(0xFFE2E8F0),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // Story Pacing Progress Bar (18s per story)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color(0xFF1E293B))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(storyProgress)
+                                .fillMaxHeight()
+                                .background(CbcGold)
+                        )
+                    }
+
+                    // Live Co-Anchor Chyron Strip
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xE6141B30), RoundedCornerShape(3.dp))
+                            .border(1.dp, if (isHostSpeaking) CbcCrimson else Color(0xFF334155), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "${(news?.hostName ?: "MALCOLM MACLEOD").uppercase()}  •  ${if (isHostSpeaking) "● ON AIR" else "NEWS DESK"}",
-                            color = if (isHostSpeaking) Color(0xFF39FF14) else KnnGold,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 10.sp
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${activeAnchor.uppercase()}  •  KNN MARITIMES DESK",
+                                color = CbcGold,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = "“$caption”",
+                                color = Color.White,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
                             repeat(6) { i ->
-                                val h = if (isHostSpeaking) (5 + ((vuTick * 3 + i * 7) % 10)).dp else 3.dp
+                                val h = if (isHostSpeaking) (5 + ((vuTick * 3 + i * 7) % 11)).dp else 3.dp
                                 Box(
                                     modifier = Modifier
                                         .width(4.dp)
                                         .height(h)
-                                        .background(if (isHostSpeaking) Color(0xFF39FF14) else Color(0xFF64748B))
+                                        .background(if (isHostSpeaking) Color(0xFF39FF14) else Color(0xFF475569))
                                 )
                             }
                         }
                     }
-                    Text(
-                        text = "“$caption”",
-                        color = Color.White,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 
-            // Right: Tonight's Rundown
+            // Right 32%: Tonight's Rundown Sidebar
             Column(
                 modifier = Modifier
-                    .weight(0.38f)
+                    .weight(0.32f)
                     .fillMaxHeight()
-                    .background(Color(0xFF091130), RoundedCornerShape(4.dp))
-                    .border(1.dp, Color(0xFF3B82F6), RoundedCornerShape(4.dp))
+                    .background(CbcSlate, RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFF334155), RoundedCornerShape(4.dp))
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "TONIGHT'S RUNDOWN",
-                    color = KnnGold,
+                    text = "EVENING RUNDOWN (${storyIdx + 1}/${stories.size.coerceAtLeast(1)})",
+                    color = CbcGold,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
-                    fontSize = 11.sp
+                    fontSize = 10.5.sp
                 )
                 stories.forEachIndexed { idx, st ->
                     val isCur = idx == (storyIdx % stories.size.coerceAtLeast(1))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                if (isCur) Color(0xFF1D4ED8) else Color(0xFF0E1842),
-                                RoundedCornerShape(3.dp)
-                            )
-                            .border(
-                                1.dp,
-                                if (isCur) KnnGold else Color(0xFF1E3A8A),
-                                RoundedCornerShape(3.dp)
-                            )
-                            .padding(horizontal = 7.dp, vertical = 5.dp)
+                            .background(if (isCur) CbcCrimson else Color(0xFF0E1426), RoundedCornerShape(3.dp))
+                            .border(1.dp, if (isCur) CbcGold else Color(0xFF1E293B), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = st.category,
-                            color = if (isCur) KnnGold else Color(0xFF7DD3FC),
+                            text = "${st.badge} • ${st.anchor.substringBefore(" ").uppercase()}",
+                            color = if (isCur) CbcGold else Color(0xFF93C5FD),
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 8.5.sp,
@@ -322,46 +377,37 @@ fun KnnNewsChannelView(
                             text = st.headline,
                             color = Color.White,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = if (isCur) FontWeight.Black else FontWeight.SemiBold,
+                            fontWeight = if (isCur) FontWeight.Black else FontWeight.Medium,
                             fontSize = 10.sp,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                if (!news?.musicTitle.isNullOrBlank()) {
-                    Text(
-                        text = "♪ ${news?.musicTitle}",
-                        color = Color(0xFF93C5FD),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 8.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
 
-        // Bottom 1990s Breaking News Ticker
+        // -----------------------------------------------------------------
+        // BOTTOM 1997 CBC BREAKING NEWS CRAWL
+        // -----------------------------------------------------------------
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(KnnCrimson)
-                .border(1.dp, KnnGold)
+                .background(CbcCrimson)
+                .border(1.dp, CbcGold)
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = " BREAKING ",
-                color = Color(0xFF0A1236),
+                text = " CBC / KNN ",
+                color = CbcObsidian,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Black,
-                fontSize = 10.sp,
+                fontSize = 10.5.sp,
                 modifier = Modifier
-                    .padding(start = 6.dp, end = 8.dp)
-                    .background(KnnGold, RoundedCornerShape(2.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                    .padding(start = 8.dp, end = 8.dp)
+                    .background(CbcGold, RoundedCornerShape(2.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
             )
             Text(
                 text = ticker,
@@ -373,6 +419,31 @@ fun KnnNewsChannelView(
                 modifier = Modifier
                     .weight(1f)
                     .basicMarquee(iterations = Int.MAX_VALUE)
+            )
+        }
+    }
+}
+
+/** Iconic 1997 Canadian Gem-style geometric broadcast emblem for KNN. */
+@Composable
+private fun KnnCbcGemLogo(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension * 0.16f
+        // Center gem
+        drawCircle(color = Color.White, radius = r * 1.15f, center = Offset(cx, cy))
+        // 4 cardinal petals + 4 diagonal petals (classic Canadian broadcast gem!)
+        val dist = r * 2.25f
+        val angles = listOf(0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
+        angles.forEachIndexed { idx, deg ->
+            val rad = Math.toRadians(deg)
+            val px = cx + (kotlin.math.cos(rad) * dist).toFloat()
+            val py = cy + (kotlin.math.sin(rad) * dist).toFloat()
+            drawCircle(
+                color = if (idx % 2 == 0) Color(0xFFFFD54F) else Color(0xFFFFFFFF).copy(alpha = 0.85f),
+                radius = if (idx % 2 == 0) r * 0.9f else r * 0.65f,
+                center = Offset(px, py)
             )
         }
     }

@@ -32,6 +32,7 @@ import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
 import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
+import com.nuvio.tv.retrotv.weather.RetroWarRoomTelemetry
 import com.nuvio.tv.retrotv.weather.RetroWeatherHostAudio
 import com.nuvio.tv.retrotv.weather.RetroWeatherRepository
 import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
@@ -106,6 +107,8 @@ data class RetroTvUiState(
     val knnNews: RetroKnnBroadcast? = null,
     val vacuumStatus: RetroVacuumStatus? = null,
     val vacuumCommandMessage: String? = null,
+    val warRoomTelemetry: RetroWarRoomTelemetry? = null,
+    val warRoomActionMessage: String? = null,
     val globalWeatherAlertText: String? = null,
     val globalWeatherAlertIsWarning: Boolean = false
 )
@@ -693,6 +696,30 @@ class RetroTvViewModel @Inject constructor(
         }
     }
 
+    private fun startWarRoomBroadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            while (coroutineContextActive()) {
+                val tel = extraChannelsRepository.fetchWarRoom()
+                _uiState.update { it.copy(warRoomTelemetry = tel) }
+                delay(10_000L)
+            }
+        }
+    }
+
+    fun executeWarRoomAction(action: String) {
+        soundEngine?.playTunerClick()
+        viewModelScope.launch {
+            val msg = extraChannelsRepository.executeWarRoomAction(action)
+            _uiState.update { it.copy(warRoomActionMessage = msg) }
+            delay(1_200L)
+            val refreshed = extraChannelsRepository.fetchWarRoom()
+            _uiState.update { it.copy(warRoomTelemetry = refreshed) }
+            delay(4_500L)
+            _uiState.update { it.copy(warRoomActionMessage = null) }
+        }
+    }
+
     private fun startVacuumBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
@@ -769,6 +796,7 @@ class RetroTvViewModel @Inject constructor(
                 RetroChannelKind.WEEKLY_EVENTS -> startEventsBroadcast()
                 RetroChannelKind.FINANCE_90S -> startFinanceBroadcast()
                 RetroChannelKind.ROBOT_VACUUM -> startVacuumBroadcast()
+                RetroChannelKind.HIDDEN_100 -> startWarRoomBroadcast()
                 RetroChannelKind.EASTER_EGG -> {
                     if (channel.number == 71 || channel.number == 90) {
                         soundEngine?.startContinuousStatic(0.10f)

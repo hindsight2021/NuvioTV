@@ -18,7 +18,20 @@ data class RetroKnnStory(
     val headline: String,
     val summary: String,
     val badge: String,
-    val accentHex: String
+    val accentHex: String,
+    val anchor: String = "Graham MacAllister",
+    val imageUrl: String = ""
+)
+
+data class RetroWarRoomTelemetry(
+    val live: Boolean = false,
+    val lightsOn: Int = 0,
+    val lightsTotal: Int = 0,
+    val gilbertState: String = "docked",
+    val anneState: String = "docked",
+    val gasRegular: String = "1.499",
+    val deliveries: String = "All quiet",
+    val activeMedia: List<String> = emptyList()
 )
 
 data class RetroKnnBroadcast(
@@ -121,7 +134,9 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                         headline = s.optString("headline", ""),
                                         summary = s.optString("summary", ""),
                                         badge = s.optString("badge", "LIVE"),
-                                        accentHex = s.optString("accent", "#38bdf8")
+                                        accentHex = s.optString("accent", "#38bdf8"),
+                                        anchor = s.optString("anchor", "Graham MacAllister"),
+                                        imageUrl = s.optString("image_url", "")
                                     )
                                 )
                             }
@@ -219,6 +234,43 @@ class RetroExtraChannelsRepository @Inject constructor() {
         } catch (e: Exception) {
             return@withContext "Demo mode — connect Home Assistant LAN bridge to dispatch!"
         }
+    }
+
+    suspend fun fetchWarRoom(): RetroWarRoomTelemetry = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$LAN_BRIDGE_BASE/api/lan/retrotv/warroom").get().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val root = JSONObject(resp.body.string())
+                    return@withContext RetroWarRoomTelemetry(
+                        live = root.optBoolean("live", false),
+                        lightsOn = root.optInt("lights_on", 0),
+                        lightsTotal = root.optInt("lights_total", 0),
+                        gilbertState = root.optString("gilbert_state", "docked"),
+                        anneState = root.optString("anne_state", "docked"),
+                        gasRegular = root.optString("gas_regular", "1.499"),
+                        deliveries = root.optString("deliveries", "All quiet"),
+                        activeMedia = root.optJSONArray("active_media").toStrings()
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+        RetroWarRoomTelemetry()
+    }
+
+    suspend fun executeWarRoomAction(action: String): String = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().put("action", action).toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$LAN_BRIDGE_BASE/api/lan/retrotv/warroom/action").post(body).build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    return@withContext JSONObject(resp.body.string()).optString("message", "Executed!")
+                }
+            }
+        } catch (_: Exception) {
+        }
+        "Demo mode — connect LAN bridge for live Home Assistant control!"
     }
 
     suspend fun fetchCherIntro(): RetroCherIntro? = withContext(Dispatchers.IO) {

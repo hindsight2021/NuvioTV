@@ -133,16 +133,31 @@ fun FinanceChannelView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Custom 1997 ROBTv / CFN Bull-Market Vector Logo
+                Canvas(modifier = Modifier.size(30.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    drawRect(Color(0xFF021A14), size = size)
+                    drawRect(FinGold, size = size, style = Stroke(2f))
+                    val p = Path().apply {
+                        moveTo(w * 0.14f, h * 0.76f)
+                        lineTo(w * 0.38f, h * 0.56f)
+                        lineTo(w * 0.56f, h * 0.66f)
+                        lineTo(w * 0.86f, h * 0.22f)
+                    }
+                    drawPath(p, color = FinGreen, style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawCircle(FinGold, radius = 3f, center = Offset(w * 0.86f, h * 0.22f))
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .background(Brush.verticalGradient(listOf(Color(0xFFFFE57F), Color(0xFFD49B00))))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "CFN '94 FINANCE",
+                        text = "CFN '97 • BAY STREET",
                         color = Color(0xFF031711),
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Black,
                         fontSize = 13.sp,
                         letterSpacing = 1.sp

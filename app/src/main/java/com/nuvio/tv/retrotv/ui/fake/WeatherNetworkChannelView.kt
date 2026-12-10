@@ -83,16 +83,16 @@ fun LiveWeatherNetworkView(
     var clock by remember { mutableStateOf("") }
     var radarLoadFailed by remember { mutableStateOf(false) }
 
-    // Rotate 4 rich broadcast pages every 9.5 seconds
+    // Rotate 5 clean 1997 Pelmorex TWN broadcast slides every 11 seconds (starting on HUGE Radar & Current!)
     LaunchedEffect(Unit) {
         val fmt = SimpleDateFormat("EEE MMM d  h:mm:ss a", Locale.US)
         var seconds = 0
         while (true) {
             clock = fmt.format(Date()).uppercase(Locale.US)
-            if (seconds > 0 && seconds % 10 == 0) {
-                slideIndex = (slideIndex + 1) % 4
+            if (seconds > 0 && seconds % 11 == 0) {
+                slideIndex = (slideIndex + 1) % 5
             }
-            if (seconds > 0 && seconds % 8 == 0 && data.hostSegments.isNotEmpty()) {
+            if (seconds > 0 && seconds % 9 == 0 && data.hostSegments.isNotEmpty()) {
                 segmentIndex = (segmentIndex + 1) % data.hostSegments.size
             }
             if (seconds > 0 && seconds % 6 == 0 && data.tickerItems.isNotEmpty()) {
@@ -119,17 +119,17 @@ fun LiveWeatherNetworkView(
 
     Column(
         modifier = modifier.background(
-            Brush.verticalGradient(listOf(TwnNavyTop, TwnNavyMid, TwnNavyBottom))
+            Brush.verticalGradient(listOf(Color(0xFF001D66), Color(0xFF003B99), Color(0xFF001440)))
         )
     ) {
-        // 1. Authentic 1990s The Weather Network Header Bar
+        // 1. Authentic 1997 Pelmorex Canadian "The Weather Network" Broadcast Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(52.dp)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF003B99), Color(0xFF0057C2), Color(0xFF003B99))
+                        listOf(Color(0xFF002673), Color(0xFF0047B3), Color(0xFF002673))
                     )
                 )
                 .border(1.5.dp, TwnGold)
@@ -138,76 +138,87 @@ fun LiveWeatherNetworkView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Classic 90s TWN Gold/Blue Crest Badge
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFFFFE57F), Color(0xFFD49B00))))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "THE WEATHER NETWORK",
-                        color = Color(0xFF001447),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 14.sp,
-                        letterSpacing = 1.sp
-                    )
+                // Custom 1997 Pelmorex TWN Sun/Cloud Globe Vector Logo
+                Canvas(modifier = Modifier.size(34.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    // Deep blue broadcast disc
+                    drawCircle(Color(0xFF001A57), radius = w * 0.48f, center = Offset(w * 0.5f, h * 0.5f))
+                    drawCircle(TwnGold, radius = w * 0.48f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(2.5f))
+                    // Golden sun behind cloud
+                    drawCircle(Color(0xFFFFD54F), radius = w * 0.22f, center = Offset(w * 0.62f, h * 0.36f))
+                    // Crisp white 90s weather cloud
+                    drawCircle(Color.White, radius = w * 0.17f, center = Offset(w * 0.36f, h * 0.56f))
+                    drawCircle(Color.White, radius = w * 0.20f, center = Offset(w * 0.54f, h * 0.54f))
+                    drawCircle(Color.White, radius = w * 0.15f, center = Offset(w * 0.70f, h * 0.58f))
+                    drawRect(Color.White, topLeft = Offset(w * 0.34f, h * 0.56f), size = Size(w * 0.38f, h * 0.16f))
                 }
 
-                // Live ON AIR indicator
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (data.live) Color(0xFF9E1118) else Color(0xFF37474F))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (vuTick % 16 < 10) Color(0xFFFF5252) else Color(0x55FF5252))
+                Column {
+                    Text(
+                        text = "THE WEATHER NETWORK",
+                        color = TwnGold,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 16.sp,
+                        letterSpacing = 1.2.sp
                     )
                     Text(
-                        text = if (data.live) "LIVE HA" else "STANDBY",
-                        color = Color.White,
+                        text = if (data.live) {
+                            if (isHoliday) "FREDERICTON & KINGSCLEAR, NB • WINTER EDITION" else "FREDERICTON & KINGSCLEAR, NB • LOCAL ON THE 8s"
+                        } else {
+                            "CANADIAN LOCAL FORECAST • 24/7 CABLE"
+                        },
+                        color = Color(0xFFBAE6FD),
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp
                     )
                 }
-
-                Text(
-                    text = if (data.live) {
-                        if (isHoliday) "FREDERICTON, NB • WINTER EDITION" else "FREDERICTON, NB"
-                    } else {
-                        if (isHoliday) "LOCAL FORECAST • WINTER EDITION" else "LOCAL FORECAST • 24/7"
-                    },
-                    color = Color(0xFFE3F2FD),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
             }
 
-            Text(
-                text = clock,
-                color = TwnGold,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Live ON AIR indicator
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (data.live) Color(0xFFB71C1C) else Color(0xFF37474F))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (vuTick % 16 < 10) Color(0xFFFF5252) else Color(0x55FF5252))
+                    )
+                    Text(
+                        text = if (data.live) "LIVE" else "STANDBY",
+                        color = Color.White,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp
+                    )
+                }
+
+                Text(
+                    text = clock,
+                    color = TwnGold,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
+            }
         }
 
-        // 2. Slide Indicator Bar (4 rotating live studio pages)
-        val slideTitles = listOf("CURRENT CONDITIONS", "5-DAY FORECAST", "WEATHER BRAIN & SNOW", "INDOOR HOME CLIMATE")
+        // 2. Slide Indicator Bar (5 Full-Screen 1997 Broadcast Segments)
+        val slideTitles = listOf("DOPPLER RADAR", "CURRENT CONDITIONS", "5-DAY FORECAST", "SEASONAL & STORM", "INDOOR CLIMATE")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xAA000B29))
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .background(Color(0xCC000E33))
+                .padding(horizontal = 14.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -216,8 +227,8 @@ fun LiveWeatherNetworkView(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(3.dp))
-                        .background(if (active) TwnGold else Color(0x33FFFFFF))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .background(if (active) TwnGold else Color(0x28FFFFFF))
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = label,
@@ -230,7 +241,7 @@ fun LiveWeatherNetworkView(
             }
             Spacer(Modifier.weight(1f))
             Text(
-                text = "LOCAL ON THE 8s",
+                text = "PELMOREX '97",
                 color = TwnCyan,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -239,103 +250,250 @@ fun LiveWeatherNetworkView(
             )
         }
 
-        // 3. Main Broadcast Studio Area (Left Live Data Slides + Right Live Radar & Host Desk)
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // LEFT PANEL: Rotating Live Data Slides (61%)
-            Box(
-                modifier = Modifier
-                    .weight(1.52f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(TwnCardBg)
-                    .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
-                    .padding(14.dp)
-            ) {
-                when (slideIndex) {
-                    0 -> CurrentConditionsSlide(data = data)
-                    1 -> FiveDayForecastSlide(data = data)
-                    2 -> WeatherBrainSlide(data = data)
-                    else -> IndoorClimateSlide(data = data)
-                }
-            }
-
-            // RIGHT PANEL: Live Environment Canada Radar + Canadian Host Desk (39%)
-            Column(
+        // 3. Main Broadcast Studio Area: FULL-SCREEN HUGE RADAR on Slide 0, or Clean Data + Host on Slides 1-4
+        if (slideIndex == 0) {
+            // HUGE 75%-SCREEN LIVE FREDERICTON DOPPLER RADAR SLIDE!
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Top: LIVE DOPPLER RADAR
                 Box(
                     modifier = Modifier
-                        .weight(1.25f)
-                        .fillMaxWidth()
+                        .weight(3f)
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF000D24))
-                        .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
+                        .background(Color(0xFF000C24))
+                        .border(2.dp, TwnGold, RoundedCornerShape(6.dp))
                 ) {
                     val radarUrl = data.radarFrederictonUrl
                     if (!radarUrl.isNullOrBlank() && !radarLoadFailed) {
                         AsyncImage(
                             model = radarUrl,
-                            contentDescription = "Fredericton Live Radar",
+                            contentDescription = "Fredericton Live Doppler Radar",
                             contentScale = ContentScale.Crop,
                             onError = { radarLoadFailed = true },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
 
-                    // Subtle retro CRT radar grid + sweep line overlay (full fallback if offline!)
+                    // Crisp 1997 CRT Doppler Range Rings & Sweep Overlay
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
                         val cx = w / 2f
                         val cy = h / 2f
-                        val r = minOf(w, h) * 0.44f
-                        val gridAlpha = if (!radarUrl.isNullOrBlank() && !radarLoadFailed) 0.24f else 0.42f
+                        val r = minOf(w, h) * 0.45f
+                        val gridAlpha = if (!radarUrl.isNullOrBlank() && !radarLoadFailed) 0.28f else 0.48f
                         val gridColor = TwnGreen.copy(alpha = gridAlpha)
-                        for (i in 1..3) {
-                            drawCircle(gridColor, r * i / 3f, Offset(cx, cy), style = Stroke(1f))
+                        for (i in 1..4) {
+                            drawCircle(gridColor, r * i / 4f, Offset(cx, cy), style = Stroke(1.5f))
                         }
-                        drawLine(gridColor, Offset(cx - r, cy), Offset(cx + r, cy), 1f)
-                        drawLine(gridColor, Offset(cx, cy - r), Offset(cx, cy + r), 1f)
+                        drawLine(gridColor, Offset(cx - r, cy), Offset(cx + r, cy), 1.5f)
+                        drawLine(gridColor, Offset(cx, cy - r), Offset(cx, cy + r), 1.5f)
 
                         val rad = radarSweepDeg * (PI / 180.0)
                         drawLine(
-                            color = TwnGreen.copy(alpha = 0.65f),
+                            color = TwnGreen.copy(alpha = 0.75f),
                             start = Offset(cx, cy),
                             end = Offset(cx + (cos(rad) * r).toFloat(), cy + (sin(rad) * r).toFloat()),
-                            strokeWidth = 2f
+                            strokeWidth = 2.5f
                         )
-                        drawCircle(Color(0xFFFFD54F), 3.5f, Offset(cx, cy))
+                        drawCircle(TwnGold, 4.5f, Offset(cx, cy))
                     }
 
+                    // Top-Left Radar Badge
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0xBB001233))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xDD001233))
+                            .border(1.dp, TwnGreen, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "LIVE DOPPLER • FREDERICTON",
+                            text = "ENVIRONMENT CANADA DOPPLER • FREDERICTON (CASCM)",
                             color = TwnGreen,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp
                         )
+                    }
+
+                    // Bottom-Left Precipitation Intensity Legend
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xDD001233))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("PRECIP:", color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                        listOf(
+                            Color(0xFF38BDF8) to "LIGHT",
+                            Color(0xFF22C55E) to "MOD",
+                            Color(0xFFFACC15) to "HEAVY",
+                            Color(0xFFEF4444) to "STORM"
+                        ).forEach { (col, lbl) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Box(Modifier.size(8.dp).background(col))
+                                Text(lbl, color = Color(0xFFE2E8F0), fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+                            }
+                        }
                     }
                 }
 
-                // Bottom: LIVE 1990s METEOROLOGIST STUDIO INSET + TELEPROMPTER
+                // Right 25% Live Conditions Summary Strip beside Radar
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(TwnCardBg)
+                        .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("RIGHT NOW", color = TwnCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                        Text(
+                            text = "${data.outdoor.tempC?.let { "%.0f".format(it) } ?: "--"}°C",
+                            color = TwnGold,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 44.sp
+                        )
+                        Text(
+                            text = data.outdoor.condition.uppercase(Locale.US),
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 2
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("FEELS: ${data.outdoor.feelsLikeC?.let { "%.0f°C".format(it) } ?: "--"}", color = Color(0xFFE0F2FE), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        Text("WIND: ${data.outdoor.windKmh?.let { "%.0f km/h".format(it) } ?: "--"} ${data.outdoor.windDir}", color = Color(0xFFE0F2FE), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        Text("HUMIDITY: ${data.outdoor.humidityPct ?: "--"}%", color = Color(0xFFE0F2FE), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                        Text("PRESSURE: ${data.outdoor.pressureHpa?.let { "${it.toInt()} hPa" } ?: "--"}", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+
+                    Text(
+                        text = data.hostSegments.getOrElse(segmentIndex) { data.hostName }.take(95),
+                        color = Color(0xFFBAE6FD),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            // Slides 1..4: Clean 1997 TWN Data Layout + Host Desk
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // LEFT PANEL: Rotating Live Data Slides (66%)
+                Box(
+                    modifier = Modifier
+                        .weight(1.9f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(TwnCardBg)
+                        .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
+                        .padding(14.dp)
+                ) {
+                    when (slideIndex) {
+                        1 -> CurrentConditionsSlide(data = data)
+                        2 -> FiveDayForecastSlide(data = data)
+                        3 -> WeatherBrainSlide(data = data)
+                        else -> IndoorClimateSlide(data = data)
+                    }
+                }
+
+                // RIGHT PANEL: Live Environment Canada Radar + Canadian Host Desk (34%)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Top: LIVE DOPPLER RADAR
+                    Box(
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF000D24))
+                            .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
+                    ) {
+                        val radarUrl = data.radarFrederictonUrl
+                        if (!radarUrl.isNullOrBlank() && !radarLoadFailed) {
+                            AsyncImage(
+                                model = radarUrl,
+                                contentDescription = "Fredericton Live Radar",
+                                contentScale = ContentScale.Crop,
+                                onError = { radarLoadFailed = true },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        // Subtle retro CRT radar grid + sweep line overlay (full fallback if offline!)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val cx = w / 2f
+                            val cy = h / 2f
+                            val r = minOf(w, h) * 0.44f
+                            val gridAlpha = if (!radarUrl.isNullOrBlank() && !radarLoadFailed) 0.24f else 0.42f
+                            val gridColor = TwnGreen.copy(alpha = gridAlpha)
+                            for (i in 1..3) {
+                                drawCircle(gridColor, r * i / 3f, Offset(cx, cy), style = Stroke(1f))
+                            }
+                            drawLine(gridColor, Offset(cx - r, cy), Offset(cx + r, cy), 1f)
+                            drawLine(gridColor, Offset(cx, cy - r), Offset(cx, cy + r), 1f)
+
+                            val rad = radarSweepDeg * (PI / 180.0)
+                            drawLine(
+                                color = TwnGreen.copy(alpha = 0.65f),
+                                start = Offset(cx, cy),
+                                end = Offset(cx + (cos(rad) * r).toFloat(), cy + (sin(rad) * r).toFloat()),
+                                strokeWidth = 2f
+                            )
+                            drawCircle(Color(0xFFFFD54F), 3.5f, Offset(cx, cy))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xBB001233))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "LIVE DOPPLER • FREDERICTON",
+                                color = TwnGreen,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        }
+                    }
+
+                    // Bottom: LIVE 1990s METEOROLOGIST STUDIO INSET + TELEPROMPTER
                 Column(
                     modifier = Modifier
                         .weight(0.95f)
@@ -425,6 +583,7 @@ fun LiveWeatherNetworkView(
                     )
                 }
             }
+        }
         }
 
         // 4. Bottom 1990s Scrolling Weather Ticker Bar

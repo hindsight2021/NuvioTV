@@ -498,21 +498,67 @@ fun KingsclearTvGuideView(
                         }
                     }
 
+                    // Retro 1995 Cable Ad Graphic Canvas (diagonal broadcast stripes + 12-point starburst seal)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        // Subtle retro diagonal accent stripes
+                        for (i in -2..6) {
+                            val x = i * (w * 0.22f)
+                            drawLine(
+                                color = ad.accent.copy(alpha = 0.09f),
+                                start = Offset(x, 0f),
+                                end = Offset(x - h * 0.6f, h),
+                                strokeWidth = 14f
+                            )
+                        }
+                        // Glowing 12-point starburst seal in top-right corner
+                        val cx = w - 34f
+                        val cy = 30f
+                        val outerR = 24f
+                        val innerR = 14f
+                        val starPath = androidx.compose.ui.graphics.Path()
+                        for (p in 0 until 24) {
+                            val angle = (p * Math.PI / 12.0)
+                            val rad = if (p % 2 == 0) outerR else innerR
+                            val px = cx + (kotlin.math.cos(angle) * rad).toFloat()
+                            val py = cy + (kotlin.math.sin(angle) * rad).toFloat()
+                            if (p == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
+                        }
+                        starPath.close()
+                        drawPath(starPath, color = ad.accent.copy(alpha = 0.92f))
+                        drawCircle(Color(0xFF0A0F2C), radius = 11f, center = Offset(cx, cy))
+                    }
+
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .background(ad.accent, RoundedCornerShape(2.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(ad.accent, RoundedCornerShape(2.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = ad.badge,
+                                    color = Color.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 9.sp
+                                )
+                            }
                             Text(
-                                text = ad.badge,
-                                color = Color.Black,
+                                text = "90s",
+                                color = ad.accent,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Black,
-                                fontSize = 9.sp
+                                fontSize = 8.sp,
+                                modifier = Modifier.padding(end = 10.dp)
                             )
                         }
 
@@ -522,13 +568,13 @@ fun KingsclearTvGuideView(
                                 color = Color.White,
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = ad.subline,
-                                color = Color(0xFFE2E8F0),
+                                color = Color(0xFFF1F5F9),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 lineHeight = 13.sp,
