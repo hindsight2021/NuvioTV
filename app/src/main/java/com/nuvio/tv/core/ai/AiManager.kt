@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.ai
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +24,12 @@ class AiManager @Inject constructor(
     private val aiHttpClient: OkHttpClient = okHttpClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    private val imageHttpClient: OkHttpClient = okHttpClient.newBuilder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     suspend fun query(
@@ -139,6 +146,245 @@ class AiManager @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "AI raw query failed for provider $provider: ${e.message}", e)
             Result.failure(e)
+        }
+    }
+
+    fun hasImageCapableKey(context: Context): Boolean {
+        val prefs = AiPreferences(context)
+        return listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.GROK)
+            .any { prefs.getApiKey(it).isNotBlank() }
+    }
+
+    /**
+     * Generates a 16:9 cinematic image as raw image bytes using the configured AI provider,
+     * falling back across any other configured image-capable provider keys (Gemini, OpenAI, Grok).
+     */
+    suspend fun generateImage(
+        context: Context,
+        prompt: String
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        val prefs = AiPreferences(context)
+        val imageProviders = listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.GROK)
+        val attempts = buildList {
+            if (prefs.activeProvider in imageProviders) {
+                prefs.getApiKey(prefs.activeProvider).takeIf { it.isNotBlank() }?.let {
+                    add(prefs.activeProvider to it)
+                }
+            }
+            for (provider in imageProviders) {
+                if (none { it.first == provider }) {
+                    prefs.getApiKey(provider).takeIf { it.isNotBlank() }?.let {
+                        add(provider to it)
+                    }
+                }
+            }
+        }
+
+        if (attempts.isEmpty()) {
+            return@withContext Result.failure(
+                IllegalStateException("No image-capable AI provider configured.")
+            )
+        }
+
+        var lastError: Throwable? = null
+        for ((provider, apiKey) in attempts) {
+            val result = when (provider) {
+                AiProvider.GEMINI -> generateImageWithGemini(prompt, apiKey)
+                AiProvider.OPENAI -> generateImageWithOpenAi(prompt, apiKey)
+                AiProvider.GROK -> generateImageWithGrok(prompt, apiKey)
+                else -> Result.failure(IllegalStateException("Provider $provider does not support image generation"))
+            }
+            result.onSuccess { bytes ->
+                if (bytes.isNotEmpty()) {
+                    return@withContext Result.success(bytes)
+                }
+            }
+            lastError = result.exceptionOrNull() ?: lastError
+            Log.w(TAG, "AI image generation failed via $provider: ${lastError?.message}")
+        }
+
+        Result.failure(lastError ?: IllegalStateException("AI image generation failed"))
+    }
+
+    private fun generateImageWithGemini(prompt: String, apiKey: String): Result<ByteArray> {
+        val geminiModels = listOf(
+            "gemini-2.5-flash-image",
+            "gemini-2.0-flash-exp-image-generation"
+        )
+        var lastError: Throwable? = null
+        for (model in geminiModels) {
+            val attempt = runCatching { executeGeminiImageContent(prompt, apiKey, model) }
+            attempt.getOrNull()?.let { return Result.success(it) }
+            lastError = attempt.exceptionOrNull() ?: lastError
+        }
+
+        val imagenModels = listOf(
+            "imagen-3.0-generate-002"
+        )
+        for (model in imagenModels) {
+            val attempt = runCatching { executeImagenPredict(prompt, apiKey, model) }
+            attempt.getOrNull()?.let { return Result.success(it) }
+            lastError = attempt.exceptionOrNull() ?: lastError
+        }
+
+        return Result.failure(lastError ?: IllegalStateException("Gemini image generation failed"))
+    }
+
+    private fun executeGeminiImageContent(prompt: String, apiKey: String, model: String): ByteArray {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val body = JSONObject().apply {
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put("text", "Generate a 16:9 widescreen cinematic film still with no text or watermarks: $prompt")
+                        )
+                    )
+                )
+            )
+            put(
+                "generationConfig",
+                JSONObject().apply {
+                    put("responseModalities", JSONArray().put("IMAGE").put("TEXT"))
+                }
+            )
+        }
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val jsonResp = executeImageJson(request)
+        val candidates = jsonResp.optJSONArray("candidates")
+            ?: throw IllegalStateException("Gemini image response missing candidates")
+        for (i in 0 until candidates.length()) {
+            val parts = candidates.optJSONObject(i)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?: continue
+            for (j in 0 until parts.length()) {
+                val part = parts.optJSONObject(j) ?: continue
+                val inline = part.optJSONObject("inlineData") ?: part.optJSONObject("inline_data")
+                val data = inline?.optString("data").orEmpty()
+                if (data.isNotBlank()) {
+                    return Base64.decode(data, Base64.DEFAULT)
+                }
+            }
+        }
+        throw IllegalStateException("Gemini $model returned no inline image data")
+    }
+
+    private fun executeImagenPredict(prompt: String, apiKey: String, model: String): ByteArray {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:predict?key=$apiKey"
+        val body = JSONObject().apply {
+            put("instances", JSONArray().put(JSONObject().put("prompt", prompt)))
+            put(
+                "parameters",
+                JSONObject().apply {
+                    put("sampleCount", 1)
+                    put("aspectRatio", "16:9")
+                }
+            )
+        }
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val jsonResp = executeImageJson(request)
+        val predictions = jsonResp.optJSONArray("predictions")
+            ?: throw IllegalStateException("Imagen response missing predictions")
+        val encoded = predictions.optJSONObject(0)?.optString("bytesBase64Encoded").orEmpty()
+        if (encoded.isBlank()) throw IllegalStateException("Imagen $model returned empty bytes")
+        return Base64.decode(encoded, Base64.DEFAULT)
+    }
+
+    private fun generateImageWithOpenAi(prompt: String, apiKey: String): Result<ByteArray> {
+        val primary = runCatching {
+            executeOpenAiStyleImage(
+                url = "https://api.openai.com/v1/images/generations",
+                apiKey = apiKey,
+                model = "gpt-image-1",
+                prompt = prompt,
+                size = "1536x1024",
+                responseFormat = null
+            )
+        }
+        primary.getOrNull()?.let { return Result.success(it) }
+
+        val fallback = runCatching {
+            executeOpenAiStyleImage(
+                url = "https://api.openai.com/v1/images/generations",
+                apiKey = apiKey,
+                model = "dall-e-3",
+                prompt = prompt,
+                size = "1792x1024",
+                responseFormat = "b64_json"
+            )
+        }
+        return fallback.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { Result.failure(primary.exceptionOrNull() ?: it) }
+        )
+    }
+
+    private fun generateImageWithGrok(prompt: String, apiKey: String): Result<ByteArray> = runCatching {
+        executeOpenAiStyleImage(
+            url = "https://api.x.ai/v1/images/generations",
+            apiKey = apiKey,
+            model = "grok-2-image",
+            prompt = prompt,
+            size = null,
+            responseFormat = "b64_json"
+        )
+    }
+
+    private fun executeOpenAiStyleImage(
+        url: String,
+        apiKey: String,
+        model: String,
+        prompt: String,
+        size: String?,
+        responseFormat: String?
+    ): ByteArray {
+        val body = JSONObject().apply {
+            put("model", model)
+            put("prompt", prompt)
+            put("n", 1)
+            if (size != null) put("size", size)
+            if (responseFormat != null) put("response_format", responseFormat)
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $apiKey")
+            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val jsonResp = executeImageJson(request)
+        val first = jsonResp.optJSONArray("data")?.optJSONObject(0)
+            ?: throw IllegalStateException("Image response missing data")
+        val b64 = first.optString("b64_json").orEmpty()
+        if (b64.isNotBlank()) return Base64.decode(b64, Base64.DEFAULT)
+
+        val imageUrl = first.optString("url").orEmpty()
+        if (imageUrl.isNotBlank()) {
+            val downloadReq = Request.Builder().url(imageUrl).get().build()
+            imageHttpClient.newCall(downloadReq).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("Image download failed (${resp.code})")
+                }
+                return resp.body?.bytes() ?: throw IllegalStateException("Empty image download body")
+            }
+        }
+        throw IllegalStateException("Image response contained neither b64_json nor url")
+    }
+
+    private fun executeImageJson(request: Request): JSONObject {
+        imageHttpClient.newCall(request).execute().use { response ->
+            val responseBody = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Image API error (${response.code}): $responseBody")
+            }
+            return JSONObject(responseBody)
         }
     }
 

@@ -237,12 +237,58 @@ class WatchProgressPreferences @Inject constructor(
     }
 
     /**
+     * Get watch progress across any equivalent content IDs (e.g. IMDb and TMDB variants).
+     */
+    fun getProgressForContents(
+        contentIds: Set<String>,
+        profileId: Int = profileManager.activeProfileId.value
+    ): Flow<WatchProgress?> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return kotlinx.coroutines.flow.flowOf(null)
+        if (normalized.size == 1) return getProgress(normalized.first(), profileId)
+        return progressSnapshots(profileId).map { snapshot ->
+            val map = mergeWatchProgressBuckets(snapshot.recent, snapshot.archive)
+            val directMatches = normalized.mapNotNull { map[it] }
+            val candidates = if (directMatches.isNotEmpty()) {
+                directMatches
+            } else {
+                map.values.filter { it.contentId in normalized }
+            }
+            candidates.reduceOrNull { acc, entry ->
+                com.nuvio.tv.domain.model.pickPreferredWatchProgress(acc, entry)
+            }
+        }
+    }
+
+    /**
      * Get watch progress for a specific episode
      */
     fun getEpisodeProgress(contentId: String, season: Int, episode: Int, profileId: Int = profileManager.activeProfileId.value): Flow<WatchProgress?> {
         return progressSnapshots(profileId).map { snapshot ->
             val key = "${contentId}_s${season}e${episode}"
             snapshot.recent[key] ?: snapshot.archive[key]
+        }
+    }
+
+    /**
+     * Get watch progress for a specific episode across any equivalent content IDs.
+     */
+    fun getEpisodeProgressForContents(
+        contentIds: Set<String>,
+        season: Int,
+        episode: Int,
+        profileId: Int = profileManager.activeProfileId.value
+    ): Flow<WatchProgress?> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return kotlinx.coroutines.flow.flowOf(null)
+        if (normalized.size == 1) return getEpisodeProgress(normalized.first(), season, episode, profileId)
+        return progressSnapshots(profileId).map { snapshot ->
+            normalized.mapNotNull { cid ->
+                val key = "${cid}_s${season}e${episode}"
+                snapshot.recent[key] ?: snapshot.archive[key]
+            }.reduceOrNull { acc, entry ->
+                com.nuvio.tv.domain.model.pickPreferredWatchProgress(acc, entry)
+            }
         }
     }
 
@@ -255,6 +301,25 @@ class WatchProgressPreferences @Inject constructor(
             map.values
                 .filter { it.contentId == contentId && it.season != null && it.episode != null }
                 .associateBy { (it.season!! to it.episode!!) }
+        }
+    }
+
+    /**
+     * Get merged episode progress across all equivalent content IDs for a series
+     * (e.g. "tt1583607" and "tmdb:32294").
+     */
+    fun getAllEpisodeProgressForContents(
+        contentIds: Set<String>,
+        profileId: Int = profileManager.activeProfileId.value
+    ): Flow<Map<Pair<Int, Int>, WatchProgress>> {
+        val normalized = contentIds.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+        if (normalized.isEmpty()) return kotlinx.coroutines.flow.flowOf(emptyMap())
+        if (normalized.size == 1) return getAllEpisodeProgress(normalized.first(), profileId)
+        return progressSnapshots(profileId).map { snapshot ->
+            val map = mergeWatchProgressBuckets(snapshot.recent, snapshot.archive)
+            com.nuvio.tv.domain.model.mergeEpisodeProgressEntries(
+                map.values.filter { it.contentId in normalized && it.season != null && it.episode != null }
+            )
         }
     }
 

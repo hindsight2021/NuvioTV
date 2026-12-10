@@ -359,6 +359,83 @@ internal fun isMovieCatalogType(type: String?): Boolean {
     return t == "movie" || t == "film"
 }
 
+internal fun selectEagerAndLazyCatalogs(
+    catalogsToLoad: List<Pair<Addon, CatalogDescriptor>>,
+    catalogOrder: List<String>,
+    eagerCount: Int,
+    isGridLayout: Boolean,
+    separateMoviesTvEnabled: Boolean,
+    selectedHomeTab: HomeTab
+): Pair<List<Pair<Addon, CatalogDescriptor>>, List<Pair<Addon, CatalogDescriptor>>> {
+    val orderIndex: Map<String, Int> = catalogOrder
+        .withIndex()
+        .associate { (index, key) -> key to index }
+
+    val sorted = catalogsToLoad
+        .withIndex()
+        .sortedWith(
+            compareBy<IndexedValue<Pair<Addon, CatalogDescriptor>>> { indexed ->
+                if (separateMoviesTvEnabled) {
+                    val apiType = indexed.value.second.apiType
+                    val matchesTab = when (selectedHomeTab) {
+                        HomeTab.TV_SHOWS -> isTvCatalogType(apiType)
+                        HomeTab.MOVIES -> isMovieCatalogType(apiType)
+                    }
+                    if (matchesTab) 0 else 1
+                } else {
+                    0
+                }
+            }
+                .thenBy { indexed ->
+                    val (addon, catalog) = indexed.value
+                    val key = "${addon.id}_${catalog.apiType}_${catalog.id}"
+                    orderIndex[key] ?: Int.MAX_VALUE
+                }
+                .thenBy { indexed -> indexed.index }
+        )
+        .map { it.value }
+
+    if (isGridLayout) {
+        return sorted to emptyList()
+    }
+
+    val safeEagerCount = eagerCount.coerceAtLeast(0)
+    return sorted.take(safeEagerCount) to sorted.drop(safeEagerCount)
+}
+
+internal fun selectPendingCatalogKeysForTab(
+    catalogOrder: List<String>,
+    pendingKeys: Set<String>,
+    catalogApiTypeByKey: Map<String, String>,
+    separateMoviesTvEnabled: Boolean,
+    selectedHomeTab: HomeTab,
+    limit: Int
+): List<String> {
+    if (limit <= 0 || pendingKeys.isEmpty()) return emptyList()
+
+    val orderedSet = LinkedHashSet<String>(pendingKeys.size)
+    for (key in catalogOrder) {
+        if (key in pendingKeys) orderedSet.add(key)
+    }
+    for (key in pendingKeys) {
+        orderedSet.add(key)
+    }
+
+    val filtered = if (separateMoviesTvEnabled) {
+        orderedSet.filter { key ->
+            val apiType = catalogApiTypeByKey[key] ?: return@filter false
+            when (selectedHomeTab) {
+                HomeTab.TV_SHOWS -> isTvCatalogType(apiType)
+                HomeTab.MOVIES -> isMovieCatalogType(apiType)
+            }
+        }
+    } else {
+        orderedSet.toList()
+    }
+
+    return filtered.take(limit)
+}
+
 private fun HomeViewModel.buildDefaultCatalogOrder(addons: List<Addon>): List<String> {
     val orderedKeys = mutableListOf<String>()
     val seenCatalogSignatures = mutableSetOf<String>()

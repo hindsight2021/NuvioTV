@@ -1,0 +1,481 @@
+package com.nuvio.tv.retrotv.ui
+
+import android.content.Context
+import android.media.AudioManager
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.nuvio.tv.R
+import com.nuvio.tv.retrotv.model.RetroAspectMode
+import com.nuvio.tv.retrotv.model.RetroChannelKind
+import com.nuvio.tv.retrotv.model.RetroPlayerSlot
+import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
+import com.nuvio.tv.retrotv.ui.crt.CrtTvFrame
+import com.nuvio.tv.retrotv.ui.crt.PartialDescramblerOverlay
+import com.nuvio.tv.retrotv.ui.fake.FakeChannelView
+import com.nuvio.tv.retrotv.ui.overlay.RetroGuideSlideOverlay
+import com.nuvio.tv.retrotv.ui.overlay.RetroPhosphorOsd
+import com.nuvio.tv.retrotv.ui.overlay.RetroQuickBarOverlay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Full-screen 1990s Retro CRT Television experience.
+ *
+ * Completely isolated from Nuvio's main PlayerScreen, Continue Watching, Trakt, and Simkl.
+ * Releases 100% of decoders, AudioTracks, and coroutines on exit.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun RetroTvScreen(
+    initialChannelQuery: String? = null,
+    onNavigateBack: () -> Unit,
+    viewModel: RetroTvViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+    val scope = rememberCoroutineScope()
+    val rootFocusRequester = remember { FocusRequester() }
+    val guideButtonFocusRequester = remember { FocusRequester() }
+    val powerAnim = remember { Animatable(0f) }
+    var isPoweringOff by remember { mutableStateOf(false) }
+    var tvPanelFocused by remember { mutableStateOf(false) }
+
+    // Internal Retro TV speaker volume ONLY (never modifies real TV, Shield TV, or Nuvio system volume!)
+    var showVolumeBar by remember { mutableStateOf(false) }
+    var volumeBarHideJob by remember { mutableStateOf<Job?>(null) }
+
+    fun adjustRetroVol(delta: Float) {
+        viewModel.adjustRetroVolume(delta)
+        showVolumeBar = true
+        volumeBarHideJob?.cancel()
+        volumeBarHideJob = scope.launch {
+            delay(2_400L)
+            showVolumeBar = false
+        }
+    }
+
+    fun toggleRetroMute() {
+        viewModel.toggleRetroMute()
+        showVolumeBar = true
+        volumeBarHideJob?.cancel()
+        volumeBarHideJob = scope.launch {
+            delay(2_400L)
+            showVolumeBar = false
+        }
+    }
+
+    fun focusScreenRoot() {
+        tvPanelFocused = false
+        if (viewModel.uiState.value.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
+    // Start Retro TV session + CRT tube power-on bloom
+    LaunchedEffect(Unit) {
+        viewModel.onSessionStart(initialChannelQuery)
+        powerAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
+        )
+        if (viewModel.uiState.value.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
+    // Reclaim focus whenever overlays close
+    LaunchedEffect(uiState.showQuickBar, uiState.showGuideOverlay, uiState.activeChannel.kind) {
+        if (!uiState.showQuickBar &&
+            !uiState.showGuideOverlay &&
+            !tvPanelFocused &&
+            uiState.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE
+        ) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
+    }
+
+    // Guaranteed full cleanup on exit (zero lingering decoders/RAM/audio)
+    DisposableEffect(Unit) {
+        onDispose {
+            volumeBarHideJob?.cancel()
+            viewModel.onSessionStop()
+        }
+    }
+
+    fun triggerPowerOffAndExit() {
+        if (isPoweringOff) return
+        isPoweringOff = true
+        viewModel.playPowerOffSound()
+        scope.launch {
+            powerAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+            )
+            viewModel.onSessionStop()
+            onNavigateBack()
+        }
+    }
+
+    BackHandler(enabled = true) {
+        when {
+            uiState.showGuideOverlay || uiState.showQuickBar -> {
+                viewModel.dismissOverlays()
+                focusScreenRoot()
+            }
+            tvPanelFocused -> focusScreenRoot()
+            else -> triggerPowerOffAndExit()
+        }
+    }
+
+    val overlayOwnsDpad = uiState.showGuideOverlay || uiState.showQuickBar || tvPanelFocused
+    val isInteractivePrevueChannel =
+        uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
+    val isInteractiveRobotChannel =
+        (uiState.activeChannel.kind == RetroChannelKind.ROBOT_VACUUM ||
+            uiState.activeChannel.kind == RetroChannelKind.HIDDEN_100) && !overlayOwnsDpad
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(rootFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown || isPoweringOff) return@onPreviewKeyEvent false
+                val code = keyEvent.nativeKeyEvent.keyCode
+
+                // Hardware Channel +/- and Volume +/- buttons ALWAYS update the TV set & rotary dials!
+                when (code) {
+                    KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+                        viewModel.flipChannel(+1)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                        viewModel.flipChannel(-1)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_VOLUME_UP -> {
+                        adjustRetroVol(+0.08f)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                        adjustRetroVol(-0.08f)
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE -> {
+                        toggleRetroMute()
+                        return@onPreviewKeyEvent true
+                    }
+                    KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
+                        tvPanelFocused = false
+                        viewModel.toggleQuickBar()
+                        return@onPreviewKeyEvent true
+                    }
+                }
+
+                // Direct 0–9 numeric channel entry
+                val digit = keyCodeToDigit(code)
+                if (digit != null) {
+                    viewModel.onDigitPressed(digit)
+                    return@onPreviewKeyEvent true
+                }
+
+                // When an overlay, the physical TV control panel, or interactive CH 01 Guide / CH 66 Robot Control is active
+                if (overlayOwnsDpad || isInteractivePrevueChannel || isInteractiveRobotChannel) {
+                    if (uiState.showGuideOverlay && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        viewModel.dismissOverlays()
+                        focusScreenRoot()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (isInteractivePrevueChannel) {
+                        if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            viewModel.toggleGuideOverlay()
+                            return@onPreviewKeyEvent true
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                            tvPanelFocused = true
+                            runCatching { guideButtonFocusRequester.requestFocus() }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    if (isInteractiveRobotChannel) {
+                        if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                            viewModel.flipChannel(+1)
+                            return@onPreviewKeyEvent true
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                            viewModel.flipChannel(-1)
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    return@onPreviewKeyEvent false
+                }
+
+                // Primary 90s TV remote controls
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        viewModel.flipChannel(+1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        viewModel.flipChannel(-1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        viewModel.toggleGuideOverlay()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        // Move focus naturally right onto the top-right Back to Guide button & TV rotary dials!
+                        tvPanelFocused = true
+                        runCatching { guideButtonFocusRequester.requestFocus() }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        viewModel.toggleQuickBar()
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
+        CrtTvFrame(
+            preset = uiState.settings.crtPreset,
+            aspectMode = uiState.settings.aspectMode,
+            powerProgress = powerAnim.value,
+            isHoliday = uiState.isHolidayActive,
+            channelFormatted = uiState.activeChannel.formattedNumber,
+            channelNumber = uiState.activeChannel.number,
+            volumeFraction = uiState.retroVolume,
+            isMuted = uiState.isRetroMuted,
+            guideFocusRequester = guideButtonFocusRequester,
+            onOpenGuide = {
+                tvPanelFocused = false
+                viewModel.toggleGuideOverlay()
+            },
+            onChannelUp = { viewModel.flipChannel(+1) },
+            onChannelDown = { viewModel.flipChannel(-1) },
+            onVolumeUp = { adjustRetroVol(+0.08f) },
+            onVolumeDown = { adjustRetroVol(-0.08f) },
+            onExitPanelLeft = { focusScreenRoot() },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Dual-slot TextureView ExoPlayers stay mounted for zero-delay swaps even off fake channels
+                if (uiState.playersReady) {
+                    RetroSlotPlayerView(
+                        player = viewModel.playerPool.peekPlayer(RetroPlayerSlot.SLOT_A),
+                        visible = !uiState.activeChannel.isFakeChannel && uiState.activeSlot == RetroPlayerSlot.SLOT_A,
+                        aspectMode = uiState.settings.aspectMode
+                    )
+                    RetroSlotPlayerView(
+                        player = viewModel.playerPool.peekPlayer(RetroPlayerSlot.SLOT_B),
+                        visible = !uiState.activeChannel.isFakeChannel && uiState.activeSlot == RetroPlayerSlot.SLOT_B,
+                        aspectMode = uiState.settings.aspectMode
+                    )
+                }
+
+                // Mostly-decoded 90s cable-box descrambler overlay for Skinemax (CH 37)
+                if (!uiState.activeChannel.isFakeChannel && uiState.activeChannel.hasScrambledOverlay) {
+                    PartialDescramblerOverlay(modifier = Modifier.fillMaxSize())
+                }
+
+                // Procedural fake & utility channels (SMPTE, Live Weather Network 94, Prevue, Snow, VCR)
+                if (uiState.activeChannel.isFakeChannel) {
+                    FakeChannelView(
+                        channel = uiState.activeChannel,
+                        allChannels = uiState.channels,
+                        isHoliday = uiState.isHolidayActive,
+                        deadYoutubeIds = uiState.deadYoutubeIds,
+                        liveWeather = uiState.liveWeather,
+                        isWeatherHostSpeaking = uiState.isWeatherHostSpeaking,
+                        weeklyEvents = uiState.weeklyEvents,
+                        financeSnapshot = uiState.financeSnapshot,
+                        knnNews = uiState.knnNews,
+                        vacuumStatus = uiState.vacuumStatus,
+                        vacuumCommandMessage = uiState.vacuumCommandMessage,
+                        onDispatchVacuumCommand = viewModel::dispatchVacuumCommand,
+                        warRoomTelemetry = uiState.warRoomTelemetry,
+                        warRoomActionMessage = uiState.warRoomActionMessage,
+                        onExecuteWarRoomAction = viewModel::executeWarRoomAction,
+                        shouldGuideHoldFocus = !overlayOwnsDpad,
+                        onSelectChannel = { ch ->
+                            tvPanelFocused = false
+                            viewModel.tuneToChannel(ch)
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Global 1990s Environment Canada RED/YELLOW Weather Alert Crawl (renders on ANY channel every 5 min)
+                val alertBanner = uiState.globalWeatherAlertText
+                if (!alertBanner.isNullOrBlank()) {
+                    val isWarn = uiState.globalWeatherAlertIsWarning
+                    val bgColor = if (isWarn) Color(0xFFC62828) else Color(0xFFFBC02D)
+                    val fgColor = if (isWarn) Color.White else Color(0xFF111827)
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxSize()
+                            .let { Modifier.align(Alignment.TopCenter) }
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = " ⚠ $alertBanner   ★   $alertBanner ",
+                            color = fgColor,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                            fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(bgColor)
+                                .border(2.dp, if (isWarn) Color(0xFFFFD54F) else Color(0xFFC62828))
+                                .basicMarquee(iterations = Int.MAX_VALUE)
+                        )
+                    }
+                }
+
+                // Instant analog static snow & v-sync roll burst during channel switches
+                CrtStaticSnowOverlay(
+                    intensity = uiState.staticIntensity,
+                    showVSyncRoll = uiState.showVSyncRoll,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Authentic 1990s phosphor-green OSD + RETRO VOLUME bar
+                RetroPhosphorOsd(
+                    channel = uiState.activeChannel,
+                    slot = uiState.broadcastSlot,
+                    numericBuffer = uiState.numericBuffer,
+                    visible = uiState.showOsd && !uiState.showGuideOverlay,
+                    isTuning = uiState.isTuning,
+                    isHoliday = uiState.isHolidayActive,
+                    volumeFraction = uiState.retroVolume,
+                    isMuted = uiState.isRetroMuted,
+                    showVolumeBar = showVolumeBar,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        // Slide-out 90s Prevue TV Guide Overlay (DPAD_LEFT or Back to Guide button)
+        RetroGuideSlideOverlay(
+            visible = uiState.showGuideOverlay,
+            channels = uiState.channels,
+            currentChannelNumber = uiState.activeChannel.number,
+            isHolidayActive = uiState.isHolidayActive,
+            deadYoutubeIds = uiState.deadYoutubeIds,
+            onSelectChannel = { ch ->
+                tvPanelFocused = false
+                viewModel.tuneToChannel(ch)
+            },
+            modifier = Modifier.align(Alignment.CenterStart)
+        )
+
+        // Bottom Retro Quick Control Bar (DPAD_CENTER / OK)
+        RetroQuickBarOverlay(
+            visible = uiState.showQuickBar,
+            channel = uiState.activeChannel,
+            settings = uiState.settings,
+            isHolidayActive = uiState.isHolidayActive,
+            onOpenGuide = { viewModel.toggleGuideOverlay() },
+            onSkipClip = { viewModel.skipCurrentClip() },
+            onCycleCrtPreset = { viewModel.cycleCrtPreset() },
+            onToggleAspect = { viewModel.toggleAspectMode() },
+            onCycleSeasonMode = { viewModel.cycleSeasonMode() },
+            onToggleSfx = { viewModel.toggleSoundEffects() },
+            onToggleHum = { viewModel.toggleCrtHum() },
+            onRecallLastChannel = { viewModel.recallLastChannel() },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun RetroSlotPlayerView(
+    player: androidx.media3.exoplayer.ExoPlayer?,
+    visible: Boolean,
+    aspectMode: RetroAspectMode
+) {
+    if (player == null) return
+    val resizeMode = if (aspectMode == RetroAspectMode.CRT_4_3) {
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    } else {
+        AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+    AndroidView(
+        factory = { ctx ->
+            (LayoutInflater.from(ctx).inflate(R.layout.retro_tv_player_view, null) as PlayerView).apply {
+                this.player = player
+                this.resizeMode = resizeMode
+                this.useController = false
+                this.keepScreenOn = true
+            }
+        },
+        update = { view ->
+            if (view.player !== player) {
+                view.player = player
+            }
+            if (view.resizeMode != resizeMode) {
+                view.resizeMode = resizeMode
+            }
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = if (visible) 1f else 0f }
+    )
+}
+
+private fun keyCodeToDigit(keyCode: Int): Int? = when (keyCode) {
+    KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> 0
+    KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> 1
+    KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> 2
+    KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> 3
+    KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> 4
+    KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> 5
+    KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_NUMPAD_6 -> 6
+    KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_NUMPAD_7 -> 7
+    KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_NUMPAD_8 -> 8
+    KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_NUMPAD_9 -> 9
+    else -> null
+}

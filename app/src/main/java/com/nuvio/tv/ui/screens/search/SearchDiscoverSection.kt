@@ -73,6 +73,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.core.tmdb.ChristmasMovieSort
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.GridContentCard
@@ -105,11 +106,16 @@ internal fun DiscoverSection(
     onSelectType: (String) -> Unit,
     onSelectCatalog: (String) -> Unit,
     onSelectGenre: (String?) -> Unit,
+    onSelectChristmasSort: (ChristmasMovieSort) -> Unit = {},
     onLoadMore: () -> Unit,
     onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val selectedCatalog = uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }
+    val christmasCatalog = remember(uiState.discoverCatalogs) {
+        uiState.discoverCatalogs.firstOrNull { it.isChristmasCatalog }
+    }
+    val isChristmasSelected = selectedCatalog?.isChristmasCatalog == true
     val filteredCatalogs = uiState.discoverCatalogs.filter { it.type == uiState.selectedDiscoverType }
     val genres = selectedCatalog?.genres.orEmpty()
     var expandedPicker by remember { mutableStateOf<String?>(null) }
@@ -122,12 +128,18 @@ internal fun DiscoverSection(
 
     val localContext = LocalContext.current
     fun localizedTypeLabel(type: String): String = localizedContentType(localContext, type)
+    fun localizedChristmasSortLabel(sort: ChristmasMovieSort): String = when (sort) {
+        ChristmasMovieSort.RECENTLY_RELEASED -> localContext.getString(R.string.discover_christmas_sort_recent)
+        ChristmasMovieSort.MOST_POPULAR -> localContext.getString(R.string.discover_christmas_sort_popular)
+        ChristmasMovieSort.TOP_RATED -> localContext.getString(R.string.discover_christmas_sort_top_rated)
+    }
 
     val availableTypes = remember(uiState.discoverCatalogs) {
         uiState.discoverCatalogs.map { it.type }.distinct()
     }
     val selectedTypeLabel = localizedTypeLabel(uiState.selectedDiscoverType)
     val selectedCatalogLabel = selectedCatalog?.catalogName ?: stringResource(R.string.discover_select_catalog)
+    val selectedChristmasSortLabel = localizedChristmasSortLabel(uiState.selectedDiscoverChristmasSort)
     val selectedGenreLabel = uiState.selectedDiscoverGenre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.discover_genre_default)
 
     Column(
@@ -136,11 +148,68 @@ internal fun DiscoverSection(
             .padding(horizontal = NuvioTheme.spacing.xxxl),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
-        Text(
-            text = stringResource(R.string.discover_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.discover_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
+            )
+
+            if (christmasCatalog != null) {
+                val activeBorder = Color(0xFFE5B84B)
+                val activeBg = Color(0xFF1A3A2A)
+                val idleBg = Color(0xFF15241D)
+                Card(
+                    onClick = {
+                        expandedPicker = null
+                        onSelectCatalog(christmasCatalog.key)
+                    },
+                    modifier = Modifier.then(
+                        if (blockFilterFocus) Modifier.focusProperties { canFocus = false }
+                        else Modifier
+                    ),
+                    shape = CardDefaults.shape(shape = RoundedCornerShape(20.dp)),
+                    colors = CardDefaults.colors(
+                        containerColor = if (isChristmasSelected) activeBg else idleBg,
+                        focusedContainerColor = Color(0xFF234D38)
+                    ),
+                    border = CardDefaults.border(
+                        border = Border(
+                            border = BorderStroke(
+                                width = if (isChristmasSelected) 1.5.dp else 1.dp,
+                                color = if (isChristmasSelected) activeBorder else Color(0xFF2E5A44)
+                            ),
+                            shape = RoundedCornerShape(20.dp)
+                        ),
+                        focusedBorder = Border(
+                            border = BorderStroke(2.dp, activeBorder),
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                    ),
+                    scale = CardDefaults.scale(focusedScale = 1.03f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "\uD83C\uDF84",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.discover_christmas_movies),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isChristmasSelected) Color(0xFFFFE49E) else NuvioTheme.colors.TextPrimary
+                        )
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -184,6 +253,27 @@ internal fun DiscoverSection(
                 blockFocus = blockFilterFocus
             )
 
+            if (isChristmasSelected) {
+                DiscoverDropdownPicker(
+                    modifier = Modifier.weight(1f),
+                    title = stringResource(R.string.discover_filter_sort),
+                    value = selectedChristmasSortLabel,
+                    selectedValue = uiState.selectedDiscoverChristmasSort.id,
+                    expanded = expandedPicker == "christmas_sort",
+                    options = ChristmasMovieSort.entries.map { sort ->
+                        DiscoverOption(localizedChristmasSortLabel(sort), sort.id)
+                    },
+                    onExpandedChange = { shouldExpand ->
+                        expandedPicker = if (shouldExpand) "christmas_sort" else null
+                    },
+                    onSelect = { option ->
+                        onSelectChristmasSort(ChristmasMovieSort.fromId(option.value))
+                        expandedPicker = null
+                    },
+                    blockFocus = blockFilterFocus
+                )
+            }
+
             DiscoverDropdownPicker(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.discover_filter_genre),
@@ -212,6 +302,9 @@ internal fun DiscoverSection(
                     localizedTypeLabel(catalog.type)
                         .takeIf { it.isNotEmpty() }
                         ?.let(::add)
+                }
+                if (catalog.isChristmasCatalog) {
+                    add(selectedChristmasSortLabel)
                 }
                 uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
             }
@@ -262,7 +355,7 @@ internal fun DiscoverSection(
                     onItemLongPress = { item ->
                         onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
                     },
-                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}"
+                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverChristmasSort.id}|${uiState.selectedDiscoverGenre}"
                 )
                 }
             }

@@ -79,6 +79,22 @@ internal fun HomeViewModel.observeLocalMediaPipeline() {
     }
 }
 
+internal fun HomeViewModel.loadNewReleasesDailyPipeline(forceRefresh: Boolean = false) {
+    val service = newReleasesCatalogService ?: return
+    viewModelScope.launch {
+        val cached = withContext(Dispatchers.IO) { service.getCachedRow() }
+        if (cached != null && newReleasesRow == null) {
+            newReleasesRow = cached
+            scheduleUpdateCatalogRows()
+        }
+        val fresh = service.getOrRefreshDailyRow(forceRefresh = forceRefresh)
+        if (fresh != null && fresh != newReleasesRow) {
+            newReleasesRow = fresh
+            scheduleUpdateCatalogRows()
+        }
+    }
+}
+
 internal fun HomeViewModel.loadHomeCatalogOrderPreferencePipeline() {
     viewModelScope.launch {
         layoutPreferenceDataStore.homeCatalogOrderKeys.collectLatest { keys ->
@@ -142,6 +158,9 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
                     _enrichedPreviews.value = emptyMap()
                     _lastEnrichedPreview.value = null
                     clearEnrichmentFailures()
+                    if (languageChanged) {
+                        loadNewReleasesDailyPipeline(forceRefresh = false)
+                    }
                 }
                 scheduleUpdateCatalogRows()
             }
@@ -181,6 +200,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
     activeCatalogLoadSignature = signature
     catalogsLoadInProgress = true
+    loadNewReleasesDailyPipeline(forceRefresh = forceReload)
     // A full load leaves every catalog fresh, so the next return to Home has nothing to do.
     lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
     catalogLoadGeneration += 1
@@ -321,9 +341,25 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         if (!_uiState.value.layoutPreferencesReady) {
             _uiState.first { it.layoutPreferencesReady }
         }
+        val separateTabs = runCatching {
+            withTimeoutOrNull(150L) { layoutPreferenceDataStore.separateMoviesTvEnabled.first() }
+        }.getOrNull() ?: _uiState.value.separateMoviesTvEnabled
+        val activeTab = runCatching {
+            withTimeoutOrNull(150L) { layoutPreferenceDataStore.selectedHomeTab.first() }
+        }.getOrNull()?.let { tabStr ->
+            if (tabStr.equals("movies", ignoreCase = true)) HomeTab.MOVIES else HomeTab.TV_SHOWS
+        } ?: _uiState.value.selectedHomeTab
+
         val isGridLayout = _uiState.value.homeLayout == HomeLayout.GRID
-        val eagerHomeCatalogs = if (isGridLayout) catalogsToLoad else catalogsToLoad.take(eagerCatalogLoadCount)
-        val lazyHomeCatalogs = if (isGridLayout) emptyList() else catalogsToLoad.drop(eagerCatalogLoadCount)
+        val catalogOrderSnapshot = synchronized(catalogStateLock) { catalogOrder.toList() }
+        val (eagerHomeCatalogs, lazyHomeCatalogs) = selectEagerAndLazyCatalogs(
+            catalogsToLoad = catalogsToLoad,
+            catalogOrder = catalogOrderSnapshot,
+            eagerCount = eagerCatalogLoadCount,
+            isGridLayout = isGridLayout,
+            separateMoviesTvEnabled = separateTabs,
+            selectedHomeTab = activeTab
+        )
 
         // Build placeholder descriptors for lazy catalogs
         synchronized(catalogStateLock) {
@@ -459,94 +495,91 @@ internal fun HomeViewModel.loadCatalogPipeline(
 ) {
     val loadJob = viewModelScope.launch {
         var hasCountedCompletion = false
-        catalogLoadSemaphore.withPermit {
-            if (generation != catalogLoadGeneration) return@withPermit
-            val supportsSkip = catalog.supportsExtra("skip")
-            val skipStep = catalog.skipStep()
-            Log.d(
-                HomeViewModel.TAG,
-                "Loading home catalog addonId=${addon.id} addonName=${addon.name} type=${catalog.apiType} catalogId=${catalog.id} catalogName=${catalog.name} supportsSkip=$supportsSkip skipStep=$skipStep"
-            )
-            catalogRepository.getCatalog(
-                addonBaseUrl = addon.baseUrl,
-                addonId = addon.id,
-                addonName = addon.displayName,
-                catalogId = catalog.id,
-                catalogName = catalog.name,
-                type = catalog.apiType,
-                skip = 0,
-                skipStep = skipStep,
-                supportsSkip = supportsSkip
-            ).collect { result ->
-                if (generation != catalogLoadGeneration) return@collect
-                when (result) {
-                    is NetworkResult.Success -> {
-                        val key = catalogKey(
-                            addonId = addon.id,
-                            type = catalog.apiType,
-                            catalogId = catalog.id
-                        )
-                        if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser)) {
-                            replaceCatalogRow(key, result.data)
-                        }
-                        // Remove placeholder descriptor now that real data is available
-                        synchronized(catalogStateLock) {
-                            placeholderDescriptors.removeAll { it.catalogKey == key }
-                        }
-                        if (!hasCountedCompletion) {
-                            pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
-                            hasCountedCompletion = true
-                        }
-                        Log.d(
-                            HomeViewModel.TAG,
-                            "Home catalog loaded addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} items=${result.data.items.size} pending=$pendingCatalogLoads"
-                        )
-                        if (pendingCatalogLoads == 0) {
-                            catalogsLoadInProgress = false
-                        }
-                        // Batch updates: only trigger a UI rebuild when all
-                        // eager catalogs have completed, or let the debounce
-                        // in scheduleUpdateCatalogRows coalesce intermediate
-                        // arrivals.  When pending == 0 we always flush.
-                        if (pendingCatalogLoads == 0) {
-                            scheduleUpdateCatalogRows()
-                        } else if (!hasRenderedFirstCatalog) {
-                            // First content arriving — show it quickly so the
-                            // user sees something beyond placeholders.
+        try {
+            catalogLoadSemaphore.withPermit {
+                if (generation != catalogLoadGeneration) return@withPermit
+                val supportsSkip = catalog.supportsExtra("skip")
+                val skipStep = catalog.skipStep()
+                Log.d(
+                    HomeViewModel.TAG,
+                    "Loading home catalog addonId=${addon.id} addonName=${addon.name} type=${catalog.apiType} catalogId=${catalog.id} catalogName=${catalog.name} supportsSkip=$supportsSkip skipStep=$skipStep"
+                )
+                catalogRepository.getCatalog(
+                    addonBaseUrl = addon.baseUrl,
+                    addonId = addon.id,
+                    addonName = addon.displayName,
+                    catalogId = catalog.id,
+                    catalogName = catalog.name,
+                    type = catalog.apiType,
+                    skip = 0,
+                    skipStep = skipStep,
+                    supportsSkip = supportsSkip
+                ).collect { result ->
+                    if (generation != catalogLoadGeneration) return@collect
+                    when (result) {
+                        is NetworkResult.Success -> {
+                            val key = catalogKey(
+                                addonId = addon.id,
+                                type = catalog.apiType,
+                                catalogId = catalog.id
+                            )
+                            if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser)) {
+                                replaceCatalogRow(key, result.data)
+                            }
+                            // Remove placeholder descriptor now that real data is available
+                            synchronized(catalogStateLock) {
+                                placeholderDescriptors.removeAll { it.catalogKey == key }
+                            }
+                            if (!hasCountedCompletion) {
+                                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                                hasCountedCompletion = true
+                            }
+                            Log.d(
+                                HomeViewModel.TAG,
+                                "Home catalog loaded addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} items=${result.data.items.size} pending=$pendingCatalogLoads"
+                            )
+                            if (pendingCatalogLoads == 0) {
+                                catalogsLoadInProgress = false
+                            }
+                            // Always schedule a debounced UI update as each catalog finishes
+                            // so fast rows render immediately instead of waiting behind slow
+                            // or timed-out addons.
                             scheduleUpdateCatalogRows()
                         }
-                        // Otherwise, let the next completion or the final
-                        // pendingCatalogLoads==0 trigger the update.
-                    }
-                    is NetworkResult.Error -> {
-                        val errorKey = catalogKey(
-                            addonId = addon.id,
-                            type = catalog.apiType,
-                            catalogId = catalog.id
-                        )
-                        // Remove placeholder on error so it doesn't show forever
-                        synchronized(catalogStateLock) {
-                            placeholderDescriptors.removeAll { it.catalogKey == errorKey }
-                        }
-                        if (!hasCountedCompletion) {
-                            pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
-                            hasCountedCompletion = true
-                        }
-                        Log.w(
-                            HomeViewModel.TAG,
-                            "Home catalog failed addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} code=${result.code} message=${result.message}"
-                        )
-                        if (pendingCatalogLoads == 0) {
-                            catalogsLoadInProgress = false
-                        }
-                        // Same batching logic as success path.
-                        if (pendingCatalogLoads == 0 || !hasRenderedFirstCatalog) {
+                        is NetworkResult.Error -> {
+                            val errorKey = catalogKey(
+                                addonId = addon.id,
+                                type = catalog.apiType,
+                                catalogId = catalog.id
+                            )
+                            // Remove placeholder on error so it doesn't show forever
+                            synchronized(catalogStateLock) {
+                                placeholderDescriptors.removeAll { it.catalogKey == errorKey }
+                            }
+                            if (!hasCountedCompletion) {
+                                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                                hasCountedCompletion = true
+                            }
+                            Log.w(
+                                HomeViewModel.TAG,
+                                "Home catalog failed addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} code=${result.code} message=${result.message}"
+                            )
+                            if (pendingCatalogLoads == 0) {
+                                catalogsLoadInProgress = false
+                            }
                             scheduleUpdateCatalogRows()
                         }
+                        NetworkResult.Loading -> {
+                            /* Handled by individual row */
+                        }
                     }
-                    NetworkResult.Loading -> {
-                        /* Handled by individual row */
-                    }
+                }
+            }
+        } finally {
+            if (!hasCountedCompletion && generation == catalogLoadGeneration) {
+                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                if (pendingCatalogLoads == 0) {
+                    catalogsLoadInProgress = false
                 }
             }
         }
@@ -869,6 +902,15 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                     if (matchesTab) {
                         add(HomeRow.Catalog(localRow))
                     }
+                }
+            }
+
+            // Daily "New Releases" TV shows row: situated directly below Continue Watching
+            // and directly above Simkl Plan to Watch / catalog rows.
+            newReleasesRow?.takeIf { it.items.isNotEmpty() }?.let { freshRow ->
+                val matchesTab = !separateMoviesTvEnabled || selectedHomeTab == HomeTab.TV_SHOWS
+                if (matchesTab && freshRow.legacyKey() !in disabledHomeCatalogKeys) {
+                    add(HomeRow.Catalog(freshRow))
                 }
             }
 

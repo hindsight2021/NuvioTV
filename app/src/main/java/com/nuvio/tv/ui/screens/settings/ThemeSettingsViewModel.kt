@@ -37,7 +37,8 @@ data class ThemeSettingsUiState(
     val amoledSurfacesMode: Boolean = false,
     val settingsUiStyle: SettingsUiStyle = SettingsUiStyle.CLASSIC,
     val availableSettingsUiStyles: List<SettingsUiStyle> = SettingsUiStyle.entries.toList(),
-    val appDimPercent: Int = ThemeDataStore.DEFAULT_APP_DIM_PERCENT
+    val appDimPercent: Int = ThemeDataStore.DEFAULT_APP_DIM_PERCENT,
+    val holidayThemeEnabled: Boolean = ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
 )
 
 sealed class ThemeSettingsEvent {
@@ -48,6 +49,7 @@ sealed class ThemeSettingsEvent {
     data class ToggleAmoledSurfacesMode(val enabled: Boolean) : ThemeSettingsEvent()
     data class SelectSettingsUiStyle(val style: SettingsUiStyle) : ThemeSettingsEvent()
     data class SelectAppDim(val percent: Int) : ThemeSettingsEvent()
+    data class ToggleHolidayTheme(val enabled: Boolean) : ThemeSettingsEvent()
     data object DismissAppIconFailure : ThemeSettingsEvent()
 }
 
@@ -144,6 +146,15 @@ class ThemeSettingsViewModel @Inject constructor(
                     }
                 }
         }
+        viewModelScope.launch {
+            themeDataStore.holidayThemeEnabled
+                .distinctUntilChanged()
+                .collectLatest { enabled ->
+                    _uiState.update { state ->
+                        if (state.holidayThemeEnabled == enabled) state else state.copy(holidayThemeEnabled = enabled)
+                    }
+                }
+        }
     }
 
     private fun currentTheme(): AppTheme {
@@ -159,6 +170,7 @@ class ThemeSettingsViewModel @Inject constructor(
             is ThemeSettingsEvent.ToggleAmoledSurfacesMode -> setAmoledSurfacesMode(event.enabled)
             is ThemeSettingsEvent.SelectSettingsUiStyle -> selectSettingsUiStyle(event.style)
             is ThemeSettingsEvent.SelectAppDim -> setAppDim(event.percent)
+            is ThemeSettingsEvent.ToggleHolidayTheme -> setHolidayThemeEnabled(event.enabled)
             ThemeSettingsEvent.DismissAppIconFailure -> appIconManager.clearFailure()
         }
     }
@@ -214,6 +226,13 @@ class ThemeSettingsViewModel @Inject constructor(
         if (_uiState.value.appDimPercent == percent) return
         viewModelScope.launch {
             themeDataStore.setAppDimPercent(percent)
+        }
+    }
+
+    private fun setHolidayThemeEnabled(enabled: Boolean) {
+        if (_uiState.value.holidayThemeEnabled == enabled) return
+        viewModelScope.launch {
+            themeDataStore.setHolidayThemeEnabled(enabled)
         }
     }
 }

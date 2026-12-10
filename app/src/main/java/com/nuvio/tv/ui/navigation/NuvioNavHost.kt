@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -95,7 +96,7 @@ private fun PlaybackNavHost(
             if (isStreamToPlayer(from, to) && isAutoPlayNav) {
                 EnterTransition.None
             } else {
-                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
+                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.quick))
             }
         },
         exitTransition = {
@@ -107,7 +108,7 @@ private fun PlaybackNavHost(
             if (isStreamToPlayer(from, to) && isAutoPlayNav) {
                 ExitTransition.None
             } else {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
+                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.quick))
             }
         },
         popEnterTransition = {
@@ -119,7 +120,7 @@ private fun PlaybackNavHost(
             if (isPlayerToStream(from, to) && isAutoPlayNav) {
                 EnterTransition.None
             } else {
-                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
+                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.quick))
             }
         },
         popExitTransition = {
@@ -131,7 +132,7 @@ private fun PlaybackNavHost(
             if (isPlayerToStream(from, to) && isAutoPlayNav) {
                 ExitTransition.None
             } else {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
+                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.quick))
             }
         }
     ) {
@@ -1040,6 +1041,8 @@ private fun PlaybackNavHost(
                     val returnToHomeOnBack = args?.getString("returnToHomeOnBack")
                         ?.toBooleanStrictOrNull() == true
                     if (exitReason != PlayerExitReason.StillWatchingPrompt && com.nuvio.tv.core.playlist.PlaylistManager.hasQueuedItem()) {
+                        val isRandom = com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
+                        com.nuvio.tv.core.playlist.PlaylistManager.markQueuedTransitionInProgress()
                         val queued = com.nuvio.tv.core.playlist.PlaylistManager.popNext()
                         if (queued != null) {
                             val resolvedVideoId = queued.videoId ?: if (queued.season != null && queued.episode != null) {
@@ -1050,24 +1053,26 @@ private fun PlaybackNavHost(
                             val resolvedContentType = if (queued.mediaType.isNotBlank()) queued.mediaType else "series"
                             val resolvedTitle = queued.seriesTitle ?: queued.title
                             val resolvedEpisodeName = if (queued.seriesTitle != null) queued.title else null
+                            val sameShow = queued.contentId == contentId
                             val route = Screen.Stream.createRoute(
                                 videoId = resolvedVideoId,
                                 contentType = resolvedContentType,
                                 title = resolvedTitle,
-                                poster = queued.thumbnail,
-                                backdrop = queued.thumbnail,
-                                logo = null,
+                                poster = queued.thumbnail ?: if (sameShow) args?.getString("poster") else null,
+                                backdrop = queued.thumbnail ?: if (sameShow) args?.getString("backdrop") else null,
+                                logo = if (sameShow) args?.getString("logo") else null,
                                 season = queued.season,
                                 episode = queued.episode,
                                 episodeName = resolvedEpisodeName,
                                 genres = null,
-                                year = null,
+                                year = if (sameShow) args?.getString("year") else null,
                                 contentId = queued.contentId.takeIf { it.isNotBlank() },
                                 contentName = resolvedTitle,
                                 runtime = null,
                                 returnToDetailOnBack = false,
                                 returnToHomeOnBack = true,
-                                profileId = args?.getString("profileId")?.toIntOrNull()
+                                profileId = args?.getString("profileId")?.toIntOrNull(),
+                                isRandomEpisode = isRandom
                             )
                             navController.navigate(route) {
                                 popUpTo(Screen.Player.route) { inclusive = true }
@@ -1394,21 +1399,13 @@ private fun PlaybackNavHost(
         }
 
         composable(Screen.LiveTv.route) {
-            com.nuvio.tv.ui.screens.livetv.LiveTvScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onPlayChannelStream = { channel ->
-                    val streamUrl = channel.streamUrl ?: return@LiveTvScreen
-                    navController.navigate(
-                        Screen.Player.createRoute(
-                            streamUrl = streamUrl,
-                            title = channel.name,
-                            contentName = channel.currentProgram.title,
-                            contentType = "live",
-                            poster = channel.currentProgram.posterUrl,
-                            backdrop = channel.currentProgram.backdropUrl,
-                            videoId = channel.id
-                        )
-                    )
+            com.nuvio.tv.retrotv.ui.RetroTvScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Screen.Home.route) {
+                            launchSingleTop = true
+                        }
+                    }
                 }
             )
         }
@@ -1436,6 +1433,28 @@ private fun PlaybackNavHost(
                         )
                     }
                 }
+            )
+        }
+
+        composable(Screen.Music.route) {
+            com.nuvio.tv.ui.screens.music.EclipseMusicScreen(
+                showBuiltInHeader = !hideBuiltInHeaders,
+                onOpenNowPlaying = { navController.navigate(Screen.NowPlaying.route) { launchSingleTop = true } },
+                onOpenDjMixer = { navController.navigate(Screen.DjMixer.route) { launchSingleTop = true } },
+                onOpenSettings = { navController.navigate(Screen.Settings.route) { launchSingleTop = true } }
+            )
+        }
+
+        composable(Screen.NowPlaying.route) {
+            com.nuvio.tv.ui.screens.music.NowPlayingScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDjMixer = { navController.navigate(Screen.DjMixer.route) { launchSingleTop = true } }
+            )
+        }
+
+        composable(Screen.DjMixer.route) {
+            com.nuvio.tv.ui.screens.music.DjMixerScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 

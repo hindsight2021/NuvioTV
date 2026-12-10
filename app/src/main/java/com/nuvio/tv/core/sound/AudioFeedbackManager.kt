@@ -6,6 +6,8 @@ import android.media.SoundPool
 import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.R
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 enum class ClickSoundProfile(val id: String, val displayName: String, val rawRes: Int) {
     APPLE_TV("appletv", "Apple TV Tactile", R.raw.sound_click_appletv),
@@ -33,23 +35,45 @@ object AudioFeedbackManager {
     const val PREF_PLAYBACK_SOUNDS_ENABLED = "sound_playback_sounds_enabled"
     const val PREF_CLICK_SOUND_PROFILE = "sound_click_profile"
 
+    private val audioExecutor: Executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "NuvioAudioFeedback").apply { isDaemon = true }
+    }
+
+    internal var executorOverrideForTesting: Executor? = null
+    internal var soundPlayerOverrideForTesting: ((Int, Float) -> Unit)? = null
+
+    private val activeExecutor: Executor
+        get() = executorOverrideForTesting ?: audioExecutor
+
+    private val poolLock = Any()
+    @Volatile
     private var soundPool: SoundPool? = null
     private val soundIdMap = mutableMapOf<Int, Int>()
+    @Volatile
     private var isLoaded = false
+    @Volatile
     private var lastNavSoundTimestamp = 0L
     private const val NAV_SOUND_MIN_INTERVAL_MS = 45L
 
-    @Synchronized
     fun init(context: Context) {
         if (soundPool != null) return
+        val appContext = context.applicationContext ?: context
+        activeExecutor.execute {
+            synchronized(poolLock) {
+                initLocked(appContext)
+            }
+        }
+    }
 
+    private fun initLocked(appContext: Context) {
+        if (soundPool != null) return
         try {
             val audioAttributes = AudioAttributes.Builder()
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .build()
 
-            soundPool = SoundPool.Builder()
+            val pool = SoundPool.Builder()
                 .setMaxStreams(5)
                 .setAudioAttributes(audioAttributes)
                 .build().apply {
@@ -71,11 +95,10 @@ object AudioFeedbackManager {
             )
 
             resList.forEach { resId ->
-                soundPool?.let { pool ->
-                    val sId = pool.load(context.applicationContext, resId, 1)
-                    soundIdMap[resId] = sId
-                }
+                val sId = pool.load(appContext, resId, 1)
+                soundIdMap[resId] = sId
             }
+            soundPool = pool
             Log.d(TAG, "AudioFeedbackManager initialized with SoundPool")
         } catch (e: Throwable) {
             Log.w(TAG, "Failed to initialize SoundPool: ${e.message}")
@@ -117,14 +140,33 @@ object AudioFeedbackManager {
     }
 
     private fun playSound(context: Context, rawRes: Int, volume: Float = 0.8f) {
-        if (soundPool == null) {
-            init(context)
-        }
-        val soundId = soundIdMap[rawRes] ?: return
-        try {
-            soundPool?.play(soundId, volume, volume, 1, 0, 1.0f)
-        } catch (e: Throwable) {
-            Log.w(TAG, "Error playing sound res $rawRes: ${e.message}")
+        val appContext = context.applicationContext ?: context
+        activeExecutor.execute {
+            val override = soundPlayerOverrideForTesting
+            if (override != null) {
+                try {
+                    override(rawRes, volume)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Error in sound player override for res $rawRes: ${e.message}")
+                }
+                return@execute
+            }
+
+            val pool: SoundPool?
+            val soundId: Int
+            synchronized(poolLock) {
+                if (soundPool == null) {
+                    initLocked(appContext)
+                }
+                pool = soundPool
+                soundId = soundIdMap[rawRes] ?: return@execute
+            }
+
+            try {
+                pool?.play(soundId, volume, volume, 1, 0, 1.0f)
+            } catch (e: Throwable) {
+                Log.w(TAG, "Error playing sound res $rawRes: ${e.message}")
+            }
         }
     }
 
@@ -175,11 +217,17 @@ object AudioFeedbackManager {
     }
 
     fun release() {
-        try {
-            soundPool?.release()
-            soundPool = null
-            soundIdMap.clear()
-            isLoaded = false
-        } catch (_: Throwable) {}
+        activeExecutor.execute {
+            synchronized(poolLock) {
+                try {
+                    soundPool?.release()
+                } catch (_: Throwable) {
+                } finally {
+                    soundPool = null
+                    soundIdMap.clear()
+                    isLoaded = false
+                }
+            }
+        }
     }
 }

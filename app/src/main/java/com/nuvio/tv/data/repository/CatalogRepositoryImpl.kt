@@ -12,6 +12,7 @@ import com.nuvio.tv.domain.repository.CatalogRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,7 +24,10 @@ class CatalogRepositoryImpl @Inject constructor(
 ) : CatalogRepository {
     companion object {
         private const val TAG = "CatalogRepository"
+        internal const val DEFAULT_CATALOG_FETCH_TIMEOUT_MS = 28_000L
     }
+
+    internal var catalogFetchTimeoutMs: Long = DEFAULT_CATALOG_FETCH_TIMEOUT_MS
 
     override fun getCatalog(
         addonBaseUrl: String,
@@ -45,7 +49,11 @@ class CatalogRepositoryImpl @Inject constructor(
             "Fetching catalog addonId=$addonId addonName=$addonName type=$type catalogId=$catalogId skip=$skip skipStep=$skipStep supportsSkip=$supportsSkip url=$url"
         )
 
-        when (val result = safeApiCall(context) { api.getCatalog(url) }) {
+        val result = withTimeoutOrNull(catalogFetchTimeoutMs) {
+            safeApiCall(context) { api.getCatalog(url) }
+        } ?: NetworkResult.Error(message = "Catalog request timed out after ${catalogFetchTimeoutMs / 1000}s")
+
+        when (result) {
             is NetworkResult.Success -> {
                 val rawItemCount = result.data.metas.size
                 val items = result.data.metas

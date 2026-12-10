@@ -1,0 +1,816 @@
+package com.nuvio.tv.retrotv.weather
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class RetroOutdoorWeather(
+    val condition: String = "Light Snow",
+    val tempC: Double = -1.5,
+    val tempF: Double = 29.3,
+    val feelsLikeC: Double = -5.0,
+    val dewPointC: Double? = -4.6,
+    val humidityPct: Int? = 78,
+    val pressureHpa: Double? = 1028.0,
+    val windKmh: Double = 9.0,
+    val windDir: String = "NE",
+    val windGustKmh: Double? = null,
+    val visibilityKm: Double? = 16.1,
+    val aqhi: Double? = 1.7,
+    val highC: Double? = 1.0,
+    val lowC: Double? = -6.0,
+    val normalHighC: Double? = 0.0,
+    val normalLowC: Double? = -10.0,
+    val dailyRainMm: Double = 0.0,
+    val weeklyRainMm: Double = 0.0,
+    val drivewayTempC: Double? = null
+)
+
+data class RetroIndoorZone(
+    val name: String,
+    val mode: String,
+    val tempC: Double,
+    val targetC: Double?,
+    val humidityPct: Int?
+)
+
+data class RetroIndoorClimate(
+    val tempC: Double = 23.0,
+    val humidityPct: Int = 32,
+    val zones: List<RetroIndoorZone> = emptyList()
+)
+
+data class RetroWeatherBrain(
+    val alertLevel: String = "NORMAL",
+    val confidencePct: Int = 80,
+    val storm1hPct: Int = 10,
+    val storm24hPct: Int = 25,
+    val storm48hPct: Int = 35,
+    val rain24hPct: Int = 40,
+    val lightning1hPct: Int = 0,
+    val lightning60km: Int = 0,
+    val ecccAlert: String = "No active Environment Canada alerts.",
+    val explanation: String = "",
+    val winterSummary: String = "",
+    val aiSynopsis: String = ""
+)
+
+data class RetroForecastDay(
+    val day: String,
+    val condition: String,
+    val conditionCode: String,
+    val highC: Double?,
+    val lowC: Double?,
+    val popPct: Int
+)
+
+data class RetroAstronomy(
+    val sunState: String = "below_horizon",
+    val sunrise: String = "7:53 AM",
+    val sunset: String = "4:44 PM",
+    val moonPhase: String = "Waning Crescent"
+)
+
+data class RetroLiveWeather(
+    val updatedAtSec: Long = 0L,
+    val live: Boolean = false,
+    val stationName: String = "THE WEATHER NETWORK '94 • LOCAL FORECAST",
+    val hostName: String = "Local Weather Desk",
+    val hostTitle: String = "24-Hour Broadcast",
+    val outdoor: RetroOutdoorWeather = RetroOutdoorWeather(),
+    val indoor: RetroIndoorClimate = RetroIndoorClimate(),
+    val weatherBrain: RetroWeatherBrain = RetroWeatherBrain(),
+    val astronomy: RetroAstronomy = RetroAstronomy(),
+    val dailyForecast: List<RetroForecastDay> = emptyList(),
+    val tickerItems: List<String> = emptyList(),
+    val hostSegments: List<String> = emptyList(),
+    val radarFrederictonUrl: String? = null,
+    val radarGuruUrls: List<String> = emptyList(),
+    val narrationUrl: String? = null,
+    val musicUrl: String? = null,
+    val musicTitle: String? = null
+)
+
+data class RetroEventItem(
+    val title: String,
+    val date: String,
+    val dayBanner: String,
+    val time: String,
+    val location: String,
+    val community: String,
+    val category: String,
+    val free: Boolean,
+    val family: Boolean,
+    val isWeekend: Boolean
+)
+
+data class RetroEventDay(
+    val date: String,
+    val dayBanner: String,
+    val isWeekend: Boolean,
+    val events: List<RetroEventItem>
+)
+
+data class RetroWeeklyEvents(
+    val live: Boolean = false,
+    val stationName: String = "CABLE 13 COMMUNITY BULLETIN BOARD",
+    val subtitle: String = "LOCAL WEEK & WEEKEND LISTINGS • 1990s TELETEXT",
+    val totalEvents: Int = 6,
+    val days: List<RetroEventDay> = genericDefaultDays(),
+    val tickerItems: List<String> = listOf(
+        "CABLE 13 COMMUNITY BULLETIN • LOCAL WEEK & WEEKEND LISTINGS",
+        "SATURDAY 8:00 AM: FARMERS MARKET AT MARKET SQUARE [FREE]",
+        "SUNDAY 1:30 PM: CLASSIC MATINEE AT CAPITOL THEATRE"
+    ),
+    val hostName: String = "Claire Arsenault",
+    val hostTitle: String = "Community Events Host",
+    val hostSegments: List<String> = listOf(
+        "Welcome to the Cable 13 Community Bulletin Board! Watch this week's rotating local listings."
+    ),
+    val narrationUrl: String? = null,
+    val musicUrl: String? = null,
+    val musicTitle: String? = null
+) {
+    companion object {
+        fun genericDefault(): RetroWeeklyEvents = RetroWeeklyEvents()
+
+        private fun genericDefaultDays(): List<RetroEventDay> = listOf(
+            RetroEventDay(
+                date = "THIS WEEK",
+                dayBanner = "TONIGHT • LOCAL BULLETIN",
+                isWeekend = false,
+                events = listOf(
+                    RetroEventItem("Friday Night VHS New Releases", "TONIGHT", "TONIGHT", "7:00 PM", "Neighborhood Video Store", "Downtown", "Movies", false, true, false),
+                    RetroEventItem("Community Trivia & Coffee Social", "TONIGHT", "TONIGHT", "7:30 PM", "Civic Centre Hall", "Local", "Community", true, true, false)
+                )
+            ),
+            RetroEventDay(
+                date = "SATURDAY",
+                dayBanner = "THIS WEEKEND • SATURDAY",
+                isWeekend = true,
+                events = listOf(
+                    RetroEventItem("Saturday Morning Farmers Market", "SAT", "THIS WEEKEND", "8:00 AM", "Market Square Pavilion", "Downtown", "Market", true, true, true),
+                    RetroEventItem("Retro Arcade & Pinball Tournament", "SAT", "THIS WEEKEND", "2:00 PM", "Main Street Arcade", "Midtown", "Gaming", false, true, true)
+                )
+            ),
+            RetroEventDay(
+                date = "SUNDAY",
+                dayBanner = "THIS WEEKEND • SUNDAY",
+                isWeekend = true,
+                events = listOf(
+                    RetroEventItem("Sunday Afternoon Classic Matinee", "SUN", "THIS WEEKEND", "1:30 PM", "Capitol Theatre", "Downtown", "Shows", false, true, true),
+                    RetroEventItem("Public Skating & Hot Chocolate", "SUN", "THIS WEEKEND", "4:00 PM", "Community Arena", "Parkside", "Sports", true, true, true)
+                )
+            )
+        )
+    }
+}
+
+data class RetroFinanceAccount(
+    val name: String,
+    val balance: Double,
+    val bucket: String,
+    val sharePct: Double
+)
+
+data class RetroFinancePoint(
+    val label: String,
+    val value: Double,
+    val savingsYtd: Double
+)
+
+data class RetroFinanceSummary(
+    val totalInvestments: Double = 124850.0,
+    val totalCashSavings: Double = 18420.0,
+    val totalAssets: Double = 143270.0,
+    val netWorth: Double = 143270.0,
+    val ytdIncome: Double = 84500.0,
+    val ytdExpense: Double = 61200.0,
+    val ytdSavings: Double = 23300.0,
+    val savingsRatePct: Double = 27.6,
+    val growthDelta: Double = 11420.0,
+    val growthPct: Double = 10.1
+)
+
+data class RetroFinanceSnapshot(
+    val live: Boolean = false,
+    val stationName: String = "CFN '94 • CABLE FINANCIAL NETWORK",
+    val sourceLabel: String = "1994 MARKET WATCH • SIMULATED WIRE",
+    val currency: String = "USD",
+    val summary: RetroFinanceSummary = RetroFinanceSummary(),
+    val accounts: List<RetroFinanceAccount> = listOf(
+        RetroFinanceAccount("S&P 500 Index Fund", 58400.0, "INVEST", 40.8),
+        RetroFinanceAccount("Blue Chip Growth RRSP", 39250.0, "INVEST", 27.4),
+        RetroFinanceAccount("Tech & Media Equities", 27200.0, "INVEST", 19.0),
+        RetroFinanceAccount("High-Interest Savings", 18420.0, "CASH", 12.8)
+    ),
+    val chartPoints: List<RetroFinancePoint> = listOf(
+        RetroFinancePoint("MAY", 113430.0, 9800.0),
+        RetroFinancePoint("JUN", 115200.0, 12100.0),
+        RetroFinancePoint("JUL", 114650.0, 14200.0),
+        RetroFinancePoint("AUG", 117900.0, 16500.0),
+        RetroFinancePoint("SEP", 119400.0, 18400.0),
+        RetroFinancePoint("OCT", 121800.0, 20100.0),
+        RetroFinancePoint("NOV", 123100.0, 21900.0),
+        RetroFinancePoint("DEC", 124850.0, 23300.0)
+    ),
+    val tickerItems: List<String> = listOf(
+        "CFN '94 MARKET WIRE • DJIA 3,842.10 ▲ +1.2% • NASDAQ 768.45 ▲ +0.9% • S&P 500 462.80 ▲ +0.7%",
+        "TECH MOVERS • MSFT ▲ +2.4% • IBM ▲ +1.1% • INTC ▲ +1.8% • SONY ▲ +0.9% • NINTENDO ▲ +1.5%",
+        "SAVINGS BENCHMARK • 5-YR GIC 6.75% • SAVINGS RATE 27.6% • PORTFOLIO +10.1% YTD"
+    ),
+    val hostName: String = "Gordon Vance",
+    val hostTitle: String = "Senior Markets Anchor",
+    val hostSegments: List<String> = listOf(
+        "Welcome to CFN '94, your 24-hour Cable Financial Network with live portfolio and market tracking."
+    ),
+    val narrationUrl: String? = null,
+    val musicUrl: String? = null,
+    val musicTitle: String? = null
+) {
+    companion object {
+        fun genericDefault(): RetroFinanceSnapshot = RetroFinanceSnapshot()
+    }
+}
+
+/**
+ * Fetches live Home Assistant weather, indoor climate, Environment Canada forecast,
+ * KCR Weather Brain ML outlook, live Doppler radar URLs, and Canadian meteorologist
+ * narration audio from the local LAN Nuvio bridge (CT 111 at 192.168.1.31:8080).
+ */
+@Singleton
+class RetroWeatherRepository @Inject constructor() {
+
+    companion object {
+        private const val TAG = "RetroWeatherRepo"
+        private const val LAN_BRIDGE_BASE = "http://192.168.1.31:8080"
+        private const val CACHE_TTL_MS = 55_000L
+    }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(2, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile
+    private var cached: RetroLiveWeather? = null
+    @Volatile
+    private var cachedAtMs: Long = 0L
+
+    @Volatile
+    private var cachedEvents: RetroWeeklyEvents? = null
+    @Volatile
+    private var cachedEventsAtMs: Long = 0L
+
+    @Volatile
+    private var cachedFinance: RetroFinanceSnapshot? = null
+    @Volatile
+    private var cachedFinanceAtMs: Long = 0L
+
+    suspend fun fetchWeeklyEvents(force: Boolean = false): RetroWeeklyEvents = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val hit = cachedEvents
+        if (!force && hit != null && (now - cachedEventsAtMs) < CACHE_TTL_MS) {
+            return@withContext hit
+        }
+        val req = Request.Builder()
+            .url("$LAN_BRIDGE_BASE/api/lan/retrotv/events")
+            .header("Accept", "application/json")
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body.string()
+                parseEventsPayload(JSONObject(body))
+            }
+        }.onFailure {
+            Log.d(TAG, "LAN Events unavailable, using generic 90s community bulletin: ${it.message}")
+        }.getOrNull()?.also { parsed ->
+            cachedEvents = parsed
+            cachedEventsAtMs = System.currentTimeMillis()
+        } ?: hit ?: RetroWeeklyEvents.genericDefault()
+    }
+
+    suspend fun fetchFinanceSnapshot(force: Boolean = false): RetroFinanceSnapshot = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val hit = cachedFinance
+        if (!force && hit != null && (now - cachedFinanceAtMs) < CACHE_TTL_MS) {
+            return@withContext hit
+        }
+        val req = Request.Builder()
+            .url("$LAN_BRIDGE_BASE/api/lan/retrotv/finance")
+            .header("Accept", "application/json")
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body.string()
+                parseFinancePayload(JSONObject(body))
+            }
+        }.onFailure {
+            Log.d(TAG, "LAN Finance unavailable, using generic 1994 market watch: ${it.message}")
+        }.getOrNull()?.also { parsed ->
+            cachedFinance = parsed
+            cachedFinanceAtMs = System.currentTimeMillis()
+        } ?: hit ?: RetroFinanceSnapshot.genericDefault()
+    }
+
+    private fun parseEventsPayload(root: JSONObject): RetroWeeklyEvents {
+        val daysArr = root.optJSONArray("days")
+        val days = buildList {
+            if (daysArr != null) {
+                for (i in 0 until daysArr.length()) {
+                    val dObj = daysArr.optJSONObject(i) ?: continue
+                    val evArr = dObj.optJSONArray("events")
+                    val events = buildList {
+                        if (evArr != null) {
+                            for (j in 0 until evArr.length()) {
+                                val e = evArr.optJSONObject(j) ?: continue
+                                add(
+                                    RetroEventItem(
+                                        title = e.optString("title", "Local Event"),
+                                        date = e.optString("date", ""),
+                                        dayBanner = e.optString("day_banner", ""),
+                                        time = e.optString("time", "TBA"),
+                                        location = e.optString("location", "Local Area"),
+                                        community = e.optString("community", "Local"),
+                                        category = e.optString("category", "Community"),
+                                        free = e.optBoolean("free", false),
+                                        family = e.optBoolean("family", false),
+                                        isWeekend = e.optBoolean("is_weekend", false)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (events.isNotEmpty()) {
+                        add(
+                            RetroEventDay(
+                                date = dObj.optString("date", ""),
+                                dayBanner = dObj.optString("day_banner", "UPCOMING"),
+                                isWeekend = dObj.optBoolean("is_weekend", false),
+                                events = events
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        if (days.isEmpty()) return RetroWeeklyEvents.genericDefault()
+        val host = root.optJSONObject("host")
+        return RetroWeeklyEvents(
+            live = root.optBoolean("live", false),
+            stationName = root.optString("station_name", "COMMUNITY EVENTS BULLETIN"),
+            subtitle = root.optString("subtitle", "THIS WEEK & WEEKEND"),
+            totalEvents = root.optInt("total_events", days.sumOf { it.events.size }),
+            days = days,
+            tickerItems = root.optJSONArray("ticker_items").toStringList(),
+            hostName = host?.optString("name", "Claire Arsenault") ?: "Claire Arsenault",
+            hostTitle = host?.optString("title", "Community Events Host") ?: "Community Events Host",
+            hostSegments = root.optJSONArray("host_segments").toStringList(),
+            narrationUrl = resolveUrl(root.optString("narration_url")),
+            musicUrl = resolveUrl(root.optString("music_url")),
+            musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
+        )
+    }
+
+    private fun parseFinancePayload(root: JSONObject): RetroFinanceSnapshot {
+        val sObj = root.optJSONObject("summary") ?: return RetroFinanceSnapshot.genericDefault()
+        val summary = RetroFinanceSummary(
+            totalInvestments = sObj.optDouble("total_investments", 0.0),
+            totalCashSavings = sObj.optDouble("total_cash_savings", 0.0),
+            totalAssets = sObj.optDouble("total_assets", 0.0),
+            netWorth = sObj.optDouble("net_worth", 0.0),
+            ytdIncome = sObj.optDouble("ytd_income", 0.0),
+            ytdExpense = sObj.optDouble("ytd_expense", 0.0),
+            ytdSavings = sObj.optDouble("ytd_savings", 0.0),
+            savingsRatePct = sObj.optDouble("savings_rate_pct", 0.0),
+            growthDelta = sObj.optDouble("growth_delta", 0.0),
+            growthPct = sObj.optDouble("growth_pct", 0.0)
+        )
+        val accArr = root.optJSONArray("accounts")
+        val accounts = buildList {
+            if (accArr != null) {
+                for (i in 0 until accArr.length()) {
+                    val a = accArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroFinanceAccount(
+                            name = a.optString("name", "Account"),
+                            balance = a.optDouble("balance", 0.0),
+                            bucket = a.optString("bucket", "INVEST"),
+                            sharePct = a.optDouble("share_pct", 0.0)
+                        )
+                    )
+                }
+            }
+        }
+        val ptsArr = root.optJSONArray("chart_points")
+        val pts = buildList {
+            if (ptsArr != null) {
+                for (i in 0 until ptsArr.length()) {
+                    val p = ptsArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroFinancePoint(
+                            label = p.optString("label", ""),
+                            value = p.optDouble("value", 0.0),
+                            savingsYtd = p.optDouble("savings_ytd", 0.0)
+                        )
+                    )
+                }
+            }
+        }
+        val host = root.optJSONObject("host")
+        return RetroFinanceSnapshot(
+            live = root.optBoolean("live", false),
+            stationName = root.optString("station_name", "CFN '94 • CABLE FINANCIAL NETWORK"),
+            sourceLabel = root.optString("source_label", "1994 MARKET WATCH"),
+            currency = root.optString("currency", "CAD"),
+            summary = summary,
+            accounts = accounts,
+            chartPoints = pts,
+            tickerItems = root.optJSONArray("ticker_items").toStringList(),
+            hostName = host?.optString("name", "Gordon Vance") ?: "Gordon Vance",
+            hostTitle = host?.optString("title", "Senior Markets Anchor") ?: "Senior Markets Anchor",
+            hostSegments = root.optJSONArray("host_segments").toStringList(),
+            narrationUrl = resolveUrl(root.optString("narration_url")),
+            musicUrl = resolveUrl(root.optString("music_url")),
+            musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
+        )
+    }
+
+    suspend fun fetchLiveWeather(force: Boolean = false): RetroLiveWeather? = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val hit = cached
+        if (!force && hit != null && (now - cachedAtMs) < CACHE_TTL_MS) {
+            return@withContext hit
+        }
+
+        val req = Request.Builder()
+            .url("$LAN_BRIDGE_BASE/api/lan/retrotv/weather")
+            .header("Accept", "application/json")
+            .build()
+
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string() ?: return@use null
+                parsePayload(JSONObject(body))
+            }
+        }.onFailure {
+            Log.w(TAG, "LAN Weather Network fetch unavailable: ${it.message}")
+        }.getOrNull()?.also { parsed ->
+            cached = parsed
+            cachedAtMs = System.currentTimeMillis()
+        } ?: hit
+    }
+
+    private fun resolveUrl(pathOrUrl: String?): String? {
+        if (pathOrUrl.isNullOrBlank()) return null
+        return if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+            pathOrUrl
+        } else {
+            "$LAN_BRIDGE_BASE$pathOrUrl"
+        }
+    }
+
+    private fun JSONObject.optDoubleOrNull(key: String): Double? =
+        if (has(key) && !isNull(key)) runCatching { getDouble(key) }.getOrNull() else null
+
+    private fun JSONObject.optIntOrNull(key: String): Int? =
+        if (has(key) && !isNull(key)) runCatching { getInt(key) }.getOrNull() else null
+
+    private fun JSONArray?.toStringList(): List<String> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (i in 0 until length()) {
+                val s = optString(i, "").trim()
+                if (s.isNotEmpty()) add(s)
+            }
+        }
+    }
+
+    private fun parsePayload(root: JSONObject): RetroLiveWeather {
+        val host = root.optJSONObject("host")
+        val outObj = root.optJSONObject("outdoor")
+        val inObj = root.optJSONObject("indoor")
+        val brainObj = root.optJSONObject("weather_brain")
+        val astroObj = root.optJSONObject("astronomy")
+        val radarObj = root.optJSONObject("radar_urls")
+
+        val outdoor = if (outObj != null) {
+            RetroOutdoorWeather(
+                condition = outObj.optString("condition", "Cloudy"),
+                tempC = outObj.optDouble("temp_c", 0.0),
+                tempF = outObj.optDouble("temp_f", 32.0),
+                feelsLikeC = outObj.optDouble("feels_like_c", outObj.optDouble("temp_c", 0.0)),
+                dewPointC = outObj.optDoubleOrNull("dew_point_c"),
+                humidityPct = outObj.optIntOrNull("humidity_pct"),
+                pressureHpa = outObj.optDoubleOrNull("pressure_hpa"),
+                windKmh = outObj.optDouble("wind_kmh", 0.0),
+                windDir = outObj.optString("wind_dir", "VAR"),
+                windGustKmh = outObj.optDoubleOrNull("wind_gust_kmh"),
+                visibilityKm = outObj.optDoubleOrNull("visibility_km"),
+                aqhi = outObj.optDoubleOrNull("aqhi"),
+                highC = outObj.optDoubleOrNull("high_c"),
+                lowC = outObj.optDoubleOrNull("low_c"),
+                normalHighC = outObj.optDoubleOrNull("normal_high_c"),
+                normalLowC = outObj.optDoubleOrNull("normal_low_c"),
+                dailyRainMm = outObj.optDouble("daily_rain_mm", 0.0),
+                weeklyRainMm = outObj.optDouble("weekly_rain_mm", 0.0),
+                drivewayTempC = outObj.optDoubleOrNull("driveway_temp_c")
+            )
+        } else {
+            RetroOutdoorWeather()
+        }
+
+        val zonesArr = inObj?.optJSONArray("zones")
+        val zones = buildList {
+            if (zonesArr != null) {
+                for (i in 0 until zonesArr.length()) {
+                    val z = zonesArr.optJSONObject(i) ?: continue
+                    val tc = z.optDoubleOrNull("temp_c") ?: continue
+                    add(
+                        RetroIndoorZone(
+                            name = z.optString("name", "Room"),
+                            mode = z.optString("mode", "AUTO"),
+                            tempC = tc,
+                            targetC = z.optDoubleOrNull("target_c"),
+                            humidityPct = z.optIntOrNull("humidity_pct")
+                        )
+                    )
+                }
+            }
+        }
+        val indoor = RetroIndoorClimate(
+            tempC = inObj?.optDouble("temp_c", 22.0) ?: 22.0,
+            humidityPct = inObj?.optInt("humidity_pct", 35) ?: 35,
+            zones = zones
+        )
+
+        val brain = if (brainObj != null) {
+            RetroWeatherBrain(
+                alertLevel = brainObj.optString("alert_level", "NORMAL"),
+                confidencePct = brainObj.optInt("confidence_pct", 80),
+                storm1hPct = brainObj.optInt("storm_1h_pct", 0),
+                storm24hPct = brainObj.optInt("storm_24h_pct", 0),
+                storm48hPct = brainObj.optInt("storm_48h_pct", 0),
+                rain24hPct = brainObj.optInt("rain_24h_pct", 0),
+                lightning1hPct = brainObj.optInt("lightning_1h_pct", 0),
+                lightning60km = brainObj.optInt("lightning_60km", 0),
+                ecccAlert = brainObj.optString("eccc_alert", "No active alerts."),
+                explanation = brainObj.optString("explanation", ""),
+                winterSummary = brainObj.optString("winter_summary", ""),
+                aiSynopsis = brainObj.optString("ai_synopsis", "")
+            )
+        } else {
+            RetroWeatherBrain()
+        }
+
+        val astro = if (astroObj != null) {
+            RetroAstronomy(
+                sunState = astroObj.optString("sun_state", "below_horizon"),
+                sunrise = astroObj.optString("sunrise", "--:--"),
+                sunset = astroObj.optString("sunset", "--:--"),
+                moonPhase = astroObj.optString("moon_phase", "Waning Crescent")
+            )
+        } else {
+            RetroAstronomy()
+        }
+
+        val dailyArr = root.optJSONArray("daily_forecast")
+        val daily = buildList {
+            if (dailyArr != null) {
+                for (i in 0 until dailyArr.length()) {
+                    val d = dailyArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroForecastDay(
+                            day = d.optString("day", "DAY"),
+                            condition = d.optString("condition", "Cloudy"),
+                            conditionCode = d.optString("condition_code", "cloudy"),
+                            highC = d.optDoubleOrNull("high_c"),
+                            lowC = d.optDoubleOrNull("low_c"),
+                            popPct = d.optInt("pop_pct", 0)
+                        )
+                    )
+                }
+            }
+        }
+
+        val guruUrls = listOfNotNull(
+            resolveUrl(radarObj?.optString("guru_t0")),
+            resolveUrl(radarObj?.optString("guru_t1")),
+            resolveUrl(radarObj?.optString("guru_t2"))
+        )
+
+        return RetroLiveWeather(
+            updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L),
+            live = root.optBoolean("live", false),
+            stationName = root.optString("station_name", "THE WEATHER NETWORK • LOCAL FORECAST"),
+            hostName = host?.optString("name", "Liam MacLeod") ?: "Liam MacLeod",
+            hostTitle = host?.optString("title", "Chief Meteorologist") ?: "Chief Meteorologist",
+            outdoor = outdoor,
+            indoor = indoor,
+            weatherBrain = brain,
+            astronomy = astro,
+            dailyForecast = daily,
+            tickerItems = root.optJSONArray("ticker_items").toStringList(),
+            hostSegments = root.optJSONArray("host_segments").toStringList(),
+            radarFrederictonUrl = resolveUrl(radarObj?.optString("fredericton_gif")),
+            radarGuruUrls = guruUrls,
+            narrationUrl = resolveUrl(root.optString("narration_url")),
+            musicUrl = resolveUrl(root.optString("music_url")),
+            musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
+        )
+    }
+}
+
+/**
+ * Streams royalty-free classical & smooth instrumental MP3 background music for
+ * Weather (CH 02), Weekly Events (CH 13), and CFN '94 Finance (CH 20), with
+ * automatic ducking whenever an AI broadcast anchor is speaking.
+ */
+class RetroBroadcastMusicAudio {
+    private val lock = Any()
+    private var mediaPlayer: MediaPlayer? = null
+    @Volatile
+    private var masterVolume: Float = 0.85f
+    @Volatile
+    private var ducked: Boolean = false
+
+    private fun effectiveGain(): Float {
+        val base = if (ducked) 0.18f else 0.48f
+        return (masterVolume * base).coerceIn(0f, 1f)
+    }
+
+    fun start(
+        url: String,
+        volume: Float,
+        onReady: () -> Unit = {},
+        onError: () -> Unit = {}
+    ) {
+        stop()
+        masterVolume = volume.coerceIn(0f, 1f)
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                isLooping = true
+                setDataSource(url)
+                setOnPreparedListener { player ->
+                    val g = effectiveGain()
+                    player.setVolume(g, g)
+                    onReady()
+                    player.start()
+                }
+                setOnErrorListener { _, _, _ ->
+                    onError()
+                    true
+                }
+                prepareAsync()
+            }
+            synchronized(lock) {
+                mediaPlayer = mp
+            }
+        }.onFailure {
+            onError()
+        }
+    }
+
+    fun startRawResource(
+        context: Context,
+        resId: Int,
+        volume: Float,
+        gainScale: Float = 0.65f
+    ) {
+        stop()
+        masterVolume = volume.coerceIn(0f, 1f)
+        runCatching {
+            val mp = MediaPlayer.create(context, resId)?.apply {
+                isLooping = true
+                val g = (masterVolume * gainScale).coerceIn(0f, 1f)
+                setVolume(g, g)
+                start()
+            }
+            synchronized(lock) {
+                mediaPlayer = mp
+            }
+        }
+    }
+
+    fun setVolume(volume: Float) {
+        masterVolume = volume.coerceIn(0f, 1f)
+        val g = effectiveGain()
+        synchronized(lock) {
+            runCatching { mediaPlayer?.setVolume(g, g) }
+        }
+    }
+
+    fun setDucked(isDucked: Boolean) {
+        ducked = isDucked
+        val g = effectiveGain()
+        synchronized(lock) {
+            runCatching { mediaPlayer?.setVolume(g, g) }
+        }
+    }
+
+    fun stop() {
+        ducked = false
+        val old = synchronized(lock) {
+            val p = mediaPlayer
+            mediaPlayer = null
+            p
+        }
+        if (old != null) {
+            runCatching {
+                if (old.isPlaying) old.stop()
+            }
+            runCatching { old.release() }
+        }
+    }
+}
+
+/**
+ * Plays the live Canadian meteorologist MP3 narration over the WeatherScan jazz loop,
+ * respecting Retro TV's internal volume independently from Shield TV / TV system volume.
+ */
+class RetroWeatherHostAudio {
+    private val lock = Any()
+    private var mediaPlayer: MediaPlayer? = null
+    @Volatile
+    private var currentVolume: Float = 0.85f
+
+    fun start(
+        url: String,
+        volume: Float,
+        onSpeakingChanged: (Boolean) -> Unit
+    ) {
+        stop()
+        currentVolume = volume.coerceIn(0f, 1f)
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                setDataSource(url)
+                setOnPreparedListener { player ->
+                    val v = currentVolume
+                    player.setVolume(v, v)
+                    onSpeakingChanged(true)
+                    player.start()
+                }
+                setOnCompletionListener {
+                    onSpeakingChanged(false)
+                }
+                setOnErrorListener { _, _, _ ->
+                    onSpeakingChanged(false)
+                    true
+                }
+                prepareAsync()
+            }
+            synchronized(lock) {
+                mediaPlayer = mp
+            }
+        }.onFailure {
+            onSpeakingChanged(false)
+        }
+    }
+
+    fun setVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        currentVolume = v
+        synchronized(lock) {
+            runCatching { mediaPlayer?.setVolume(v, v) }
+        }
+    }
+
+    fun stop() {
+        val old = synchronized(lock) {
+            val p = mediaPlayer
+            mediaPlayer = null
+            p
+        }
+        if (old != null) {
+            runCatching {
+                if (old.isPlaying) old.stop()
+            }
+            runCatching { old.release() }
+        }
+    }
+}

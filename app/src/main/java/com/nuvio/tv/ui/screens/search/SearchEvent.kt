@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.core.tmdb.ChristmasMovieSort
+
 sealed interface SearchEvent {
     data class QueryChanged(val query: String) : SearchEvent
     data object SubmitSearch : SearchEvent
@@ -17,6 +19,7 @@ sealed interface SearchEvent {
     data class SelectDiscoverType(val type: String) : SearchEvent
     data class SelectDiscoverCatalog(val catalogKey: String) : SearchEvent
     data class SelectDiscoverGenre(val genre: String?) : SearchEvent
+    data class SelectDiscoverChristmasSort(val sort: ChristmasMovieSort) : SearchEvent
     data object LoadNextDiscoverResults : SearchEvent
 
     data object Retry : SearchEvent
