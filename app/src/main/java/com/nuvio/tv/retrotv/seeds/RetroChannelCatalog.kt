@@ -526,18 +526,20 @@ object RetroChannelCatalog {
         RetroClip("pV2gV_Q6KGw", "Pizza Hut Classic Salad Bar & Beverage Training VHS", 835, "1988")
     )
     private val wonderfulWorldOfDisneyClips = listOf(
-        RetroClip("_nCpUpF5Xzk", "Principal Takes A Holiday (1999) — ABC Wonderful World of Disney Full Movie", 7137, "1999"),
-        RetroClip("ert3iDATOuw", "Geppetto (2000) — ABC Wonderful World of Disney Full Movie w/ Commercials", 7164, "2000"),
-        RetroClip("6tD7TPD62Ig", "Toothless (1997) — Wonderful World of Disney Full Movie (Kirstie Alley)", 5085, "1997"),
-        RetroClip("D69fGW_mCM0", "The Miracle Worker (2000) — ABC Wonderful World of Disney Full Movie", 7205, "2000"),
-        RetroClip("eizXWftIRRk", "Susie Q (1996) — Classic 90s Disney Full TV Movie", 5580, "1996"),
-        RetroClip("Ox2XVdOj7O4", "Casper Meets Wendy (1998) — Full Family Movie", 5400, "1998"),
-        RetroClip("-NyrWaKkLIQ", "Sunday Drive (1986) — ABC Disney Sunday Movie Full Broadcast (Carrie Fisher)", 7133, "1986"),
-        RetroClip("QdgBLg2odsI", "Young Harry Houdini — The Disney Sunday Movie Full Feature", 7055, "80s"),
-        RetroClip("dPv3HWM2pPU", "Young Again — The Disney Sunday Movie Full Feature", 7103, "80s"),
-        RetroClip("MpXsJeCBp3Q", "Little Spies — The Disney Sunday Movie Full Feature", 7044, "80s"),
-        RetroClip("NHgqMVVOXuM", "Halloweentown High — Full Disney Movie", 4871, "2000s"),
-        RetroClip("iS_uc4mXrD0", "The Fox and the Hound (1981) — Full Animated Disney Feature", 4975, "1981")
+        // Big Classic Disney Animated VHS Hits
+        RetroClip("GugqVHg8PE4", "The Lion King (1994) — Full Animated Feature", 5927, "1994"),
+        RetroClip("jzGS-lu0urU", "The Little Mermaid (1989) — Full Animated Feature", 6425, "1989"),
+        RetroClip("KkHSZvlEYPM", "Bambi (1942) — Classic Disney Full Feature", 4004, "1942"),
+        RetroClip("XMxgyeCpy5Q", "Snow White and the Seven Dwarfs — Classic Full Feature", 5506, "1937"),
+        RetroClip("PlKn26Dca64", "The Jungle Book (1967) — Classic Disney Full Feature", 4683, "1967"),
+        RetroClip("vnE_PRY7T2A", "Cinderella (1950) — Classic Animated Feature", 3758, "1950"),
+        RetroClip("P5AHo-OtinE", "Dumbo (1941) — Classic Disney Full Feature", 5002, "1941"),
+        RetroClip("iS_uc4mXrD0", "The Fox and the Hound (1981) — Classic Animated Feature", 4975, "1981"),
+        // Rotating in 90s ABC Wonderful World of Disney Sunday Night Movies
+        RetroClip("6tD7TPD62Ig", "Toothless (1997) — Wonderful World of Disney Full Movie", 5085, "1997"),
+        RetroClip("_nCpUpF5Xzk", "Principal Takes A Holiday (1999) — ABC Wonderful World of Disney", 7137, "1999"),
+        RetroClip("ert3iDATOuw", "Geppetto (2000) — ABC Wonderful World of Disney Full Movie", 7164, "2000"),
+        RetroClip("eizXWftIRRk", "Susie Q (1996) — Classic 90s Disney Full TV Movie", 5580, "1996")
     )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
