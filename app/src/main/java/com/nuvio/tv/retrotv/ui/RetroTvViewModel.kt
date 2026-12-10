@@ -740,7 +740,6 @@ class RetroTvViewModel @Inject constructor(
             scheduleNeighborUrlPrefetch(channel)
             return
         }
-        triggerCherHostIntroIfNeeded(channel)
 
         // Ultra-short debounce (75ms) so rapid flipping stays snappy without spamming YouTube
         if (!immediate) {
