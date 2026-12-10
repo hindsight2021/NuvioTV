@@ -132,6 +132,41 @@ class RetroTvSoundEngine {
         }
     }
 
+    /** Authentic 1990s Environment Canada / EBS dual-tone (853 Hz + 960 Hz) weather alert attention tone. */
+    fun playWeatherAlertTone() {
+        playOneShot(volume = 0.78f) {
+            synthesizeWeatherAlertTone()
+        }
+    }
+
+    private fun synthesizeWeatherAlertTone(): ShortArray {
+        val sampleRate = 22_050
+        val totalSec = 2.45
+        val count = (sampleRate * totalSec).toInt()
+        val pcm = ShortArray(count)
+        val pulses = listOf(0.0 to 0.55, 0.70 to 1.25, 1.40 to 2.35)
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            var active = false
+            var env = 0.0
+            for ((s, e) in pulses) {
+                if (t in s..e) {
+                    active = true
+                    val fadeIn = ((t - s) / 0.015).coerceIn(0.0, 1.0)
+                    val fadeOut = ((e - t) / 0.020).coerceIn(0.0, 1.0)
+                    env = minOf(fadeIn, fadeOut)
+                    break
+                }
+            }
+            if (active) {
+                val sig = 0.5 * kotlin.math.sin(2.0 * Math.PI * 853.0 * t) +
+                    0.5 * kotlin.math.sin(2.0 * Math.PI * 960.0 * t)
+                pcm[i] = (sig * env * 14_000.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+        }
+        return pcm
+    }
+
     fun startContinuousStatic(volume: Float = 0.24f) {
         runAsync {
             synchronized(lock) {

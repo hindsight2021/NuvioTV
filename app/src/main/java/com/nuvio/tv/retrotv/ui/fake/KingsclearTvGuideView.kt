@@ -1,6 +1,14 @@
 package com.nuvio.tv.retrotv.ui.fake
 
 import android.view.KeyEvent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -133,11 +141,92 @@ private val KINGSCLEAR_GUIDE_ADS = listOf(
     RetroGuideAd(
         badge = "SPECIAL OFFER",
         headline = "SUPER-DELUXE CABLE BOX",
-        subline = "Unlock 60+ Channels Including Holiday TV & Late-Night UHF!",
+        subline = "Unlock 80+ Channels Including Secret CH 100 & Late-Night UHF!",
         footer = "CALL 555-0194 • KINGSCLEAR CABLEVISION",
         bgTop = Color(0xFF6B0F3A),
         bgBottom = Color(0xFF1F0414),
         accent = Color(0xFFFF4081)
+    ),
+    RetroGuideAd(
+        badge = "HONEST NORM'S",
+        headline = "SLIGHTLY-FLOODED USED CARS",
+        subline = "1993 Pontiac Sunbird! Only 290,000 km! Smells faintly of the Saint John River!",
+        footer = "NO CREDIT? WE'LL TAKE YOUR VCR! • HWY 102",
+        bgTop = Color(0xFF7C2D12),
+        bgBottom = Color(0xFF270E05),
+        accent = Color(0xFFFACC15)
+    ),
+    RetroGuideAd(
+        badge = "1-900-MOOSE-FAX",
+        headline = "LIVE MOOSE SIGHTINGS BY FAX!",
+        subline = "Get instant thermal-paper alerts whenever a moose looks at Route 102!",
+        footer = "ONLY \$4.99/PAGE • ASK YOUR PARENTS FIRST",
+        bgTop = Color(0xFF14532D),
+        bgBottom = Color(0xFF052E16),
+        accent = Color(0xFF4ADE80)
+    ),
+    RetroGuideAd(
+        badge = "BOB'S CLINIC",
+        headline = "DISCOUNT LASER EYE & MUFFLER",
+        subline = "20/20 Vision AND a Brand-New Exhaust While You Wait! Free Coffee!",
+        footer = "TWO GREAT SERVICES, ONE GARAGE • FREDERICTON",
+        bgTop = Color(0xFF1E3A8A),
+        bgBottom = Color(0xFF0F172A),
+        accent = Color(0xFF38BDF8)
+    ),
+    RetroGuideAd(
+        badge = "Y2K READY!",
+        headline = "DAMP BASEMENT BUNKER LOANS",
+        subline = "Will your VCR survive Jan 1, 2000? Finance canned beans at just 29.9% APR!",
+        footer = "FREE AOL 4.0 CD-ROM WITH EVERY BUNKER!",
+        bgTop = Color(0xFF4C1D95),
+        bgBottom = Color(0xFF1E1B4B),
+        accent = Color(0xFFE879F9)
+    ),
+    RetroGuideAd(
+        badge = "BEAU'S BISTRO",
+        headline = "GOURMET SQUIRREL WATCHING",
+        subline = "Approved by Beauregard the Boston Terrier! 4K Birds & Squirrels on CH 99!",
+        footer = "PRESS CH- FROM GUIDE FOR INSTANT BEAU TV",
+        bgTop = Color(0xFF78350F),
+        bgBottom = Color(0xFF291204),
+        accent = Color(0xFFFFAB00)
+    ),
+    RetroGuideAd(
+        badge = "CD-ROM '97",
+        headline = "FREDERICTON BRIDGE SIMULATOR",
+        subline = "Experience realistic 5 PM rush hour gridlock on 14 floppy disks for Windows 95!",
+        footer = "REQUIRES 4MB RAM & IMMENSE PATIENCE",
+        bgTop = Color(0xFF0F766E),
+        bgBottom = Color(0xFF042F2E),
+        accent = Color(0xFF2DD4BF)
+    ),
+    RetroGuideAd(
+        badge = "KINGSCLEAR SPA",
+        headline = "DONUTS, TANNING & TAXIDERMY",
+        subline = "Get a fresh cruller, a golden glow, and mount a bass — all before noon!",
+        footer = "OPEN 24 HOURS • NEXT TO THE GAS BAR",
+        bgTop = Color(0xFF831843),
+        bgBottom = Color(0xFF31081A),
+        accent = Color(0xFFF472B6)
+    ),
+    RetroGuideAd(
+        badge = "ROBO WARS '97",
+        headline = "GILBERT vs. ANNE LIVE ON CH 66",
+        subline = "Main Floor vs. Upstairs! Dispatch your robot vacuum right from your remote!",
+        footer = "ZERO DUST BUNNIES SURVIVE • TUNE CH 66",
+        bgTop = Color(0xFF0C4A6E),
+        bgBottom = Color(0xFF082F49),
+        accent = Color(0xFF00E5FF)
+    ),
+    RetroGuideAd(
+        badge = "MARITIME LUXURY",
+        headline = "AUTHENTIC FOG-IN-A-CAN™",
+        subline = "Miss Saint John Harbour? Spray 100% pure Atlantic drizzle right in your living room!",
+        footer = "3 CANS FOR \$19.95 • FREE DONAIR SAUCE PACKET",
+        bgTop = Color(0xFF334155),
+        bgBottom = Color(0xFF0F172A),
+        accent = Color(0xFF94A3B8)
     )
 )
 
@@ -531,33 +620,49 @@ fun KingsclearTvGuideView(
                 }
             }
 
-            // 5 Channel Rows (instant page flip, zero scrolling!)
-            for (idx in 0 until pageSize) {
-                val ch = visibleChannels.getOrNull(idx)
-                val isSelected = idx == clampedRow && ch != null
-                val slot = ch?.takeIf { !it.isFakeChannel }?.let {
-                    BroadcastClockEngine.resolveNow(it, nowMs, deadYoutubeIds)
-                }
-                val nowTitle = slot?.clip?.title ?: ch?.name.orEmpty()
-                val nextTitle = slot?.nextClip?.title ?: ch?.tagline.orEmpty()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(
-                            when {
-                                isSelected -> GuideHighlightYellow
-                                idx % 2 == 0 -> GuideBlueGrid
-                                else -> GuideBlueRowAlt
-                            }
+            // 5 Channel Rows with smooth upward 5-block slide transition!
+            AnimatedContent(
+                targetState = pageIndex,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                transitionSpec = {
+                    (slideInVertically(tween(460, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(280)))
+                        .togetherWith(
+                            slideOutVertically(tween(460, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(220))
                         )
-                        .border(0.5.dp, GuideGridBorder)
-                        .clickable(enabled = ch != null) {
-                            ch?.let(onSelectChannel)
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                },
+                label = "guide_block_slide"
+            ) { animatedPage ->
+                val pageStart = (animatedPage * pageSize).coerceIn(0, (guideChannels.size - 1).coerceAtLeast(0))
+                val pageChannels = guideChannels.drop(pageStart).take(pageSize)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    for (idx in 0 until pageSize) {
+                        val ch = pageChannels.getOrNull(idx)
+                        val isSelected = animatedPage == pageIndex && idx == clampedRow && ch != null
+                        val slot = ch?.takeIf { !it.isFakeChannel }?.let {
+                            BroadcastClockEngine.resolveNow(it, nowMs, deadYoutubeIds)
+                        }
+                        val nowTitle = slot?.clip?.title ?: ch?.name.orEmpty()
+                        val nextTitle = slot?.nextClip?.title ?: ch?.tagline.orEmpty()
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .background(
+                                    when {
+                                        isSelected -> GuideHighlightYellow
+                                        idx % 2 == 0 -> GuideBlueGrid
+                                        else -> GuideBlueRowAlt
+                                    }
+                                )
+                                .border(0.5.dp, GuideGridBorder)
+                                .clickable(enabled = ch != null) {
+                                    ch?.let(onSelectChannel)
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                     // Teal Channel Number & Callsign Column
                     Row(
                         modifier = Modifier
@@ -632,6 +737,8 @@ fun KingsclearTvGuideView(
                             )
                         }
                     }
+                }
+            }
                 }
             }
         }

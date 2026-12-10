@@ -140,6 +140,10 @@ fun FakeChannelView(
                 shouldHoldFocus = shouldGuideHoldFocus,
                 modifier = Modifier.fillMaxSize()
             )
+            RetroChannelKind.HIDDEN_100 -> HiddenChannel100View(
+                shouldHoldFocus = shouldGuideHoldFocus,
+                modifier = Modifier.fillMaxSize()
+            )
             RetroChannelKind.EASTER_EGG -> EasterEggChannelView(
                 channelNumber = channel.number,
                 modifier = Modifier.fillMaxSize()

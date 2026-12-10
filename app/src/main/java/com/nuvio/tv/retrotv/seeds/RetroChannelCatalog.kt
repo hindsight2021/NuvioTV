@@ -1043,7 +1043,8 @@ object RetroChannelCatalog {
         RetroChannel("retro_ch_91_discv", 91, "DISCV", "Discovery Canada '90s", "How It's Made, Mayday Air Crash Investigation & Daily Planet Canada", "Docs", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = discoveryCanada90sClips),
         RetroChannel("retro_ch_92_disney", 92, "DISNY", "Wonderful World of Disney", "Full-Length 90s ABC Sunday Night Disney Movies & Family Features", "Movies", 0xFF2979FF, RetroChannelKind.YOUTUBE, clips = wonderfulWorldOfDisneyClips),
         RetroChannel("retro_ch_98_vcr", 98, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE),
-        RetroChannel("retro_ch_99_beau", 99, "BEAU", "Beau TV (Beauregard)", "Squirrels, Birds, Nature & Boston Terrier Friends — Made for Beauregard!", "Pets", 0xFFFFAB00, RetroChannelKind.YOUTUBE, clips = beauTvClips)
+        RetroChannel("retro_ch_99_beau", 99, "BEAU", "Beau TV (Beauregard)", "Squirrels, Birds, Nature & Boston Terrier Friends — Made for Beauregard!", "Pets", 0xFFFFAB00, RetroChannelKind.YOUTUBE, clips = beauTvClips),
+        RetroChannel("retro_ch_100_secret", 100, "???", "CH 100: Kingsclear Underground", "UNAUTHORIZED PIRATE SIGNAL • GTA-Level Parody & Secret Easter Eggs", "Hidden", 0xFFFF00FF, RetroChannelKind.HIDDEN_100)
     )
 
     /**

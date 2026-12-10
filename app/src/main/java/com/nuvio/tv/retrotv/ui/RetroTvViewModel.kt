@@ -105,7 +105,9 @@ data class RetroTvUiState(
     val financeSnapshot: RetroFinanceSnapshot? = null,
     val knnNews: RetroKnnBroadcast? = null,
     val vacuumStatus: RetroVacuumStatus? = null,
-    val vacuumCommandMessage: String? = null
+    val vacuumCommandMessage: String? = null,
+    val globalWeatherAlertText: String? = null,
+    val globalWeatherAlertIsWarning: Boolean = false
 )
 
 @HiltViewModel
@@ -164,6 +166,7 @@ class RetroTvViewModel @Inject constructor(
     private var neighborPrefetchJob: Job? = null
     private var remoteRequestJob: Job? = null
     private var weatherLiveJob: Job? = null
+    private var globalAlertJob: Job? = null
 
     private var lastSurfDirection: Int = 1
     private var previousChannelNumber: Int? = null
@@ -236,12 +239,15 @@ class RetroTvViewModel @Inject constructor(
             }
 
             tuneToChannel(startChannel, immediate = true, skipFlipSound = true)
+            startGlobalWeatherAlertWatcher()
         }
     }
 
     fun onSessionStop() {
         if (!sessionStarted) return
         sessionStarted = false
+        globalAlertJob?.cancel()
+        globalAlertJob = null
         cancelAllJobs()
         detachActiveListener()
         clearStandbyTracking()
@@ -575,6 +581,41 @@ class RetroTvViewModel @Inject constructor(
                 _uiState.update { it.copy(isWeatherHostSpeaking = speaking) }
             }
         )
+    }
+
+    private fun startGlobalWeatherAlertWatcher() {
+        globalAlertJob?.cancel()
+        globalAlertJob = viewModelScope.launch {
+            while (coroutineContextActive()) {
+                runCatching {
+                    val w = weatherRepository.fetchLiveWeather(force = false)
+                    val raw = w?.weatherBrain?.ecccAlert.orEmpty().trim()
+                    val isRealAlert = raw.isNotBlank() &&
+                        !raw.equals("none", ignoreCase = true) &&
+                        !raw.contains("no active", ignoreCase = true) &&
+                        !raw.contains("no alerts", ignoreCase = true) &&
+                        !raw.equals("unavailable", ignoreCase = true) &&
+                        !raw.equals("unknown", ignoreCase = true)
+                    if (isRealAlert) {
+                        val isWarning = raw.contains("warning", ignoreCase = true) ||
+                            raw.contains("tornado", ignoreCase = true) ||
+                            raw.contains("blizzard", ignoreCase = true) ||
+                            raw.contains("freezing rain", ignoreCase = true)
+                        soundEngine?.playWeatherAlertTone()
+                        _uiState.update {
+                            it.copy(
+                                globalWeatherAlertText = "ENVIRONMENT CANADA ${if (isWarning) "WARNING" else "WATCH / STATEMENT"}: $raw",
+                                globalWeatherAlertIsWarning = isWarning
+                            )
+                        }
+                        delay(26_000L)
+                        _uiState.update { it.copy(globalWeatherAlertText = null) }
+                    }
+                }
+                // Check & re-broadcast active Environment Canada warnings every 5 minutes on ANY channel
+                delay(300_000L)
+            }
+        }
     }
 
     private fun startWeatherBroadcast() {

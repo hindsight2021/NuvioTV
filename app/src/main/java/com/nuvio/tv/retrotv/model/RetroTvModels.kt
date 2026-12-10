@@ -10,6 +10,7 @@ enum class RetroChannelKind {
     WEEKLY_EVENTS,
     FINANCE_90S,
     ROBOT_VACUUM,
+    HIDDEN_100,
     EASTER_EGG,
     STATIC_SNOW,
     SCRAMBLED,

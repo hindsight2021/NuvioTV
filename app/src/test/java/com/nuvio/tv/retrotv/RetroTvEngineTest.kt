@@ -63,8 +63,9 @@ class RetroTvEngineTest {
         assertEquals(RetroChannelKind.PREVUE_GUIDE, dial.first { it.number == 1 }.kind)
         assertEquals(RetroChannelKind.WEATHER_SCAN, dial.first { it.number == 2 }.kind)
         assertEquals(RetroChannelKind.KNN_NEWS, dial.first { it.number == 3 }.kind)
-        assertEquals("BEAU", dial.last().callSign)
-        assertEquals(99, dial.last().number)
+        assertEquals("BEAU", dial.first { it.number == 99 }.callSign)
+        assertEquals(100, dial.last().number)
+        assertEquals(RetroChannelKind.HIDDEN_100, dial.last().kind)
         assertEquals(RetroChannelKind.ROBOT_VACUUM, dial.first { it.number == 66 }.kind)
 
         assertEquals("Retro Christmas TV", dial.first { it.number == 4 }.name)

@@ -10,6 +10,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -338,6 +341,33 @@ fun RetroTvScreen(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+                }
+
+                // Global 1990s Environment Canada RED/YELLOW Weather Alert Crawl (renders on ANY channel every 5 min)
+                val alertBanner = uiState.globalWeatherAlertText
+                if (!alertBanner.isNullOrBlank()) {
+                    val isWarn = uiState.globalWeatherAlertIsWarning
+                    val bgColor = if (isWarn) Color(0xFFC62828) else Color(0xFFFBC02D)
+                    val fgColor = if (isWarn) Color.White else Color(0xFF111827)
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxSize()
+                            .let { Modifier.align(Alignment.TopCenter) }
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = " ⚠ $alertBanner   ★   $alertBanner ",
+                            color = fgColor,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                            fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(bgColor)
+                                .border(2.dp, if (isWarn) Color(0xFFFFD54F) else Color(0xFFC62828))
+                                .basicMarquee(iterations = Int.MAX_VALUE)
+                        )
+                    }
                 }
 
                 // Instant analog static snow & v-sync roll burst during channel switches
