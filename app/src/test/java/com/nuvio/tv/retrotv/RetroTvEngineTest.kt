@@ -100,7 +100,17 @@ class RetroTvEngineTest {
         assertTrue(dial.first { it.number == 46 }.name.contains("YTV", ignoreCase = true))
         assertTrue(dial.first { it.number == 47 }.name.contains("90s Cartoons", ignoreCase = true))
         assertTrue(dial.first { it.number == 48 }.name.contains("Heritage", ignoreCase = true))
-        assertEquals("AI-TV", dial.first { it.number == 49 }.callSign)
+        assertEquals("DUCKT", dial.first { it.number == 9 }.callSign)
+        assertEquals("DINOS", dial.first { it.number == 17 }.callSign)
+        assertEquals("FAV90", dial.first { it.number == 22 }.callSign)
+        assertEquals("HEART", dial.first { it.number == 41 }.callSign)
+        assertEquals("GAMES", dial.first { it.number == 44 }.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, dial.first { it.number == 44 }.kind)
+        assertEquals("OPRAH", dial.first { it.number == 49 }.callSign)
+        assertEquals("JUDGE", dial.first { it.number == 69 }.callSign)
+        assertEquals(RetroChannelKind.HLS_LIVE, dial.first { it.number == 69 }.kind)
+        assertEquals("FRESH", dial.first { it.number == 81 }.callSign)
+        assertEquals("BUFFY", dial.first { it.number == 88 }.callSign)
         assertTrue(dial.first { it.number == 50 }.name.contains("Gay News", ignoreCase = true))
         assertEquals("TWINK", dial.first { it.number == 51 }.callSign)
         assertTrue(dial.first { it.number == 52 }.name.contains("Drag", ignoreCase = true))
@@ -113,7 +123,7 @@ class RetroTvEngineTest {
         assertEquals("BOYS", dial.first { it.number == 89 }.callSign)
         assertEquals(RetroChannelKind.HLS_LIVE, dial.first { it.number == 90 }.kind)
         assertEquals("DISCV", dial.first { it.number == 91 }.callSign)
-        listOf(69, 71, 74, 77, 81, 85, 88, 89, 91).forEach { chNum ->
+        listOf(71, 74, 77, 81, 85, 88, 89, 91).forEach { chNum ->
             val egg = dial.first { it.number == chNum }
             assertEquals("CH $chNum should broadcast real video", RetroChannelKind.YOUTUBE, egg.kind)
             assertTrue("CH $chNum should have verified video clips", egg.clips.size >= 4)
