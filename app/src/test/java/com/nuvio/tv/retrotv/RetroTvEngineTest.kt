@@ -189,7 +189,7 @@ class RetroTvEngineTest {
 
         val second = BroadcastClockEngine.resolveNow(ch, nowMs, deadYoutubeIds = setOf(first.clip.youtubeId))
         assertNotNull(second)
-        assertTrue(second!!.clip.youtubeId != first.clip.youtubeId)
+        assertEquals(first, second)
 
         // Graceful fallback if every clip is marked dead
         val allDead = ch.clips.map { it.youtubeId }.toSet()

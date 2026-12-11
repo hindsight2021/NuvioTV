@@ -119,8 +119,8 @@ android {
         applicationId = "com.nuvio.tv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1195
-        versionName = "0.9.4-plus.137"
+        versionCode = 1196
+        versionName = "0.9.4-plus.138"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "https://api.introdb.app/")}\"")
@@ -165,6 +165,13 @@ android {
             ?: resolveProperty(devProperties, localProperties, "HOME_ASSISTANT_TOKEN", "")
         buildConfigField("String", "HOME_ASSISTANT_BASE_URL", buildConfigString(haBaseUrl))
         buildConfigField("String", "HOME_ASSISTANT_TOKEN", buildConfigString(haToken))
+
+        val retroTvBridgeToken = providers.environmentVariable("RETRO_TV_BRIDGE_TOKEN").orNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: resolveProperty(devProperties, localProperties, "RETRO_TV_BRIDGE_TOKEN", "")
+        val retroTvBridgeBaseUrl = providers.environmentVariable("RETRO_TV_BRIDGE_BASE_URL").orNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: resolveProperty(devProperties, localProperties, "RETRO_TV_BRIDGE_BASE_URL", "http://192.168.1.31:8080")
+        buildConfigField("String", "RETRO_TV_BRIDGE_TOKEN", buildConfigString(retroTvBridgeToken))
+        buildConfigField("String", "RETRO_TV_BRIDGE_BASE_URL", buildConfigString(retroTvBridgeBaseUrl))
 
         // In-app updater (GitHub Releases - points exclusively to fork)
         val githubOwner = "hindsight2021"

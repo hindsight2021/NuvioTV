@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
+import com.nuvio.tv.retrotv.weather.RetroKnnRundownTurn
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,38 +65,86 @@ private val CbcGold = Color(0xFFFFD54F)
 fun KnnNewsChannelView(
     news: RetroKnnBroadcast?,
     isHostSpeaking: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    getNarrationPositionMs: () -> Long? = { null }
 ) {
     val storyDurationSec = 18
     var storyIdx by remember { mutableIntStateOf(0) }
     var storyProgress by remember { mutableFloatStateOf(0f) }
     var vuTick by remember { mutableIntStateOf(0) }
     var clockText by remember { mutableStateOf("") }
+    var measuredTurn by remember { mutableStateOf<RetroKnnRundownTurn?>(null) }
+    var measuredPositionMs by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(news?.dateKey) {
+    val latestNews by rememberUpdatedState(news)
+    val latestGetNarrationPositionMs by rememberUpdatedState(getNarrationPositionMs)
+
+    val rundown = news?.rundown.orEmpty()
+    val narrationRevision = news?.narrationRevision ?: ""
+    val newsDateKey = news?.dateKey ?: ""
+
+    // Reset story index when the news date or narration revision changes so a shrinking
+    // payload can never leave us pointing past the end of the rundown.
+    LaunchedEffect(newsDateKey, narrationRevision) {
+        storyIdx = 0
+        measuredTurn = null
+        measuredPositionMs = null
+    }
+
+    LaunchedEffect(newsDateKey, narrationRevision, rundown) {
         val fmt = SimpleDateFormat("EEE MMM d  •  h:mm:ss a", Locale.US)
         var halfSecs = 0
         while (true) {
             clockText = fmt.format(Date())
             vuTick++
-            val stories = news?.stories.orEmpty()
-            val cycleTicks = storyDurationSec * 2
-            storyProgress = ((halfSecs % cycleTicks).toFloat() / cycleTicks.toFloat()).coerceIn(0f, 1f)
-            if (halfSecs > 0 && halfSecs % cycleTicks == 0 && stories.isNotEmpty()) {
-                storyIdx = (storyIdx + 1) % stories.size
+            val currentNews = latestNews
+            val currentRundown = currentNews?.rundown.orEmpty()
+            val posMs = latestGetNarrationPositionMs()
+            if (posMs != null && currentRundown.isNotEmpty()) {
+                val turn = currentRundown.firstOrNull { posMs >= it.startMs && posMs < it.endMs }
+
+                measuredTurn = turn
+                measuredPositionMs = posMs
+                if (turn != null) {
+                    val idx = turn.storyIndex
+                    if (idx in currentNews?.stories.orEmpty().indices) storyIdx = idx
+                    val span = (turn.endMs - turn.startMs).coerceAtLeast(1L)
+                    storyProgress = ((posMs - turn.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                }
+            } else {
+                measuredTurn = null
+                measuredPositionMs = null
+                val stories = currentNews?.stories.orEmpty()
+                val cycleTicks = storyDurationSec * 4
+                storyProgress = ((halfSecs % cycleTicks).toFloat() / cycleTicks.toFloat()).coerceIn(0f, 1f)
+                if (halfSecs > 0 && halfSecs % cycleTicks == 0 && stories.isNotEmpty()) {
+                    storyIdx = (storyIdx + 1) % stories.size
+                }
             }
-            delay(500L)
+            delay(250L)
             halfSecs++
         }
     }
 
     val stories = news?.stories.orEmpty()
-    val activeStory = stories.getOrNull(storyIdx % stories.size.coerceAtLeast(1))
-    val activeAnchor = activeStory?.anchor?.takeIf { it.isNotBlank() } ?: "Graham MacAllister"
-    val caption = news?.hostSegments?.getOrNull(storyIdx % news.hostSegments.size.coerceAtLeast(1))
+    val safeStoryIdx = if (stories.isEmpty()) 0 else storyIdx % stories.size
+    val activeStory = stories.getOrNull(safeStoryIdx)
+    val activeTurn = measuredTurn
+    val isSlideshow = activeTurn == null
+    val activeAnchor = activeTurn?.anchor?.takeIf { it.isNotBlank() }
+        ?: "KNN STUDIO A"
+    val caption = activeTurn?.text?.takeIf { it.isNotBlank() }
+        ?: if (isSlideshow) "SLIDESHOW"
+        else news?.hostSegments?.getOrNull(safeStoryIdx % news.hostSegments.size.coerceAtLeast(1))
         ?: "Live from Studio A in Kingsclear — connecting to CBC Maritimes satellite desk..."
     val ticker = news?.tickerItems?.joinToString("   ◆   ")
         ?: "KNN KINGSCLEAR NEWS NETWORK • CBC MARITIMES EVENING EDITION"
+    val newsBadge = when {
+        news == null -> "OFFLINE"
+        !news.live -> "DEMO"
+        (System.currentTimeMillis() / 1000L - news.updatedAtSec) <= 300L -> "LIVE"
+        else -> "DAILY EDITION"
+    }
 
     Column(
         modifier = modifier
@@ -149,7 +199,7 @@ fun KnnNewsChannelView(
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = if (isHostSpeaking) "● ON AIR" else "● LIVE",
+                            text = if (isHostSpeaking && measuredTurn != null && news?.live == true) "● ON AIR" else "● $newsBadge",
                             color = Color.White,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Black,
@@ -280,6 +330,18 @@ fun KnnNewsChannelView(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (isSlideshow) {
+                        Text(
+                            text = "SLIDESHOW",
+                            color = CbcGold,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .background(Color(0xCC0A0E1C), RoundedCornerShape(2.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
 
                     // Story Pacing Progress Bar (18s per story)
                     Box(
@@ -350,14 +412,14 @@ fun KnnNewsChannelView(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "EVENING RUNDOWN (${storyIdx + 1}/${stories.size.coerceAtLeast(1)})",
+                    text = "EVENING RUNDOWN (${safeStoryIdx + 1}/${stories.size.coerceAtLeast(1)})",
                     color = CbcGold,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
                     fontSize = 10.5.sp
                 )
                 stories.forEachIndexed { idx, st ->
-                    val isCur = idx == (storyIdx % stories.size.coerceAtLeast(1))
+                    val isCur = idx == safeStoryIdx
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

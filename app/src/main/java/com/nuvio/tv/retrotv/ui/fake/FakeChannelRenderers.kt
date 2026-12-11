@@ -92,6 +92,7 @@ fun FakeChannelView(
     weeklyEvents: RetroWeeklyEvents? = null,
     financeSnapshot: RetroFinanceSnapshot? = null,
     knnNews: RetroKnnBroadcast? = null,
+    getNarrationPositionMs: () -> Long? = { null },
     vacuumStatus: RetroVacuumStatus? = null,
     vacuumCommandMessage: String? = null,
     onDispatchVacuumCommand: (String, String) -> Unit = { _, _ -> },
@@ -118,6 +119,7 @@ fun FakeChannelView(
             RetroChannelKind.KNN_NEWS -> KnnNewsChannelView(
                 news = knnNews,
                 isHostSpeaking = isWeatherHostSpeaking,
+                getNarrationPositionMs = getNarrationPositionMs,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.PREVUE_GUIDE -> KingsclearTvGuideView(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -109,8 +110,10 @@ fun RetroTvScreen(
         }
     }
 
+    var hasLaunchedOnce by remember { mutableStateOf(false) }
     // Start Retro TV session + CRT tube power-on bloom
     LaunchedEffect(Unit) {
+        hasLaunchedOnce = true
         viewModel.onSessionStart(initialChannelQuery)
         powerAnim.animateTo(
             targetValue = 1f,
@@ -119,6 +122,27 @@ fun RetroTvScreen(
         if (viewModel.uiState.value.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE) {
             runCatching { rootFocusRequester.requestFocus() }
         }
+    }
+
+    // Screen lifecycle: stop on ON_STOP, restart on ON_START preserving the selected channel.
+    // initialChannelQuery is only honored on the very first launch; restarts resume the active channel.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> viewModel.onSessionStop()
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    if (!viewModel.uiState.value.playersReady) {
+                        val query = if (hasLaunchedOnce) viewModel.uiState.value.activeChannel.number.toString() else initialChannelQuery
+                        hasLaunchedOnce = true
+                        viewModel.onSessionStart(query)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Reclaim focus whenever overlays close
@@ -216,6 +240,14 @@ fun RetroTvScreen(
                 if (digit != null) {
                     viewModel.onDigitPressed(digit)
                     return@onPreviewKeyEvent true
+                }
+
+                // Commit a pending numeric buffer on center/enter before overlay/home actions
+                if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                    if (viewModel.uiState.value.numericBuffer.isNotEmpty()) {
+                        viewModel.commitNumericBuffer()
+                        return@onPreviewKeyEvent true
+                    }
                 }
 
                 // When an overlay, the physical TV control panel, or interactive CH 01 Guide / CH 66 Robot Control is active
@@ -332,6 +364,7 @@ fun RetroTvScreen(
                         weeklyEvents = uiState.weeklyEvents,
                         financeSnapshot = uiState.financeSnapshot,
                         knnNews = uiState.knnNews,
+                        getNarrationPositionMs = viewModel::narrationPositionMs,
                         vacuumStatus = uiState.vacuumStatus,
                         vacuumCommandMessage = uiState.vacuumCommandMessage,
                         onDispatchVacuumCommand = viewModel::dispatchVacuumCommand,
@@ -356,8 +389,7 @@ fun RetroTvScreen(
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .fillMaxSize()
-                            .let { Modifier.align(Alignment.TopCenter) }
+                            .fillMaxWidth()
                     ) {
                         androidx.compose.material3.Text(
                             text = " ⚠ $alertBanner   ★   $alertBanner ",

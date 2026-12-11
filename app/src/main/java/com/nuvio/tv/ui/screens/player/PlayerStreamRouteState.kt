@@ -47,8 +47,6 @@ internal fun playerStreamRouteValues(
         "sources" to encoded(
             stream.sources?.let { sources -> JsonArray(sources.map(::JsonPrimitive)).toString() }
         ),
-        "audioDelayMs" to hints?.audioDelayMs?.toString().orEmpty(),
-        "audioDelayLanguage" to encoded(hints?.audioDelayLanguage),
         // The new stream resumes from its saved progress, whatever the first one was opened with.
         "startFromBeginning" to "false"
     )

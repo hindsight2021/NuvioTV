@@ -1124,6 +1124,11 @@ object RetroChannelCatalog {
         RetroClip("UBE8w337YrM", "Buffy the Vampire Slayer — Season 1 Deep Dive & Episodes", 2840, "1997")
     )
 
+    // CH 73: TNG — Dedicated 24/7 Star Trek: The Next Generation (Pluto TV Live)
+    private val starTrekTngDedicatedPlutoClips = listOf(
+        RetroClip("pluto_st_tng_247", "Star Trek: The Next Generation (24/7 Pluto Live)", 86400, "LIVE", streamUrl = "https://jmp2.uk/plu-695c32e61ca20bb8ca802eb9.m3u8")
+    )
+
     fun buildDial(
         seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
         nowMs: Long = System.currentTimeMillis()
@@ -1142,6 +1147,7 @@ object RetroChannelCatalog {
         RetroChannel("retro_ch_68_afv", 68, "AFV90", "America's Funniest Home Videos", "24/7 Classic 90s Home Videos & Fails (Pluto TV Live)", "Comedy", 0xFFFFD54F, RetroChannelKind.HLS_LIVE, clips = afvPlutoClips),
         RetroChannel("retro_ch_69_judge", 69, "JUDGE", "The JUDGE Channel", "24/7 90s TV Judges • Judge Judy & Courtroom TV (Pluto TV Live)", "Court TV", 0xFFFFB300, RetroChannelKind.HLS_LIVE, clips = judgePlutoClips),
         RetroChannel("retro_ch_71_alien", 71, "ALIEN", "Area 51 & 90s UFO TV", "Beyond Belief w/ Jonathan Frakes, Leonard Nimoy, Sightings & Art Bell", "Easter Egg", 0xFF39FF14, RetroChannelKind.YOUTUBE, clips = ee71AlienUfoClips),
+        RetroChannel("retro_ch_73_tng", 73, "TNG", "Star Trek: TNG 24/7", "24/7 Full Episodes • Pluto TV The Next Generation Live", "Sci-Fi", 0xFF1E88E5, RetroChannelKind.HLS_LIVE, clips = starTrekTngDedicatedPlutoClips),
         RetroChannel("retro_ch_74_hist", 74, "HIST", "The History Channel '90s", "1996 History Channel Broadcasts, Modern Marvels & Ancient Mysteries", "Docs", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = history90sClips),
         RetroChannel("retro_ch_77_nbtv", 77, "NB-TV", "The New Brunswick Channel", "Fredericton 90s Flashbacks, Bay of Fundy, 22 Minutes Satire & NB History", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = newBrunswickClips),
         RetroChannel("retro_ch_81_fresh", 81, "FRESH", "The Fresh Prince Channel", "24/7 The Fresh Prince of Bel-Air • Full Episodes & Marathons", "Sitcoms", 0xFFFFEA00, RetroChannelKind.YOUTUBE, clips = freshPrinceClips),

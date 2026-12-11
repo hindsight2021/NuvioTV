@@ -55,7 +55,8 @@ class NewReleasesCatalogService @Inject constructor(
 
     suspend fun getOrRefreshDailyRow(
         forceRefresh: Boolean = false,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        apiKey: String = BuildConfig.TMDB_API_KEY
     ): CatalogRow? = withContext(Dispatchers.IO) {
         val language = resolveLanguage()
         val todayStr = today.format(DATE_FORMATTER)
@@ -70,12 +71,12 @@ class NewReleasesCatalogService @Inject constructor(
             return@withContext buildRow(cached.items)
         }
 
-        if (BuildConfig.TMDB_API_KEY.isBlank()) {
+        if (apiKey.isBlank()) {
             return@withContext cached?.takeIf { it.items.isNotEmpty() }?.let { buildRow(it.items) }
         }
 
         try {
-            val items = fetchItems(today, language)
+            val items = fetchItems(today, language, apiKey)
             if (items.isNotEmpty()) {
                 writeCache(CacheEntry(todayStr, language, items))
                 buildRow(items)
@@ -110,12 +111,12 @@ class NewReleasesCatalogService @Inject constructor(
             .toList()
     }
 
-    private suspend fun fetchItems(today: LocalDate, language: String): List<MetaPreview> {
+    private suspend fun fetchItems(today: LocalDate, language: String, apiKey: String): List<MetaPreview> {
         val firstAirDateGte = today.minusDays(WINDOW_DAYS).format(DATE_FORMATTER)
         val firstAirDateLte = today.format(DATE_FORMATTER)
 
         val strictPage1 = tmdbApi.discoverTv(
-            apiKey = BuildConfig.TMDB_API_KEY,
+            apiKey = apiKey,
             language = language,
             page = 1,
             sortBy = SORT_BY,
@@ -126,7 +127,7 @@ class NewReleasesCatalogService @Inject constructor(
         ).body()?.results.orEmpty()
 
         val strictPage2 = tmdbApi.discoverTv(
-            apiKey = BuildConfig.TMDB_API_KEY,
+            apiKey = apiKey,
             language = language,
             page = 2,
             sortBy = SORT_BY,
@@ -140,7 +141,7 @@ class NewReleasesCatalogService @Inject constructor(
 
         if (items.size < MIN_ITEMS_BEFORE_FALLBACK) {
             val relaxedPage1 = tmdbApi.discoverTv(
-                apiKey = BuildConfig.TMDB_API_KEY,
+                apiKey = apiKey,
                 language = language,
                 page = 1,
                 sortBy = SORT_BY,
@@ -151,7 +152,7 @@ class NewReleasesCatalogService @Inject constructor(
             ).body()?.results.orEmpty()
 
             val relaxedPage2 = tmdbApi.discoverTv(
-                apiKey = BuildConfig.TMDB_API_KEY,
+                apiKey = apiKey,
                 language = language,
                 page = 2,
                 sortBy = SORT_BY,

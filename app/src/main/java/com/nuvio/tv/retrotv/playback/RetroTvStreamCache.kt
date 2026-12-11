@@ -27,7 +27,7 @@ class RetroTvStreamCache @Inject constructor(
 
     private val cache = ConcurrentHashMap<String, CachedSource>()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<TrailerPlaybackSource?>>()
-    private val deadIds = ConcurrentHashMap.newKeySet<String>()
+    private val quarantine = ConcurrentHashMap<String, Long>()
 
     fun isRateLimited(): Boolean = youTubeExtractor.isRateLimited()
 
@@ -40,17 +40,40 @@ class RetroTvStreamCache @Inject constructor(
         return entry.source
     }
 
-    fun markDead(youtubeId: String) {
-        deadIds.add(youtubeId)
+    /** Transiently quarantines a video for [QUARANTINE_MS]; it is not permanently dead. */
+    fun markDead(youtubeId: String, nowMs: Long = System.currentTimeMillis()) {
+        quarantine[youtubeId] = nowMs + QUARANTINE_MS
         cache.remove(youtubeId)
     }
 
-    fun isDead(youtubeId: String): Boolean = deadIds.contains(youtubeId)
+    fun isDead(youtubeId: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val expiry = quarantine[youtubeId] ?: return false
+        if (expiry <= nowMs) {
+            quarantine.remove(youtubeId, expiry)
+            return false
+        }
+        return true
+    }
 
-    fun deadIdsSnapshot(): Set<String> = deadIds.toSet()
+    fun deadIdsSnapshot(nowMs: Long = System.currentTimeMillis()): Set<String> {
+        quarantine.entries.removeIf { it.value <= nowMs }
+        return quarantine.keys.toSet()
+    }
 
     fun clearDeadList() {
-        deadIds.clear()
+        quarantine.clear()
+    }
+
+    /** Invalidates a single cached/quarantined entry without touching in-flight work. */
+    fun invalidate(youtubeId: String) {
+        cache.remove(youtubeId)
+        quarantine.remove(youtubeId)
+    }
+
+    /** Clears cached sources and quarantine but leaves in-flight resolutions intact. */
+    fun resetSession() {
+        cache.clear()
+        quarantine.clear()
     }
 
     suspend fun resolve(
@@ -58,7 +81,7 @@ class RetroTvStreamCache @Inject constructor(
         maxVideoHeight: Int = 720,
         nowMs: Long = System.currentTimeMillis()
     ): TrailerPlaybackSource? {
-        if (youtubeId.isBlank() || deadIds.contains(youtubeId)) return null
+        if (youtubeId.isBlank() || isDead(youtubeId, nowMs)) return null
 
         peekCached(youtubeId, nowMs)?.let { return it }
 
@@ -79,7 +102,7 @@ class RetroTvStreamCache @Inject constructor(
             if (resolved != null) {
                 cache[youtubeId] = CachedSource(resolved, System.currentTimeMillis())
             } else if (!youTubeExtractor.isRateLimited()) {
-                deadIds.add(youtubeId)
+                markDead(youtubeId)
             }
             newDeferred.complete(resolved)
             return resolved
@@ -93,5 +116,6 @@ class RetroTvStreamCache @Inject constructor(
 
     companion object {
         const val TTL_MS: Long = 3L * 60L * 60L * 1000L // 3 hours
+        const val QUARANTINE_MS: Long = 30L * 1000L // 30 seconds
     }
 }

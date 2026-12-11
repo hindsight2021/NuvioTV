@@ -82,6 +82,11 @@ fun LiveWeatherNetworkView(
     var vuTick by remember { mutableIntStateOf(0) }
     var clock by remember { mutableStateOf("") }
     var radarLoadFailed by remember { mutableStateOf(false) }
+    // Reset radar failure state whenever the radar URL changes so a recovered feed re-renders.
+    val radarUrlKey = data.radarFrederictonUrl
+    LaunchedEffect(radarUrlKey) {
+        radarLoadFailed = false
+    }
 
     // Rotate 5 clean 1997 Pelmorex TWN broadcast slides every 11 seconds (starting on HUGE Radar & Current!)
     LaunchedEffect(Unit) {

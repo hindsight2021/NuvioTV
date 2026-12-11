@@ -26,7 +26,7 @@ object BroadcastClockEngine {
      */
     fun isHolidaySeason(
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getTimeZone("America/Moncton")
     ): Boolean {
         val calendar = Calendar.getInstance(timeZone).apply { timeInMillis = nowMs }
         val month = calendar.get(Calendar.MONTH)
@@ -43,22 +43,27 @@ object BroadcastClockEngine {
     fun isHolidayActive(
         mode: RetroSeasonMode,
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getTimeZone("America/Moncton")
     ): Boolean = when (mode) {
         RetroSeasonMode.AUTO -> isHolidaySeason(nowMs, timeZone)
         RetroSeasonMode.HOLIDAY -> true
         RetroSeasonMode.CLASSIC -> false
     }
 
+    /**
+     * Canonical clock: the timeline is built from the ORIGINAL clip list (never filtered by
+     * availability) so dead clips never shift the schedule. Dead clips are still returned as the
+     * now-playing slot; callers resolve availability separately. [clipIndex] is the ORIGINAL index.
+     */
     fun resolveNow(
         channel: RetroChannel,
         nowMs: Long = System.currentTimeMillis(),
-        deadYoutubeIds: Set<String> = emptySet()
+        @Suppress("UNUSED_PARAMETER") deadYoutubeIds: Set<String> = emptySet()
     ): ScheduledBroadcastSlot? {
-        val playable = playableClips(channel, deadYoutubeIds)
-        if (playable.isEmpty()) return null
+        val clips = channel.clips
+        if (clips.isEmpty()) return null
 
-        val durations = playable.map { clipDurationMs(it) }
+        val durations = clips.map { clipDurationMs(it) }
         val totalDurationMs = durations.sum()
         if (totalDurationMs <= 0L) return null
 
@@ -67,53 +72,52 @@ object BroadcastClockEngine {
         val positionMs = Math.floorMod(nowMs + channelSeedOffsetMs, totalDurationMs)
 
         var accumulated = 0L
-        for (index in playable.indices) {
+        for (index in clips.indices) {
             val duration = durations[index]
             val clipEnd = accumulated + duration
             if (positionMs < clipEnd) {
                 val seekPositionMs = positionMs - accumulated
                 val remainingMs = duration - seekPositionMs
-                val nextIndex = (index + 1) % playable.size
+                val nextIndex = (index + 1) % clips.size
                 return ScheduledBroadcastSlot(
-                    clip = playable[index],
+                    clip = clips[index],
                     clipIndex = index,
                     seekPositionMs = seekPositionMs,
                     remainingMs = remainingMs,
-                    nextClip = playable[nextIndex]
+                    nextClip = clips[nextIndex]
                 )
             }
             accumulated = clipEnd
         }
 
-        val lastIndex = playable.lastIndex
+        val lastIndex = clips.lastIndex
         return ScheduledBroadcastSlot(
-            clip = playable[lastIndex],
+            clip = clips[lastIndex],
             clipIndex = lastIndex,
             seekPositionMs = 0L,
             remainingMs = durations[lastIndex],
-            nextClip = playable[0]
+            nextClip = clips[0]
         )
     }
 
+    /**
+     * Returns the first non-dead clip strictly after [currentClipIndex] (original index),
+     * wrapping around. Returns null when every clip is dead.
+     */
     fun resolveNextAfter(
         channel: RetroChannel,
         currentClipIndex: Int,
         deadYoutubeIds: Set<String> = emptySet()
     ): RetroClip? {
-        val playable = playableClips(channel, deadYoutubeIds)
-        if (playable.isEmpty()) return null
-        val nextIndex = Math.floorMod(currentClipIndex + 1, playable.size)
-        return playable[nextIndex]
-    }
-
-    private fun playableClips(
-        channel: RetroChannel,
-        deadYoutubeIds: Set<String>
-    ): List<RetroClip> {
-        if (channel.clips.isEmpty()) return emptyList()
-        if (deadYoutubeIds.isEmpty()) return channel.clips
-        val filtered = channel.clips.filter { it.youtubeId !in deadYoutubeIds }
-        return filtered.ifEmpty { channel.clips }
+        val clips = channel.clips
+        if (clips.isEmpty()) return null
+        val size = clips.size
+        val start = Math.floorMod(currentClipIndex, size)
+        for (step in 1..size) {
+            val candidate = clips[(start + step) % size]
+            if (candidate.youtubeId !in deadYoutubeIds) return candidate
+        }
+        return null
     }
 
     private fun clipDurationMs(clip: RetroClip): Long =

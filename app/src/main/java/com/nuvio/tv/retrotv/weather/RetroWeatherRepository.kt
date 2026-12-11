@@ -253,7 +253,8 @@ class RetroWeatherRepository @Inject constructor() {
 
     companion object {
         private const val TAG = "RetroWeatherRepo"
-        private const val LAN_BRIDGE_BASE = "http://192.168.1.31:8080"
+        private val LAN_BRIDGE_BASE: String
+            get() = com.nuvio.tv.retrotv.RetroBridgeConfig.baseUrl
         private const val CACHE_TTL_MS = 55_000L
     }
 
@@ -286,6 +287,7 @@ class RetroWeatherRepository @Inject constructor() {
         val req = Request.Builder()
             .url("$LAN_BRIDGE_BASE/api/lan/retrotv/events")
             .header("Accept", "application/json")
+            .apply { com.nuvio.tv.retrotv.RetroBridgeConfig.token.takeIf { it.isNotBlank() }?.let { header("X-Retro-Token", it) } }
             .build()
         runCatching {
             client.newCall(req).execute().use { resp ->
@@ -298,7 +300,7 @@ class RetroWeatherRepository @Inject constructor() {
         }.getOrNull()?.also { parsed ->
             cachedEvents = parsed
             cachedEventsAtMs = System.currentTimeMillis()
-        } ?: hit ?: RetroWeeklyEvents.genericDefault()
+        } ?: hit?.copy(live = false) ?: RetroWeeklyEvents.genericDefault()
     }
 
     suspend fun fetchFinanceSnapshot(force: Boolean = false): RetroFinanceSnapshot = withContext(Dispatchers.IO) {
@@ -310,6 +312,7 @@ class RetroWeatherRepository @Inject constructor() {
         val req = Request.Builder()
             .url("$LAN_BRIDGE_BASE/api/lan/retrotv/finance")
             .header("Accept", "application/json")
+            .apply { com.nuvio.tv.retrotv.RetroBridgeConfig.token.takeIf { it.isNotBlank() }?.let { header("X-Retro-Token", it) } }
             .build()
         runCatching {
             client.newCall(req).execute().use { resp ->
@@ -322,7 +325,7 @@ class RetroWeatherRepository @Inject constructor() {
         }.getOrNull()?.also { parsed ->
             cachedFinance = parsed
             cachedFinanceAtMs = System.currentTimeMillis()
-        } ?: hit ?: RetroFinanceSnapshot.genericDefault()
+        } ?: hit?.copy(live = false) ?: RetroFinanceSnapshot.genericDefault()
     }
 
     private fun parseEventsPayload(root: JSONObject): RetroWeeklyEvents {
@@ -458,6 +461,7 @@ class RetroWeatherRepository @Inject constructor() {
         val req = Request.Builder()
             .url("$LAN_BRIDGE_BASE/api/lan/retrotv/weather")
             .header("Accept", "application/json")
+            .apply { com.nuvio.tv.retrotv.RetroBridgeConfig.token.takeIf { it.isNotBlank() }?.let { header("X-Retro-Token", it) } }
             .build()
 
         runCatching {
@@ -471,7 +475,10 @@ class RetroWeatherRepository @Inject constructor() {
         }.getOrNull()?.also { parsed ->
             cached = parsed
             cachedAtMs = System.currentTimeMillis()
-        } ?: hit
+        } ?: hit?.copy(
+            live = false,
+            weatherBrain = hit.weatherBrain.copy(ecccAlert = "Unavailable")
+        )
     }
 
     private fun resolveUrl(pathOrUrl: String?): String? {
@@ -642,13 +649,22 @@ class RetroWeatherRepository @Inject constructor() {
 class RetroBroadcastMusicAudio {
     private val lock = Any()
     private var mediaPlayer: MediaPlayer? = null
+    private var generation: Int = 0
     @Volatile
     private var masterVolume: Float = 0.85f
     @Volatile
     private var ducked: Boolean = false
+    @Volatile
+    private var rawGainScale: Float = 0.65f
+    @Volatile
+    private var isRaw: Boolean = false
 
     private fun effectiveGain(): Float {
-        val base = if (ducked) 0.18f else 0.48f
+        val base = if (isRaw) {
+            rawGainScale * (if (ducked) 0.375f else 1f)
+        } else {
+            if (ducked) 0.18f else 0.48f
+        }
         return (masterVolume * base).coerceIn(0f, 1f)
     }
 
@@ -658,35 +674,92 @@ class RetroBroadcastMusicAudio {
         onReady: () -> Unit = {},
         onError: () -> Unit = {}
     ) {
-        stop()
-        masterVolume = volume.coerceIn(0f, 1f)
-        runCatching {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                isLooping = true
-                setDataSource(url)
-                setOnPreparedListener { player ->
-                    val g = effectiveGain()
-                    player.setVolume(g, g)
-                    onReady()
-                    player.start()
-                }
-                setOnErrorListener { _, _, _ ->
-                    onError()
-                    true
-                }
-                prepareAsync()
-            }
-            synchronized(lock) {
+        val gen: Int
+        synchronized(lock) {
+            generation++
+            gen = generation
+            releaseLocked()
+            masterVolume = volume.coerceIn(0f, 1f)
+            rawGainScale = 0.65f
+            isRaw = false
+        }
+        val mp: MediaPlayer
+        try {
+            mp = MediaPlayer()
+        } catch (t: Throwable) {
+            val current = synchronized(lock) { gen == generation }
+            if (current) synchronized(lock) { if (gen == generation) onError() }
+            return
+        }
+        val stale = synchronized(lock) {
+            if (gen != generation) {
+                true
+            } else {
                 mediaPlayer = mp
+                false
             }
-        }.onFailure {
-            onError()
+        }
+        if (stale) {
+            runCatching { mp.release() }
+            return
+        }
+        try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            mp.isLooping = true
+            mp.setOnPreparedListener { player ->
+                val proceed = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        val g = effectiveGain()
+                        runCatching { player.setVolume(g, g) }
+                        true
+                    }
+                }
+                if (!proceed) {
+                    runCatching { player.release() }
+                    return@setOnPreparedListener
+                }
+                val started = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        runCatching { player.start() }.isSuccess
+                    }
+                }
+                if (!started) {
+                    runCatching { player.release() }
+                } else {
+                    synchronized(lock) { if (gen == generation && mediaPlayer === player) onReady() }
+                }
+            }
+            mp.setOnErrorListener { player, _, _ ->
+                val current = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        mediaPlayer = null
+                        true
+                    }
+                }
+                runCatching { player.release() }
+                if (current) synchronized(lock) { if (gen == generation) onError() }
+                true
+            }
+            mp.setDataSource(url)
+            mp.prepareAsync()
+        } catch (t: Throwable) {
+            val current = synchronized(lock) {
+                if (mediaPlayer === mp) mediaPlayer = null
+                gen == generation
+            }
+            runCatching { mp.release() }
+            if (current) synchronized(lock) { if (gen == generation) onError() }
         }
     }
 
@@ -696,18 +769,54 @@ class RetroBroadcastMusicAudio {
         volume: Float,
         gainScale: Float = 0.65f
     ) {
-        stop()
-        masterVolume = volume.coerceIn(0f, 1f)
-        runCatching {
-            val mp = MediaPlayer.create(context, resId)?.apply {
-                isLooping = true
-                val g = (masterVolume * gainScale).coerceIn(0f, 1f)
-                setVolume(g, g)
-                start()
-            }
-            synchronized(lock) {
+        val gen: Int
+        synchronized(lock) {
+            generation++
+            gen = generation
+            releaseLocked()
+            masterVolume = volume.coerceIn(0f, 1f)
+            rawGainScale = gainScale.coerceIn(0f, 1f)
+            isRaw = true
+        }
+        val mp: MediaPlayer = try {
+            MediaPlayer.create(context, resId) ?: return
+        } catch (t: Throwable) {
+            return
+        }
+        val stale = synchronized(lock) {
+            if (gen != generation) {
+                true
+            } else {
                 mediaPlayer = mp
+                false
             }
+        }
+        if (stale) {
+            runCatching { mp.release() }
+            return
+        }
+        try {
+            mp.isLooping = true
+            val g = effectiveGain()
+            mp.setVolume(g, g)
+            val started = synchronized(lock) {
+                if (gen != generation || mediaPlayer !== mp) {
+                    false
+                } else {
+                    runCatching { mp.start() }.isSuccess
+                }
+            }
+            if (!started) {
+                synchronized(lock) {
+                    if (mediaPlayer === mp) mediaPlayer = null
+                }
+                runCatching { mp.release() }
+            }
+        } catch (t: Throwable) {
+            synchronized(lock) {
+                if (mediaPlayer === mp) mediaPlayer = null
+            }
+            runCatching { mp.release() }
         }
     }
 
@@ -728,16 +837,18 @@ class RetroBroadcastMusicAudio {
     }
 
     fun stop() {
-        ducked = false
-        val old = synchronized(lock) {
-            val p = mediaPlayer
-            mediaPlayer = null
-            p
+        synchronized(lock) {
+            generation++
+            ducked = false
+            releaseLocked()
         }
+    }
+
+    private fun releaseLocked() {
+        val old = mediaPlayer
+        mediaPlayer = null
         if (old != null) {
-            runCatching {
-                if (old.isPlaying) old.stop()
-            }
+            runCatching { if (old.isPlaying) old.stop() }
             runCatching { old.release() }
         }
     }
@@ -750,6 +861,7 @@ class RetroBroadcastMusicAudio {
 class RetroWeatherHostAudio {
     private val lock = Any()
     private var mediaPlayer: MediaPlayer? = null
+    private var generation: Int = 0
     @Volatile
     private var currentVolume: Float = 0.85f
 
@@ -758,37 +870,101 @@ class RetroWeatherHostAudio {
         volume: Float,
         onSpeakingChanged: (Boolean) -> Unit
     ) {
-        stop()
-        currentVolume = volume.coerceIn(0f, 1f)
-        runCatching {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                setDataSource(url)
-                setOnPreparedListener { player ->
-                    val v = currentVolume
-                    player.setVolume(v, v)
-                    onSpeakingChanged(true)
-                    player.start()
-                }
-                setOnCompletionListener {
-                    onSpeakingChanged(false)
-                }
-                setOnErrorListener { _, _, _ ->
-                    onSpeakingChanged(false)
-                    true
-                }
-                prepareAsync()
-            }
-            synchronized(lock) {
+        val gen: Int
+        synchronized(lock) {
+            generation++
+            gen = generation
+            releaseLocked()
+            currentVolume = volume.coerceIn(0f, 1f)
+        }
+        val mp: MediaPlayer
+        try {
+            mp = MediaPlayer()
+        } catch (t: Throwable) {
+            val current = synchronized(lock) { gen == generation }
+            if (current) synchronized(lock) { if (gen == generation) onSpeakingChanged(false) }
+            return
+        }
+        val stale = synchronized(lock) {
+            if (gen != generation) {
+                true
+            } else {
                 mediaPlayer = mp
+                false
             }
-        }.onFailure {
-            onSpeakingChanged(false)
+        }
+        if (stale) {
+            runCatching { mp.release() }
+            return
+        }
+        try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setOnPreparedListener { player ->
+                val proceed = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        val v = currentVolume
+                        runCatching { player.setVolume(v, v) }
+                        true
+                    }
+                }
+                if (!proceed) {
+                    runCatching { player.release() }
+                    return@setOnPreparedListener
+                }
+                val started = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        runCatching { player.start() }.isSuccess
+                    }
+                }
+                if (!started) {
+                    runCatching { player.release() }
+                } else {
+                    synchronized(lock) { if (gen == generation && mediaPlayer === player) onSpeakingChanged(true) }
+                }
+            }
+            mp.setOnCompletionListener { player ->
+                val current = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        mediaPlayer = null
+                        true
+                    }
+                }
+                runCatching { player.release() }
+                if (current) synchronized(lock) { if (gen == generation) onSpeakingChanged(false) }
+            }
+            mp.setOnErrorListener { player, _, _ ->
+                val current = synchronized(lock) {
+                    if (gen != generation || mediaPlayer !== player) {
+                        false
+                    } else {
+                        mediaPlayer = null
+                        true
+                    }
+                }
+                runCatching { player.release() }
+                if (current) synchronized(lock) { if (gen == generation) onSpeakingChanged(false) }
+                true
+            }
+            mp.setDataSource(url)
+            mp.prepareAsync()
+        } catch (t: Throwable) {
+            val current = synchronized(lock) {
+                if (mediaPlayer === mp) mediaPlayer = null
+                gen == generation
+            }
+            runCatching { mp.release() }
+            if (current) synchronized(lock) { if (gen == generation) onSpeakingChanged(false) }
         }
     }
 
@@ -800,16 +976,24 @@ class RetroWeatherHostAudio {
         }
     }
 
+    fun currentPositionMs(): Long? = synchronized(lock) {
+        runCatching {
+            mediaPlayer?.takeIf { it.isPlaying }?.currentPosition?.toLong()
+        }.getOrNull()
+    }
+
     fun stop() {
-        val old = synchronized(lock) {
-            val p = mediaPlayer
-            mediaPlayer = null
-            p
+        synchronized(lock) {
+            generation++
+            releaseLocked()
         }
+    }
+
+    private fun releaseLocked() {
+        val old = mediaPlayer
+        mediaPlayer = null
         if (old != null) {
-            runCatching {
-                if (old.isPlaying) old.stop()
-            }
+            runCatching { if (old.isPlaying) old.stop() }
             runCatching { old.release() }
         }
     }

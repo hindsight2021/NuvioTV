@@ -73,3 +73,18 @@ tmp_apk/
 
 .codex-*
 .codex-ci-baseline/
+# Mobile tooling artifacts
+mobile/**/node_modules/
+mobile/**/.venv/
+mobile/**/__pycache__/
+mobile/**/.pytest_cache/
+mobile/**/.mypy_cache/
+mobile/**/.ruff_cache/
+mobile/frontend/dist/
+mobile/frontend/build/
+mobile/backend/.coverage
+mobile/backend/htmlcov/
+
+mobile/**/.env
+mobile/**/.env.*
+/mobile/

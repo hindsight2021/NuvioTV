@@ -230,14 +230,14 @@ class NewReleasesCatalogServiceTest {
         val service = serviceWithMocks(tmdbApi = api)
 
         // First call on Day 1 fetches from TMDB and populates daily cache
-        val firstRow = service.getOrRefreshDailyRow(today = day1)
+        val firstRow = service.getOrRefreshDailyRow(today = day1, apiKey = "test-api-key")
         assertNotNull(firstRow)
         assertEquals("New Releases", firstRow!!.catalogName)
         assertEquals(12, firstRow.items.size)
         assertTrue(service.isCacheFreshForToday(today = day1, language = "en-US"))
 
         // Second call on Day 1 serves directly from daily cache (no extra network call!)
-        val cachedRow = service.getOrRefreshDailyRow(today = day1)
+        val cachedRow = service.getOrRefreshDailyRow(today = day1, apiKey = "test-api-key")
         assertEquals(firstRow.items.map { it.id }, cachedRow?.items?.map { it.id })
         coVerify(exactly = 2) {
             api.discoverTv(
@@ -254,7 +254,7 @@ class NewReleasesCatalogServiceTest {
 
         // Next day: cache is stale -> fetches Day 2 fresh releases!
         assertFalse(service.isCacheFreshForToday(today = day2, language = "en-US"))
-        val day2Row = service.getOrRefreshDailyRow(today = day2)
+        val day2Row = service.getOrRefreshDailyRow(today = day2, apiKey = "test-api-key")
         assertEquals("tmdb:999", day2Row?.items?.firstOrNull()?.id)
     }
 }

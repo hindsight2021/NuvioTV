@@ -34,6 +34,14 @@ data class RetroWarRoomTelemetry(
     val activeMedia: List<String> = emptyList()
 )
 
+data class RetroKnnRundownTurn(
+    val startMs: Long,
+    val endMs: Long,
+    val storyIndex: Int,
+    val anchor: String,
+    val text: String
+)
+
 data class RetroKnnBroadcast(
     val dateKey: String = "",
     val live: Boolean = false,
@@ -47,7 +55,10 @@ data class RetroKnnBroadcast(
     val tickerItems: List<String> = emptyList(),
     val narrationUrl: String = "",
     val musicUrl: String = "",
-    val musicTitle: String = ""
+    val musicTitle: String = "",
+    val rundown: List<RetroKnnRundownTurn> = emptyList(),
+    val narrationRevision: String = "",
+    val updatedAtSec: Long = 0
 )
 
 data class RetroRobotInfo(
@@ -86,7 +97,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
 
     companion object {
         private const val TAG = "RetroExtraChannelsRepo"
-        private const val LAN_BRIDGE_BASE = "http://192.168.1.31:8080"
+        private val LAN_BRIDGE_BASE: String
+            get() = com.nuvio.tv.retrotv.RetroBridgeConfig.baseUrl
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 
@@ -104,6 +116,13 @@ class RetroExtraChannelsRepository @Inject constructor() {
         }
     }
 
+    private fun Request.Builder.lanToken(): Request.Builder =
+        apply {
+            com.nuvio.tv.retrotv.RetroBridgeConfig.token.takeIf { it.isNotBlank() }?.let {
+                header("X-RetroTV-Token", it)
+            }
+        }
+
     private fun JSONArray?.toStrings(): List<String> {
         if (this == null) return emptyList()
         return buildList {
@@ -114,10 +133,33 @@ class RetroExtraChannelsRepository @Inject constructor() {
         }
     }
 
+    private fun parseRundown(obj: JSONObject?): List<RetroKnnRundownTurn> {
+        if (obj == null) return emptyList()
+        val turnsArr = obj.optJSONArray("turns") ?: return emptyList()
+        return buildList {
+            for (i in 0 until turnsArr.length()) {
+                val t = turnsArr.optJSONObject(i) ?: continue
+                val start = t.optLong("start_ms", -1L)
+                val end = t.optLong("end_ms", -1L)
+                val storyIndex = t.optInt("story_index", -1)
+                if (start < 0L || end <= start || storyIndex < -1) continue
+                add(
+                    RetroKnnRundownTurn(
+                        startMs = start,
+                        endMs = end,
+                        storyIndex = storyIndex,
+                        anchor = t.optString("anchor", ""),
+                        text = t.optString("text", "")
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun fetchKnnNews(force: Boolean = false): RetroKnnBroadcast = withContext(Dispatchers.IO) {
         val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/knn" + if (force) "?force=true" else ""
         try {
-            val req = Request.Builder().url(url).get().build()
+            val req = Request.Builder().url(url).get().lanToken().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val body = resp.body.string()
@@ -136,12 +178,13 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                         badge = s.optString("badge", "LIVE"),
                                         accentHex = s.optString("accent", "#38bdf8"),
                                         anchor = s.optString("anchor", "Graham MacAllister"),
-                                        imageUrl = s.optString("image_url", "")
+                                        imageUrl = resolveUrl(s.optString("image_url", ""))
                                     )
                                 )
                             }
                         }
                     }
+                    val rundown = parseRundown(root.optJSONObject("rundown"))
                     return@withContext RetroKnnBroadcast(
                         dateKey = root.optString("date_key", ""),
                         live = root.optBoolean("live", false),
@@ -155,10 +198,15 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         tickerItems = root.optJSONArray("ticker_items").toStrings(),
                         narrationUrl = resolveUrl(root.optString("narration_url", "")),
                         musicUrl = resolveUrl(root.optString("music_url", "")),
-                        musicTitle = root.optString("music_title", "")
+                        musicTitle = root.optString("music_title", ""),
+                        rundown = rundown,
+                        narrationRevision = root.optString("narration_revision", ""),
+                        updatedAtSec = root.optLong("updated_at", 0L)
                     )
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d(TAG, "LAN KNN bridge unavailable (using public 1994 news fallback): ${e.message}")
         }
@@ -168,7 +216,7 @@ class RetroExtraChannelsRepository @Inject constructor() {
     suspend fun fetchVacuumStatus(): RetroVacuumStatus = withContext(Dispatchers.IO) {
         val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/vacuums"
         try {
-            val req = Request.Builder().url(url).get().build()
+            val req = Request.Builder().url(url).get().lanToken().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val root = JSONObject(resp.body.string())
@@ -207,6 +255,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                     )
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d(TAG, "LAN Vacuum bridge unavailable (using demo fallback): ${e.message}")
         }
@@ -223,6 +273,7 @@ class RetroExtraChannelsRepository @Inject constructor() {
             val req = Request.Builder()
                 .url(url)
                 .post(payload.toRequestBody(JSON_MEDIA))
+                .lanToken()
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
@@ -231,6 +282,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                 }
                 return@withContext "Command failed (HTTP ${resp.code})"
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             return@withContext "Demo mode — connect Home Assistant LAN bridge to dispatch!"
         }
@@ -238,7 +291,7 @@ class RetroExtraChannelsRepository @Inject constructor() {
 
     suspend fun fetchWarRoom(): RetroWarRoomTelemetry = withContext(Dispatchers.IO) {
         try {
-            val req = Request.Builder().url("$LAN_BRIDGE_BASE/api/lan/retrotv/warroom").get().build()
+            val req = Request.Builder().url("$LAN_BRIDGE_BASE/api/lan/retrotv/warroom").get().lanToken().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val root = JSONObject(resp.body.string())
@@ -254,6 +307,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                     )
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
         }
         RetroWarRoomTelemetry()
@@ -262,12 +317,14 @@ class RetroExtraChannelsRepository @Inject constructor() {
     suspend fun executeWarRoomAction(action: String): String = withContext(Dispatchers.IO) {
         try {
             val body = JSONObject().put("action", action).toString().toRequestBody(JSON_MEDIA)
-            val req = Request.Builder().url("$LAN_BRIDGE_BASE/api/lan/retrotv/warroom/action").post(body).build()
+            val req = Request.Builder().url("$LAN_BRIDGE_BASE/api/lan/retrotv/warroom/action").post(body).lanToken().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     return@withContext JSONObject(resp.body.string()).optString("message", "Executed!")
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
         }
         "Demo mode — connect LAN bridge for live Home Assistant control!"
@@ -276,7 +333,7 @@ class RetroExtraChannelsRepository @Inject constructor() {
     suspend fun fetchCherIntro(): RetroCherIntro? = withContext(Dispatchers.IO) {
         val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/cher/intro"
         try {
-            val req = Request.Builder().url(url).get().build()
+            val req = Request.Builder().url(url).get().lanToken().build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val root = JSONObject(resp.body.string())
@@ -287,6 +344,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                     )
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
         }
         null

@@ -557,7 +557,13 @@ fun RetroGuideSlideOverlay(
 ) {
     val listState = rememberLazyListState()
     val currentFocus = remember { FocusRequester() }
-    val nowMs = remember(visible) { System.currentTimeMillis() }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(visible) {
+        while (visible) {
+            nowMs = System.currentTimeMillis()
+            delay(30_000L)
+        }
+    }
 
     LaunchedEffect(visible, currentChannelNumber) {
         if (visible) {

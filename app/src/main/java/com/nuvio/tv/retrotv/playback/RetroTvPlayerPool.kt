@@ -25,7 +25,8 @@ import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -65,6 +66,9 @@ class RetroTvPlayerPool @Inject constructor(
     @Volatile
     private var forceNativeLoaded: Boolean = false
 
+    @Volatile
+    private var preloadSettingsJob: kotlinx.coroutines.Job? = null
+
     private val standardHttpFactory by lazy {
         DefaultHttpDataSource.Factory()
             .setUserAgent(HLS_USER_AGENT)
@@ -76,15 +80,19 @@ class RetroTvPlayerPool @Inject constructor(
     val preferredMaxVideoHeight: Int
         get() = if (MemoryBudget.isLowRamTier) 480 else 720
 
-    private fun ensureForceNativeLoaded() {
+    /**
+     * Suspends until the performance-mode setting is read and cached. Safe to call from a
+     * coroutine; the read is dispatched to IO. Cancellation is never swallowed.
+     */
+    suspend fun preloadSettings() {
         if (forceNativeLoaded) return
+        val value = withContext(Dispatchers.IO) {
+            playerSettingsDataStore.nuvioPerformanceModeEnabled.first()
+        }
+        cachedForceNative = value
         forceNativeLoaded = true
-        cachedForceNative = runCatching {
-            runBlocking(Dispatchers.IO) {
-                playerSettingsDataStore.nuvioPerformanceModeEnabled.first()
-            }
-        }.getOrDefault(false)
     }
+
 
     fun getPlayer(slot: RetroPlayerSlot): ExoPlayer {
         synchronized(lock) {
@@ -168,7 +176,6 @@ class RetroTvPlayerPool @Inject constructor(
     }
 
     private fun buildPlayer(): ExoPlayer {
-        ensureForceNativeLoaded()
         val isLowRam = MemoryBudget.isLowRamTier
         val targetBytes = if (isLowRam) LOW_RAM_BUFFER_BYTES else STANDARD_BUFFER_BYTES
         val maxHeight = preferredMaxVideoHeight
