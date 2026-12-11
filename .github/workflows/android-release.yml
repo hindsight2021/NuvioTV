@@ -57,7 +57,7 @@ jobs:
         id: web_revision
         shell: bash
         run: |
-          ref=$(cat .github/retro-web-revision)
+          ref=$(tr -d '\r\n ' < .github/retro-web-revision)
           [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
           echo "sha=$ref" >> "$GITHUB_OUTPUT"
       - name: Check out private web source
