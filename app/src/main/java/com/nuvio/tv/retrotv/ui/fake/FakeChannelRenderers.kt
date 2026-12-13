@@ -146,6 +146,17 @@ fun FakeChannelView(
                 shouldHoldFocus = shouldGuideHoldFocus,
                 modifier = Modifier.fillMaxSize()
             )
+            RetroChannelKind.ADSB_RADAR -> AdsbRadarChannelView(
+                shouldHoldFocus = shouldGuideHoldFocus,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.PEGGY_AI -> PeggyAiChannelView(
+                shouldHoldFocus = shouldGuideHoldFocus,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.FITNESS_90S -> Fitness90sChannelView(
+                modifier = Modifier.fillMaxSize()
+            )
             RetroChannelKind.HIDDEN_100 -> HiddenChannel100View(
                 telemetry = warRoomTelemetry,
                 lastActionMessage = warRoomActionMessage,
