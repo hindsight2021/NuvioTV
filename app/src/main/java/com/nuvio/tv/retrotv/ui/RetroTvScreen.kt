@@ -194,7 +194,9 @@ fun RetroTvScreen(
         uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
     val isInteractiveRobotChannel =
         (uiState.activeChannel.kind == RetroChannelKind.ROBOT_VACUUM ||
-            uiState.activeChannel.kind == RetroChannelKind.HIDDEN_100) && !overlayOwnsDpad
+            uiState.activeChannel.kind == RetroChannelKind.HIDDEN_100 ||
+            uiState.activeChannel.kind == RetroChannelKind.ADSB_RADAR ||
+            uiState.activeChannel.kind == RetroChannelKind.PEGGY_AI) && !overlayOwnsDpad
 
     Box(
         modifier = Modifier
@@ -257,7 +259,10 @@ fun RetroTvScreen(
                         focusScreenRoot()
                         return@onPreviewKeyEvent true
                     }
-                    if (isInteractivePrevueChannel) {
+                    if (isInteractivePrevueChannel ||
+                        uiState.activeChannel.kind == RetroChannelKind.ADSB_RADAR ||
+                        uiState.activeChannel.kind == RetroChannelKind.PEGGY_AI
+                    ) {
                         if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
                             viewModel.toggleGuideOverlay()
                             return@onPreviewKeyEvent true
