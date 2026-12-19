@@ -30,6 +30,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.nuvio.tv.ambient.AmbientScreensaverMode
 import com.nuvio.tv.ambient.playback.AmbientPlayerPool
 import com.nuvio.tv.ambient.playback.PlayerSlot
 
@@ -52,6 +53,11 @@ fun AmbientScreen(
     val weather by viewModel.weatherState.collectAsState()
     val burnInX by viewModel.burnInOffsetDpX.collectAsState()
     val burnInY by viewModel.burnInOffsetDpY.collectAsState()
+    val currentArtwork by viewModel.currentArtwork.collectAsState()
+    val nextArtwork by viewModel.nextArtwork.collectAsState()
+    val nbScene by viewModel.nbScene.collectAsState()
+    val isGeneratingNbScene by viewModel.isGeneratingNbScene.collectAsState()
+    val currentTimeBucket by viewModel.currentTimeBucket.collectAsState()
 
     val focusRequester = remember { FocusRequester() }
 
@@ -124,18 +130,44 @@ fun AmbientScreen(
                 }
             }
     ) {
-        // --- Video layers ---
-        AmbientPlayerLayer(
-            playerPool = playerPool,
-            slot = PlayerSlot.SLOT_A,
-            alpha = uiState.playerAAlpha
-        )
+        // --- Active Screensaver Mode Surface ---
+        when (uiState.screensaverMode) {
+            AmbientScreensaverMode.VIDEO_AMBIENT -> {
+                AmbientPlayerLayer(
+                    playerPool = playerPool,
+                    slot = PlayerSlot.SLOT_A,
+                    alpha = uiState.playerAAlpha
+                )
+                AmbientPlayerLayer(
+                    playerPool = playerPool,
+                    slot = PlayerSlot.SLOT_B,
+                    alpha = uiState.playerBAlpha
+                )
+            }
 
-        AmbientPlayerLayer(
-            playerPool = playerPool,
-            slot = PlayerSlot.SLOT_B,
-            alpha = uiState.playerBAlpha
-        )
+            AmbientScreensaverMode.ART_FRAME -> {
+                ArtFrameScreen(
+                    artwork = currentArtwork,
+                    nextArtwork = nextArtwork,
+                    settings = settings,
+                    showPlacard = uiState.isOverlayVisible,
+                    burnInOffsetX = burnInX,
+                    burnInOffsetY = burnInY
+                )
+            }
+
+            AmbientScreensaverMode.ANIMATED_NB_SCENE -> {
+                AnimatedNbSceneScreen(
+                    scene = nbScene,
+                    isGenerating = isGeneratingNbScene,
+                    weather = weather,
+                    timeBucket = currentTimeBucket,
+                    settings = settings,
+                    burnInOffsetX = burnInX,
+                    burnInOffsetY = burnInY
+                )
+            }
+        }
 
         // --- Dimming overlay ---
         if (uiState.dimPercent > 0) {
@@ -146,15 +178,17 @@ fun AmbientScreen(
             )
         }
 
-        // --- UI overlays ---
-        AmbientOverlay(
-            candidate = uiState.currentCandidate,
-            settings = settings,
-            weather = weather,
-            isVisible = uiState.isOverlayVisible,
-            offsetX = burnInX,
-            offsetY = burnInY
-        )
+        // --- Video Mode UI overlay ---
+        if (uiState.screensaverMode == AmbientScreensaverMode.VIDEO_AMBIENT) {
+            AmbientOverlay(
+                candidate = uiState.currentCandidate,
+                settings = settings,
+                weather = weather,
+                isVisible = uiState.isOverlayVisible,
+                offsetX = burnInX,
+                offsetY = burnInY
+            )
+        }
 
         AmbientChannelPicker(
             isOpen = uiState.isChannelPickerOpen,
@@ -163,7 +197,25 @@ fun AmbientScreen(
                 viewModel.selectChannel(channel)
                 viewModel.closeChannelPicker()
             },
-            onDismiss = { viewModel.closeChannelPicker() }
+            onDismiss = { viewModel.closeChannelPicker() },
+            currentMode = uiState.screensaverMode,
+            onModeSelected = { mode ->
+                viewModel.selectScreensaverMode(mode)
+            },
+            currentArtCategory = settings.artFrameCategory,
+            onArtCategorySelected = { cat ->
+                viewModel.selectArtCategory(cat)
+                viewModel.closeChannelPicker()
+            },
+            currentBezelStyle = settings.artFrameBezelStyle,
+            onBezelStyleSelected = { bezel ->
+                viewModel.selectArtBezel(bezel)
+            },
+            currentNbLocationId = nbScene?.location?.id,
+            onNbLocationSelected = { index ->
+                viewModel.selectNbLocation(index)
+                viewModel.closeChannelPicker()
+            }
         )
 
         AmbientQuickActions(

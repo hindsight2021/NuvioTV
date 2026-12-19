@@ -14,7 +14,10 @@ data class HomeAssistantWeather(
     val conditionIcon: String = "",
     val outdoorTemp: String = "",
     val indoorTemp: String = "",
-    val isAvailable: Boolean = false
+    val isAvailable: Boolean = false,
+    val windSpeedKmh: Double = 0.0,
+    val windBearing: Double? = null,
+    val humidity: Int? = null
 )
 
 object HomeAssistantWeatherService {
@@ -47,7 +50,10 @@ object HomeAssistantWeatherService {
     internal data class OutdoorWeatherResult(
         val condition: String = "",
         val conditionIcon: String = "",
-        val outdoorTemp: String = ""
+        val outdoorTemp: String = "",
+        val windSpeedKmh: Double = 0.0,
+        val windBearing: Double? = null,
+        val humidity: Int? = null
     )
 
     suspend fun refresh() {
@@ -85,7 +91,10 @@ object HomeAssistantWeatherService {
                         conditionIcon = conditionIcon,
                         outdoorTemp = outdoorTemp,
                         indoorTemp = indoorTemp,
-                        isAvailable = true
+                        isAvailable = true,
+                        windSpeedKmh = outdoor.windSpeedKmh,
+                        windBearing = outdoor.windBearing,
+                        humidity = outdoor.humidity
                     )
                 }
             } catch (_: Exception) {
@@ -124,10 +133,30 @@ object HomeAssistantWeatherService {
                 ""
             }
 
+            val rawWindSpeed = attributes?.optDouble("wind_speed", Double.NaN) ?: Double.NaN
+            val windUnit = attributes?.optString("wind_speed_unit", "km/h")?.trim()?.lowercase().orEmpty()
+            val windSpeedKmh = if (!rawWindSpeed.isNaN() && rawWindSpeed >= 0.0) {
+                when {
+                    windUnit.contains("mph") || windUnit.contains("mi/h") -> rawWindSpeed * 1.60934
+                    windUnit == "m/s" -> rawWindSpeed * 3.6
+                    windUnit.contains("kn") || windUnit.contains("kt") -> rawWindSpeed * 1.852
+                    else -> rawWindSpeed
+                }
+            } else {
+                0.0
+            }
+            val rawBearing = attributes?.optDouble("wind_bearing", Double.NaN) ?: Double.NaN
+            val windBearing = rawBearing.takeIf { !it.isNaN() }
+            val rawHumidity = attributes?.optDouble("humidity", Double.NaN) ?: Double.NaN
+            val humidity = rawHumidity.takeIf { !it.isNaN() }?.toInt()
+
             return OutdoorWeatherResult(
                 condition = cText,
                 conditionIcon = cIcon,
-                outdoorTemp = outdoorTemp
+                outdoorTemp = outdoorTemp,
+                windSpeedKmh = windSpeedKmh,
+                windBearing = windBearing,
+                humidity = humidity
             )
         }
         return OutdoorWeatherResult()

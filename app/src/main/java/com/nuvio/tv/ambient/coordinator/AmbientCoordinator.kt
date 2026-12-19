@@ -3,6 +3,7 @@ package com.nuvio.tv.ambient.coordinator
 import android.util.Log
 import com.nuvio.tv.ambient.AmbientCandidate
 import com.nuvio.tv.ambient.AmbientChannel
+import com.nuvio.tv.ambient.AmbientScreensaverMode
 import com.nuvio.tv.ambient.AmbientUiState
 import com.nuvio.tv.ambient.engine.AmbientFeedResolver
 import com.nuvio.tv.ambient.history.AmbientHistoryRepository
@@ -117,10 +118,32 @@ class AmbientCoordinator @Inject constructor(
             }
             mutex.withLock {
                 try {
+                    val settings = loadSettings()
+                    val mode = if (forcedChannel != null) {
+                        AmbientScreensaverMode.VIDEO_AMBIENT
+                    } else {
+                        settings.screensaverMode
+                    }
+
+                    // For Art Frame and Animated NB Scene, skip ExoPlayer video allocation entirely.
+                    if (mode != AmbientScreensaverMode.VIDEO_AMBIENT) {
+                        stopRotationTimer()
+                        runCatching { playbackController.stop() }
+                        runCatching { playerPool.yield() }
+                        _uiState.update {
+                            it.copy(
+                                isAmbientActive = true,
+                                screensaverMode = mode,
+                                isOverlayVisible = true,
+                                errorMessage = null
+                            )
+                        }
+                        return@withLock
+                    }
+
                     runCatching { playerPool.reclaim() }
                         .onFailure { Log.w(TAG, "playerPool.reclaim failed", it) }
 
-                    val settings = loadSettings()
                     val channel = forcedChannel ?: if (settings.resumeLastChannel) {
                         runCatching { AmbientChannel.valueOf(settings.lastChannelName.uppercase()) }
                             .getOrNull() ?: settings.defaultChannel
@@ -132,6 +155,7 @@ class AmbientCoordinator @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isAmbientActive = true,
+                            screensaverMode = AmbientScreensaverMode.VIDEO_AMBIENT,
                             currentChannel = channel,
                             isOverlayVisible = true,
                             errorMessage = null
@@ -242,6 +266,38 @@ class AmbientCoordinator @Inject constructor(
     // ---------------------------------------------------------------------------------------------
     // Channel & Navigation
     // ---------------------------------------------------------------------------------------------
+
+    /** Switches the active screensaver mode (4K Video Ambient, Art Frame, or Animated NB Scene). */
+    fun setScreensaverMode(mode: AmbientScreensaverMode) {
+        scope.launch {
+            runCatching { settingsDataStore.setScreensaverMode(mode) }
+                .onFailure { Log.w(TAG, "Failed to persist screensaver mode", it) }
+
+            val wasActive = _uiState.value.isAmbientActive
+            if (!wasActive) {
+                _uiState.update { it.copy(screensaverMode = mode) }
+                return@launch
+            }
+
+            if (mode == AmbientScreensaverMode.VIDEO_AMBIENT) {
+                startAmbient(forcedChannel = _uiState.value.currentChannel)
+            } else {
+                mutex.withLock {
+                    stopRotationTimer()
+                    runCatching { playbackController.stop() }
+                    runCatching { playerPool.yield() }
+                    _uiState.update {
+                        it.copy(
+                            isAmbientActive = true,
+                            screensaverMode = mode,
+                            isChannelPickerOpen = false,
+                            errorMessage = null
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     /** Switches to [channel], persisting the preference and crossfading to a new candidate. */
     fun setChannel(channel: AmbientChannel) {

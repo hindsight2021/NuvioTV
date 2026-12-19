@@ -10,6 +10,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nuvio.tv.ambient.AmbientChannel
+import com.nuvio.tv.ambient.AmbientScreensaverMode
+import com.nuvio.tv.ambient.ArtFrameBezelStyle
+import com.nuvio.tv.ambient.ArtFrameCategory
+import com.nuvio.tv.ambient.ArtFrameMatStyle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -65,6 +69,15 @@ class AmbientSettingsDataStore @Inject constructor(
         val REPEAT_COOLDOWN_DAYS = intPreferencesKey("repeat_cooldown_days")
         val HA_LIGHTING_SYNC = stringPreferencesKey("ha_lighting_sync")
         val LAST_CHANNEL_NAME = stringPreferencesKey("last_channel_name")
+        val SCREENSAVER_MODE = stringPreferencesKey("screensaver_mode")
+        val ART_FRAME_CATEGORY = stringPreferencesKey("art_frame_category")
+        val ART_FRAME_BEZEL_STYLE = stringPreferencesKey("art_frame_bezel_style")
+        val ART_FRAME_MAT_STYLE = stringPreferencesKey("art_frame_mat_style")
+        val ART_FRAME_ROTATION_MINUTES = intPreferencesKey("art_frame_rotation_minutes")
+        val ART_FRAME_MATTE_FINISH = booleanPreferencesKey("art_frame_matte_finish")
+        val ART_FRAME_SHOW_PLACARD = booleanPreferencesKey("art_frame_show_placard")
+        val NB_SCENE_REFRESH_MINUTES = intPreferencesKey("nb_scene_refresh_minutes")
+        val NB_SCENE_SHOW_WEATHER_HUD = booleanPreferencesKey("nb_scene_show_weather_hud")
     }
 
     /** Reactive stream of the current settings, falling back to defaults when unset. */
@@ -104,7 +117,24 @@ class AmbientSettingsDataStore @Inject constructor(
             avoidRepeats = prefs[Keys.AVOID_REPEATS] ?: defaults.avoidRepeats,
             repeatCooldownDays = prefs[Keys.REPEAT_COOLDOWN_DAYS] ?: defaults.repeatCooldownDays,
             haLightingSync = prefs[Keys.HA_LIGHTING_SYNC] ?: defaults.haLightingSync,
-            lastChannelName = prefs[Keys.LAST_CHANNEL_NAME] ?: defaults.lastChannelName
+            lastChannelName = prefs[Keys.LAST_CHANNEL_NAME] ?: defaults.lastChannelName,
+            screensaverMode = prefs[Keys.SCREENSAVER_MODE]
+                ?.let { runCatching { AmbientScreensaverMode.valueOf(it) }.getOrNull() }
+                ?: defaults.screensaverMode,
+            artFrameCategory = prefs[Keys.ART_FRAME_CATEGORY]
+                ?.let { runCatching { ArtFrameCategory.valueOf(it) }.getOrNull() }
+                ?: defaults.artFrameCategory,
+            artFrameBezelStyle = prefs[Keys.ART_FRAME_BEZEL_STYLE]
+                ?.let { runCatching { ArtFrameBezelStyle.valueOf(it) }.getOrNull() }
+                ?: defaults.artFrameBezelStyle,
+            artFrameMatStyle = prefs[Keys.ART_FRAME_MAT_STYLE]
+                ?.let { runCatching { ArtFrameMatStyle.valueOf(it) }.getOrNull() }
+                ?: defaults.artFrameMatStyle,
+            artFrameRotationMinutes = prefs[Keys.ART_FRAME_ROTATION_MINUTES] ?: defaults.artFrameRotationMinutes,
+            artFrameMatteFinish = prefs[Keys.ART_FRAME_MATTE_FINISH] ?: defaults.artFrameMatteFinish,
+            artFrameShowPlacard = prefs[Keys.ART_FRAME_SHOW_PLACARD] ?: defaults.artFrameShowPlacard,
+            nbSceneRefreshMinutes = prefs[Keys.NB_SCENE_REFRESH_MINUTES] ?: defaults.nbSceneRefreshMinutes,
+            nbSceneShowWeatherHud = prefs[Keys.NB_SCENE_SHOW_WEATHER_HUD] ?: defaults.nbSceneShowWeatherHud
         )
     }
 
@@ -168,6 +198,33 @@ class AmbientSettingsDataStore @Inject constructor(
     suspend fun setRepeatCooldownDays(value: Int) = edit { it[Keys.REPEAT_COOLDOWN_DAYS] = value }
 
     suspend fun setHaLightingSync(value: String) = edit { it[Keys.HA_LIGHTING_SYNC] = value }
+
+    suspend fun setScreensaverMode(mode: AmbientScreensaverMode) =
+        edit { it[Keys.SCREENSAVER_MODE] = mode.name }
+
+    suspend fun setArtFrameCategory(category: ArtFrameCategory) =
+        edit { it[Keys.ART_FRAME_CATEGORY] = category.name }
+
+    suspend fun setArtFrameBezelStyle(style: ArtFrameBezelStyle) =
+        edit { it[Keys.ART_FRAME_BEZEL_STYLE] = style.name }
+
+    suspend fun setArtFrameMatStyle(style: ArtFrameMatStyle) =
+        edit { it[Keys.ART_FRAME_MAT_STYLE] = style.name }
+
+    suspend fun setArtFrameRotationMinutes(minutes: Int) =
+        edit { it[Keys.ART_FRAME_ROTATION_MINUTES] = minutes.coerceIn(1, 180) }
+
+    suspend fun setArtFrameMatteFinish(enabled: Boolean) =
+        edit { it[Keys.ART_FRAME_MATTE_FINISH] = enabled }
+
+    suspend fun setArtFrameShowPlacard(enabled: Boolean) =
+        edit { it[Keys.ART_FRAME_SHOW_PLACARD] = enabled }
+
+    suspend fun setNbSceneRefreshMinutes(minutes: Int) =
+        edit { it[Keys.NB_SCENE_REFRESH_MINUTES] = minutes.coerceIn(5, 180) }
+
+    suspend fun setNbSceneShowWeatherHud(enabled: Boolean) =
+        edit { it[Keys.NB_SCENE_SHOW_WEATHER_HUD] = enabled }
 
     /** Clears all persisted values, restoring [AmbientSettings] defaults. */
     suspend fun resetToDefaults() {

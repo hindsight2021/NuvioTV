@@ -239,6 +239,7 @@ data class AmbientVisualEvent(
  */
 data class AmbientUiState(
     val isAmbientActive: Boolean = false,
+    val screensaverMode: AmbientScreensaverMode = AmbientScreensaverMode.VIDEO_AMBIENT,
     val currentChannel: AmbientChannel = AmbientChannel.AUTO,
     val currentCandidate: AmbientCandidate? = null,
     val nextCandidate: AmbientCandidate? = null,

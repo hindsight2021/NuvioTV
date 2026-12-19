@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -43,12 +45,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.ambient.AmbientChannel
+import com.nuvio.tv.ambient.AmbientScreensaverMode
+import com.nuvio.tv.ambient.ArtFrameBezelStyle
+import com.nuvio.tv.ambient.ArtFrameCategory
+import com.nuvio.tv.ambient.nb.NbScenePromptBuilder
 
 /**
- * Bottom modal overlay that lets the user pick an [AmbientChannel] for the idle screensaver.
- *
- * Designed for TV / D-pad navigation: the currently selected channel receives focus when the
- * picker opens, and every card is focusable and clickable.
+ * Bottom modal overlay allowing the user to switch between Screensaver Modes
+ * (4K Video Ambient, Art Frame, Animated NB Scene) and pick mode-specific themes/options
+ * via D-pad while the screensaver is active.
  */
 @Composable
 fun AmbientChannelPicker(
@@ -56,7 +61,15 @@ fun AmbientChannelPicker(
     currentChannel: AmbientChannel,
     onChannelSelected: (AmbientChannel) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    currentMode: AmbientScreensaverMode = AmbientScreensaverMode.VIDEO_AMBIENT,
+    onModeSelected: (AmbientScreensaverMode) -> Unit = {},
+    currentArtCategory: ArtFrameCategory = ArtFrameCategory.RANDOM,
+    onArtCategorySelected: (ArtFrameCategory) -> Unit = {},
+    currentBezelStyle: ArtFrameBezelStyle = ArtFrameBezelStyle.WARM_OAK,
+    onBezelStyleSelected: (ArtFrameBezelStyle) -> Unit = {},
+    currentNbLocationId: String? = null,
+    onNbLocationSelected: (Int) -> Unit = {}
 ) {
     BackHandler(enabled = isOpen) { onDismiss() }
 
@@ -82,26 +95,38 @@ fun AmbientChannelPicker(
                 ) { onDismiss() },
             contentAlignment = Alignment.BottomCenter
         ) {
-            ChannelPickerSheet(
+            ModeAndChannelPickerSheet(
+                currentMode = currentMode,
+                onModeSelected = onModeSelected,
                 currentChannel = currentChannel,
-                onChannelSelected = onChannelSelected
+                onChannelSelected = onChannelSelected,
+                currentArtCategory = currentArtCategory,
+                onArtCategorySelected = onArtCategorySelected,
+                currentBezelStyle = currentBezelStyle,
+                onBezelStyleSelected = onBezelStyleSelected,
+                currentNbLocationId = currentNbLocationId,
+                onNbLocationSelected = onNbLocationSelected
             )
         }
     }
 }
 
 @Composable
-private fun ChannelPickerSheet(
+private fun ModeAndChannelPickerSheet(
+    currentMode: AmbientScreensaverMode,
+    onModeSelected: (AmbientScreensaverMode) -> Unit,
     currentChannel: AmbientChannel,
-    onChannelSelected: (AmbientChannel) -> Unit
+    onChannelSelected: (AmbientChannel) -> Unit,
+    currentArtCategory: ArtFrameCategory,
+    onArtCategorySelected: (ArtFrameCategory) -> Unit,
+    currentBezelStyle: ArtFrameBezelStyle,
+    onBezelStyleSelected: (ArtFrameBezelStyle) -> Unit,
+    currentNbLocationId: String?,
+    onNbLocationSelected: (Int) -> Unit
 ) {
-    val channels = remember { AmbientChannel.entries }
-    val listState = rememberLazyListState()
     val selectedFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(currentChannel) {
-        val selectedIndex = channels.indexOf(currentChannel).coerceAtLeast(0)
-        listState.scrollToItem(selectedIndex)
+    LaunchedEffect(currentMode) {
         runCatching { selectedFocusRequester.requestFocus() }
     }
 
@@ -111,7 +136,7 @@ private fun ChannelPickerSheet(
             .clickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            ) { /* no-op */ }
+            ) { /* consume clicks inside sheet */ }
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
@@ -121,48 +146,174 @@ private fun ChannelPickerSheet(
                 ),
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             )
-            .padding(vertical = 24.dp)
+            .padding(vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Ambient Channels",
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 32.dp)
-        )
-        Text(
-            text = "Select a mood or theme for idle visuals",
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp)
-        )
+        // --- Row 1: Screensaver Mode Switcher ---
+        Column(modifier = Modifier.padding(horizontal = 32.dp)) {
+            Text(
+                text = "Screensaver Mode",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                modifier = Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AmbientScreensaverMode.entries.forEach { mode ->
+                    val isSelected = mode == currentMode
+                    PickerChip(
+                        label = mode.displayName,
+                        isSelected = isSelected,
+                        focusRequester = if (isSelected) selectedFocusRequester else null,
+                        onClick = { onModeSelected(mode) }
+                    )
+                }
+            }
+        }
 
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 20.dp),
-            contentPadding = PaddingValues(horizontal = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            items(channels, key = { it.name }) { channel ->
-                val isSelected = channel == currentChannel
-                ChannelCard(
-                    channel = channel,
-                    isSelected = isSelected,
-                    focusRequester = if (isSelected) selectedFocusRequester else null,
-                    onClick = { onChannelSelected(channel) }
+        // --- Row 2: Mode-Specific Themes / Options ---
+        when (currentMode) {
+            AmbientScreensaverMode.VIDEO_AMBIENT -> {
+                val channels = remember { AmbientChannel.entries }
+                val listState = rememberLazyListState()
+                Text(
+                    text = "Ambient Video Channels",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 32.dp)
                 )
+                LazyRow(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(channels, key = { it.name }) { channel ->
+                        PickerCard(
+                            title = channel.displayName,
+                            description = channel.description,
+                            isSelected = channel == currentChannel,
+                            onClick = { onChannelSelected(channel) }
+                        )
+                    }
+                }
+            }
+
+            AmbientScreensaverMode.ART_FRAME -> {
+                Text(
+                    text = "Art Frame Collection",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(ArtFrameCategory.entries, key = { it.name }) { cat ->
+                        PickerCard(
+                            title = cat.displayName,
+                            description = cat.description,
+                            isSelected = cat == currentArtCategory,
+                            onClick = { onArtCategorySelected(cat) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Frame:",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
+                    ArtFrameBezelStyle.entries.forEach { bezel ->
+                        PickerChip(
+                            label = bezel.displayName,
+                            isSelected = bezel == currentBezelStyle,
+                            onClick = { onBezelStyleSelected(bezel) }
+                        )
+                    }
+                }
+            }
+
+            AmbientScreensaverMode.ANIMATED_NB_SCENE -> {
+                Text(
+                    text = "New Brunswick Vistas (Live Home Assistant Weather)",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    itemsIndexed(NbScenePromptBuilder.locations, key = { _, loc -> loc.id }) { idx, loc ->
+                        PickerCard(
+                            title = loc.name,
+                            description = loc.region,
+                            isSelected = loc.id == currentNbLocationId,
+                            onClick = { onNbLocationSelected(idx) }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ChannelCard(
-    channel: AmbientChannel,
+private fun PickerChip(
+    label: String,
     isSelected: Boolean,
-    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    val borderColor = when {
+        isFocused -> Color.White
+        isSelected -> Color(0xFFE50914)
+        else -> Color.White.copy(alpha = 0.2f)
+    }
+    val backgroundColor = when {
+        isSelected -> Color(0xFFE50914).copy(alpha = 0.25f)
+        isFocused -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.06f)
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(backgroundColor)
+            .border(width = if (isFocused) 2.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = if (isSelected || isFocused) FontWeight.SemiBold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+private fun PickerCard(
+    title: String,
+    description: String,
+    isSelected: Boolean,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -190,7 +341,6 @@ private fun ChannelCard(
                 color = borderColor,
                 shape = RoundedCornerShape(12.dp)
             )
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable { onClick() }
@@ -198,14 +348,14 @@ private fun ChannelCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = channel.displayName,
+                text = title,
                 color = Color.White,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Start
             )
             Text(
-                text = channel.description,
+                text = description,
                 color = Color.White.copy(alpha = 0.65f),
                 fontSize = 12.sp,
                 textAlign = TextAlign.Start

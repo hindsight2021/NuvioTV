@@ -4,8 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.ambient.AmbientCandidate
 import com.nuvio.tv.ambient.AmbientChannel
+import com.nuvio.tv.ambient.AmbientScreensaverMode
+import com.nuvio.tv.ambient.AmbientTimeBucket
 import com.nuvio.tv.ambient.AmbientUiState
+import com.nuvio.tv.ambient.ArtArtwork
+import com.nuvio.tv.ambient.ArtFrameBezelStyle
+import com.nuvio.tv.ambient.ArtFrameCategory
+import com.nuvio.tv.ambient.ArtFrameMatStyle
+import com.nuvio.tv.ambient.art.ArtFrameRepository
+import com.nuvio.tv.ambient.context.AmbientTimeContext
 import com.nuvio.tv.ambient.coordinator.AmbientCoordinator
+import com.nuvio.tv.ambient.nb.NbScenePromptBuilder
+import com.nuvio.tv.ambient.nb.NbSceneRepository
+import com.nuvio.tv.ambient.nb.NbSceneResult
 import com.nuvio.tv.ambient.settings.AmbientSettings
 import com.nuvio.tv.ambient.settings.AmbientSettingsDataStore
 import com.nuvio.tv.core.ha.HomeAssistantWeather
@@ -18,30 +29,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel backing the Nuvio TV Ambient Screensaver UI.
- *
- * Responsibilities:
- *  - Expose coordinator state, settings and weather as observable [StateFlow]s.
- *  - Drive OLED burn-in protection by periodically shifting rendered overlay positions.
- *  - Apply progressive dimming based on continuous ambient uptime.
- *  - Auto-show/hide the location overlay when the current candidate changes.
- *  - Delegate user actions to [AmbientCoordinator].
+ * ViewModel backing the Nuvio TV Ambient Screensaver UI across all 3 modes:
+ *  - 4K Video Ambient
+ *  - Art Frame (4K HDR museum art in realistic gallery frame)
+ *  - Animated NB Scene (AI-generated New Brunswick landscape + live HA weather overlays)
  */
 @HiltViewModel
 class AmbientViewModel @Inject constructor(
     val coordinator: AmbientCoordinator,
-    val settingsDataStore: AmbientSettingsDataStore
+    val settingsDataStore: AmbientSettingsDataStore,
+    private val artFrameRepository: ArtFrameRepository,
+    private val nbSceneRepository: NbSceneRepository,
+    private val timeContext: AmbientTimeContext
 ) : ViewModel() {
 
-    /** Primary UI state emitted by the coordinator. */
     val uiState: StateFlow<AmbientUiState> = coordinator.uiState
 
-    /** Persisted ambient settings, eagerly collected for the lifetime of the VM. */
     val settings: StateFlow<AmbientSettings> = settingsDataStore.settings
         .stateIn(
             scope = viewModelScope,
@@ -49,16 +59,37 @@ class AmbientViewModel @Inject constructor(
             initialValue = AmbientSettings()
         )
 
-    /** Latest weather snapshot from Home Assistant. */
     val weatherState: StateFlow<HomeAssistantWeather> = HomeAssistantWeatherService.weatherState
 
     private val _burnInOffsetDpX = MutableStateFlow(0f)
-    /** Horizontal burn-in shift in dp, clamped to [-10f, 10f]. */
     val burnInOffsetDpX: StateFlow<Float> = _burnInOffsetDpX.asStateFlow()
 
     private val _burnInOffsetDpY = MutableStateFlow(0f)
-    /** Vertical burn-in shift in dp, clamped to [-10f, 10f]. */
     val burnInOffsetDpY: StateFlow<Float> = _burnInOffsetDpY.asStateFlow()
+
+    // --- Art Frame state ---
+    private val _currentArtwork = MutableStateFlow<ArtArtwork?>(null)
+    val currentArtwork: StateFlow<ArtArtwork?> = _currentArtwork.asStateFlow()
+
+    private val _nextArtwork = MutableStateFlow<ArtArtwork?>(null)
+    val nextArtwork: StateFlow<ArtArtwork?> = _nextArtwork.asStateFlow()
+
+    private var artQueue: List<ArtArtwork> = emptyList()
+    private var artIndex: Int = 0
+    private var artRotationJob: Job? = null
+
+    // --- Animated NB Scene state ---
+    private val _nbScene = MutableStateFlow<NbSceneResult?>(null)
+    val nbScene: StateFlow<NbSceneResult?> = _nbScene.asStateFlow()
+
+    private val _isGeneratingNbScene = MutableStateFlow(false)
+    val isGeneratingNbScene: StateFlow<Boolean> = _isGeneratingNbScene.asStateFlow()
+
+    private val _currentTimeBucket = MutableStateFlow(timeContext.getCurrentTimeBucket())
+    val currentTimeBucket: StateFlow<AmbientTimeBucket> = _currentTimeBucket.asStateFlow()
+
+    private var nbLocationIndex: Int = 0
+    private var nbSceneJob: Job? = null
 
     private var burnInJob: Job? = null
     private var dimmingJob: Job? = null
@@ -68,22 +99,56 @@ class AmbientViewModel @Inject constructor(
     init {
         observeAmbientActive()
         observeCandidateChanges()
+        observeArtCategoryChanges()
     }
 
     private fun observeAmbientActive() {
         viewModelScope.launch {
-            uiState.collect { state ->
-                if (state.isAmbientActive) {
-                    startBurnInLoop()
-                    startDimmingLoop()
-                } else {
-                    stopBurnInLoop()
-                    stopDimmingLoop()
-                    _burnInOffsetDpX.value = 0f
-                    _burnInOffsetDpY.value = 0f
-                    coordinator.updateDimPercent(0)
+            uiState
+                .map { it.isAmbientActive to it.screensaverMode }
+                .distinctUntilChanged()
+                .collect { (active, mode) ->
+                    if (active) {
+                        startBurnInLoop()
+                        startDimmingLoop()
+                        when (mode) {
+                            AmbientScreensaverMode.ART_FRAME -> {
+                                stopNbSceneLoop()
+                                startArtFrameLoop(settings.value.artFrameCategory)
+                            }
+                            AmbientScreensaverMode.ANIMATED_NB_SCENE -> {
+                                stopArtFrameLoop()
+                                startNbSceneLoop()
+                            }
+                            AmbientScreensaverMode.VIDEO_AMBIENT -> {
+                                stopArtFrameLoop()
+                                stopNbSceneLoop()
+                            }
+                        }
+                    } else {
+                        stopBurnInLoop()
+                        stopDimmingLoop()
+                        stopArtFrameLoop()
+                        stopNbSceneLoop()
+                        _burnInOffsetDpX.value = 0f
+                        _burnInOffsetDpY.value = 0f
+                        coordinator.updateDimPercent(0)
+                    }
                 }
-            }
+        }
+    }
+
+    private fun observeArtCategoryChanges() {
+        viewModelScope.launch {
+            settings
+                .map { it.artFrameCategory to it.artFrameRotationMinutes }
+                .distinctUntilChanged()
+                .collect { (category, _) ->
+                    val state = uiState.value
+                    if (state.isAmbientActive && state.screensaverMode == AmbientScreensaverMode.ART_FRAME) {
+                        startArtFrameLoop(category)
+                    }
+                }
         }
     }
 
@@ -102,6 +167,108 @@ class AmbientViewModel @Inject constructor(
             }
         }
     }
+
+    // ---------------------------------------------------------------------
+    // Art Frame Rotation Loop
+    // ---------------------------------------------------------------------
+
+    private fun startArtFrameLoop(category: ArtFrameCategory) {
+        stopArtFrameLoop()
+        artRotationJob = viewModelScope.launch {
+            val loaded = artFrameRepository.getArtworksForCategory(category)
+            if (loaded.isEmpty()) return@launch
+            artQueue = loaded
+            artIndex = 0
+            publishCurrentArtwork()
+            showOverlayTemporarily(10_000L)
+
+            while (isActive) {
+                val intervalMinutes = settings.value.artFrameRotationMinutes.coerceAtLeast(1)
+                delay(intervalMinutes * MILLIS_PER_MINUTE)
+                advanceArt(1)
+            }
+        }
+    }
+
+    private fun stopArtFrameLoop() {
+        artRotationJob?.cancel()
+        artRotationJob = null
+    }
+
+    private fun advanceArt(delta: Int) {
+        if (artQueue.isEmpty()) return
+        artIndex = ((artIndex + delta) % artQueue.size + artQueue.size) % artQueue.size
+        publishCurrentArtwork()
+        showOverlayTemporarily(9_000L)
+    }
+
+    private fun publishCurrentArtwork() {
+        if (artQueue.isEmpty()) return
+        _currentArtwork.value = artQueue[artIndex]
+        _nextArtwork.value = artQueue[(artIndex + 1) % artQueue.size]
+    }
+
+    // ---------------------------------------------------------------------
+    // Animated NB Scene Generation Loop
+    // ---------------------------------------------------------------------
+
+    private fun startNbSceneLoop() {
+        stopNbSceneLoop()
+        nbSceneJob = viewModelScope.launch {
+            while (isActive) {
+                _currentTimeBucket.value = timeContext.getCurrentTimeBucket()
+                HomeAssistantWeatherService.refresh()
+                generateNbSceneInternal(forceRegenerate = false)
+
+                val refreshMinutes = settings.value.nbSceneRefreshMinutes.coerceAtLeast(5)
+                val weatherRefreshTicks = (refreshMinutes / 10).coerceAtLeast(1)
+                val stepMs = (refreshMinutes * MILLIS_PER_MINUTE) / weatherRefreshTicks
+
+                repeat(weatherRefreshTicks) { tick ->
+                    delay(stepMs)
+                    _currentTimeBucket.value = timeContext.getCurrentTimeBucket()
+                    HomeAssistantWeatherService.refresh()
+                    if (tick == weatherRefreshTicks - 1) {
+                        nbLocationIndex = (nbLocationIndex + 1) % NbScenePromptBuilder.locations.size
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopNbSceneLoop() {
+        nbSceneJob?.cancel()
+        nbSceneJob = null
+        _isGeneratingNbScene.value = false
+    }
+
+    private suspend fun generateNbSceneInternal(forceRegenerate: Boolean) {
+        _isGeneratingNbScene.value = true
+        try {
+            val result = nbSceneRepository.getOrGenerateScene(
+                weather = HomeAssistantWeatherService.weatherState.value,
+                locationIndex = nbLocationIndex,
+                forceRegenerate = forceRegenerate
+            )
+            _nbScene.value = result
+        } finally {
+            _isGeneratingNbScene.value = false
+        }
+    }
+
+    fun selectNbLocation(index: Int, forceRegenerate: Boolean = false) {
+        val count = NbScenePromptBuilder.locations.size
+        nbLocationIndex = ((index % count) + count) % count
+        viewModelScope.launch {
+            _currentTimeBucket.value = timeContext.getCurrentTimeBucket()
+            HomeAssistantWeatherService.refresh()
+            generateNbSceneInternal(forceRegenerate = forceRegenerate)
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Burn-in & Dimming
+    // ---------------------------------------------------------------------
 
     private fun startBurnInLoop() {
         if (burnInJob?.isActive == true) return
@@ -150,22 +317,48 @@ class AmbientViewModel @Inject constructor(
     private fun randomOffset(): Float = (Math.random() * 16.0 - 8.0).toFloat()
 
     // ---------------------------------------------------------------------
-    // Delegated actions
+    // Delegated & Mode-Aware Actions
     // ---------------------------------------------------------------------
 
     fun startAmbient(channel: AmbientChannel? = null) = coordinator.startAmbient(channel)
 
     fun stopAmbient() = coordinator.stopAmbient()
 
-    fun skipNext() = coordinator.skipNext()
+    fun skipNext() {
+        when (uiState.value.screensaverMode) {
+            AmbientScreensaverMode.VIDEO_AMBIENT -> coordinator.skipNext()
+            AmbientScreensaverMode.ART_FRAME -> advanceArt(1)
+            AmbientScreensaverMode.ANIMATED_NB_SCENE -> selectNbLocation(nbLocationIndex + 1)
+        }
+    }
 
-    fun previous() = coordinator.previous()
+    fun previous() {
+        when (uiState.value.screensaverMode) {
+            AmbientScreensaverMode.VIDEO_AMBIENT -> coordinator.previous()
+            AmbientScreensaverMode.ART_FRAME -> advanceArt(-1)
+            AmbientScreensaverMode.ANIMATED_NB_SCENE -> selectNbLocation(nbLocationIndex - 1)
+        }
+    }
 
     fun likeCurrent() = coordinator.likeCurrent()
 
     fun dislikeCurrent() = coordinator.dislikeCurrent()
 
     fun selectChannel(channel: AmbientChannel) = coordinator.setChannel(channel)
+
+    fun selectScreensaverMode(mode: AmbientScreensaverMode) = coordinator.setScreensaverMode(mode)
+
+    fun selectArtCategory(category: ArtFrameCategory) {
+        viewModelScope.launch { settingsDataStore.setArtFrameCategory(category) }
+    }
+
+    fun selectArtBezel(style: ArtFrameBezelStyle) {
+        viewModelScope.launch { settingsDataStore.setArtFrameBezelStyle(style) }
+    }
+
+    fun selectArtMat(style: ArtFrameMatStyle) {
+        viewModelScope.launch { settingsDataStore.setArtFrameMatStyle(style) }
+    }
 
     fun toggleChannelPicker() = coordinator.toggleChannelPicker()
 
@@ -192,6 +385,8 @@ class AmbientViewModel @Inject constructor(
         burnInJob?.cancel()
         dimmingJob?.cancel()
         overlayTemporaryHideJob?.cancel()
+        artRotationJob?.cancel()
+        nbSceneJob?.cancel()
     }
 
     private companion object {
