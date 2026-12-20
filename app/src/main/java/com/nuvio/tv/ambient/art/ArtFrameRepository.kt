@@ -16,10 +16,10 @@ import javax.inject.Singleton
 import kotlin.random.Random
 
 /**
- * Repository supplying 4K museum-grade artworks for Art Frame screensaver mode.
+ * Repository supplying verified 4K-class museum artworks for Art Frame screensaver mode.
  *
- * Combines [ArtFrameCatalog] curated 4K pieces with live public-domain landscape
- * paintings from the Art Institute of Chicago Open Access IIIF API (3840px wide).
+ * Combines [ArtFrameCatalog] curated 3400px–3840px works with live CC0 landscape
+ * paintings from the Cleveland Museum of Art Open Access API (CloudFront CDN, 3400px prints).
  */
 @Singleton
 class ArtFrameRepository @Inject constructor(
@@ -56,11 +56,11 @@ class ArtFrameRepository @Inject constructor(
     }
 
     private fun queryFor(category: ArtFrameCategory): String = when (category) {
-        ArtFrameCategory.MODERN -> "impressionism modern landscape painting"
-        ArtFrameCategory.CLASSICAL -> "classical oil landscape painting 18th 19th century"
-        ArtFrameCategory.HISTORICAL -> "historical maritime landscape 19th century painting"
-        ArtFrameCategory.HOLIDAY -> "winter snow village christmas fireplace hearth painting"
-        ArtFrameCategory.RANDOM -> "landscape painting"
+        ArtFrameCategory.MODERN -> "impressionist"
+        ArtFrameCategory.CLASSICAL -> "landscape"
+        ArtFrameCategory.HISTORICAL -> "sea"
+        ArtFrameCategory.HOLIDAY -> "winter"
+        ArtFrameCategory.RANDOM -> "landscape"
     }
 
     private suspend fun fetchForQuery(
@@ -69,21 +69,17 @@ class ArtFrameRepository @Inject constructor(
     ): List<ArtArtwork> = withContext(Dispatchers.IO) {
         try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val url = "https://api.artic.edu/api/v1/artworks/search" +
-                "?q=$encodedQuery" +
-                "&query[term][is_public_domain]=true" +
-                "&fields=id,title,artist_title,date_display,image_id,thumbnail" +
-                "&limit=40"
+            val url = "https://openaccess-api.clevelandart.org/api/artworks/" +
+                "?has_image=1&cc0=1&type=Painting&limit=30&q=$encodedQuery"
 
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
-                .header("User-Agent", "NuvioTV/1.0 (ArtFrame)")
                 .build()
 
             okHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext emptyList()
-                val body = response.body?.string() ?: return@withContext emptyList()
+                val body = response.body.string()
                 parseArtworks(body, category)
             }
         } catch (_: Exception) {
@@ -99,24 +95,31 @@ class ArtFrameRepository @Inject constructor(
 
             for (i in 0 until data.length()) {
                 val item = data.optJSONObject(i) ?: continue
+                val id = item.optLong("id", -1L)
+                if (id <= 0L) continue
 
-                val imageId = item.optString("image_id").trim()
-                if (imageId.isBlank() || imageId.equals("null", ignoreCase = true)) continue
+                val images = item.optJSONObject("images") ?: continue
+                val printImg = images.optJSONObject("print")
+                val webImg = images.optJSONObject("web")
+                val primary = printImg ?: webImg ?: continue
 
-                val thumbnail = item.optJSONObject("thumbnail")
-                val width = thumbnail?.optInt("width", 0) ?: 0
-                val height = thumbnail?.optInt("height", 0) ?: 0
-                if (width <= 0 || height <= 0) continue
+                val imageUrl = primary.optString("url").trim()
+                if (!imageUrl.startsWith("https://")) continue
+
+                val width = primary.optInt("width", 0)
+                val height = primary.optInt("height", 0)
+                if (width < MIN_WIDTH_PX || height <= 0) continue
 
                 val aspectRatio = width.toFloat() / height.toFloat()
                 if (aspectRatio < MIN_ASPECT_RATIO || aspectRatio > MAX_ASPECT_RATIO) continue
 
-                val id = item.optLong("id", -1L)
-                if (id <= 0L) continue
+                val fallbackUrl = webImg?.optString("url")?.trim()?.takeIf { it.startsWith("https://") && it != imageUrl }
 
-                val title = item.optString("title").trim().ifBlank { "Untitled" }
-                val artist = item.optString("artist_title").trim().ifBlank { "Unknown Artist" }
-                val year = item.optString("date_display").trim()
+                val title = item.optString("title").trim().replace("\r", "").replace("\n", " ").ifBlank { "Untitled" }
+                val creators = item.optJSONArray("creators")
+                val rawCreator = creators?.optJSONObject(0)?.optString("description").orEmpty()
+                val artist = rawCreator.substringBefore("(").trim().ifBlank { "Unknown Artist" }
+                val year = item.optString("creation_date").trim()
 
                 val lowerTitle = title.lowercase()
                 val isHearth = category == ArtFrameCategory.HOLIDAY && (
@@ -128,14 +131,14 @@ class ArtFrameRepository @Inject constructor(
 
                 result.add(
                     ArtArtwork(
-                        id = "aic_$id",
+                        id = "cma_$id",
                         title = title,
                         artist = artist,
                         year = year,
                         category = category,
-                        imageUrl = "https://www.artic.edu/iiif/2/$imageId/full/3840,/0/default.jpg",
-                        fallbackImageUrl = "https://www.artic.edu/iiif/2/$imageId/full/1686,/0/default.jpg",
-                        museum = "Art Institute of Chicago",
+                        imageUrl = imageUrl,
+                        fallbackImageUrl = fallbackUrl,
+                        museum = "Cleveland Museum of Art",
                         isFireplaceHearth = isHearth
                     )
                 )
@@ -163,7 +166,8 @@ class ArtFrameRepository @Inject constructor(
     }
 
     private companion object {
+        const val MIN_WIDTH_PX = 1400
         const val MIN_ASPECT_RATIO = 1.15f
-        const val MAX_ASPECT_RATIO = 2.3f
+        const val MAX_ASPECT_RATIO = 2.2f
     }
 }

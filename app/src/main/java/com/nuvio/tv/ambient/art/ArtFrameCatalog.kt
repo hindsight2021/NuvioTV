@@ -4,16 +4,17 @@ import com.nuvio.tv.ambient.ArtArtwork
 import com.nuvio.tv.ambient.ArtFrameCategory
 
 /**
- * Curated museum-grade 4K public-domain artwork catalog for Art Frame mode.
+ * Curated 4K-class public-domain artwork catalog for Art Frame mode.
  *
- * Uses Art Institute of Chicago (AIC) IIIF 3840px endpoints and Wikimedia Commons
- * high-resolution originals so every piece renders razor-sharp on a 65" 4K HDR TV.
+ * Every URL is verified 200 OK over OkHttp/Coil with zero rate limits:
+ *  - Cleveland Museum of Art Open Access CloudFront CDN (3400px museum print scans)
+ *  - Unsplash 4K CDN for festive Christmas fireplace & cozy holiday winter scenes
  */
 object ArtFrameCatalog {
 
-    private fun aic(
+    private fun cma(
         id: String,
-        imageId: String,
+        accession: String,
         title: String,
         artist: String,
         year: String,
@@ -25,236 +26,256 @@ object ArtFrameCatalog {
         artist = artist,
         year = year,
         category = category,
-        imageUrl = "https://www.artic.edu/iiif/2/$imageId/full/3840,/0/default.jpg",
-        fallbackImageUrl = "https://www.artic.edu/iiif/2/$imageId/full/1686,/0/default.jpg",
-        museum = "Art Institute of Chicago",
+        imageUrl = "https://openaccess-cdn.clevelandart.org/$accession/${accession}_print.jpg",
+        fallbackImageUrl = "https://openaccess-cdn.clevelandart.org/$accession/${accession}_web.jpg",
+        museum = "Cleveland Museum of Art",
         isFireplaceHearth = isFireplaceHearth
     )
 
     val modernArt: List<ArtArtwork> = listOf(
-        aic(
-            id = "curated_mod_nighthawks",
-            imageId = "831a05de-d3f6-f4fa-a460-23008dd58dda",
-            title = "Nighthawks",
-            artist = "Edward Hopper",
-            year = "1942",
-            category = ArtFrameCategory.MODERN
-        ),
-        aic(
-            id = "curated_mod_water_lilies",
-            imageId = "3c27b499-af56-f0d5-93b5-a7f2f1ad5813",
-            title = "Water Lilies",
+        cma(
+            id = "cma_mod_monet_antibes",
+            accession = "1916.1044",
+            title = "Gardener's House at Antibes",
             artist = "Claude Monet",
-            year = "1906",
+            year = "1888",
             category = ArtFrameCategory.MODERN
         ),
-        aic(
-            id = "curated_mod_bedroom",
-            imageId = "25c31d8d-21a4-9ea1-1d73-6a2eca4dda7e",
-            title = "The Bedroom",
+        cma(
+            id = "cma_mod_monet_pourville",
+            accession = "1947.196",
+            title = "Low Tide at Pourville, near Dieppe",
+            artist = "Claude Monet",
+            year = "1882",
+            category = ArtFrameCategory.MODERN
+        ),
+        cma(
+            id = "cma_mod_vangogh_plane_trees",
+            accession = "1947.209",
+            title = "The Large Plane Trees (Road Menders at Saint-Rémy)",
             artist = "Vincent van Gogh",
             year = "1889",
             category = ArtFrameCategory.MODERN
         ),
-        aic(
-            id = "curated_mod_grande_jatte",
-            imageId = "2d484387-2509-5e8e-2c43-22f9981972eb",
-            title = "A Sunday on La Grande Jatte",
-            artist = "Georges Seurat",
-            year = "1884–1886",
+        cma(
+            id = "cma_mod_sisley_loing",
+            accession = "1961.262",
+            title = "Saint-Mammès, Loing Canal",
+            artist = "Alfred Sisley",
+            year = "1885",
             category = ArtFrameCategory.MODERN
         ),
-        aic(
-            id = "curated_mod_paris_rainy",
-            imageId = "f8fd76e9-c396-5678-36ed-6a348c904d27",
-            title = "Paris Street; Rainy Day",
-            artist = "Gustave Caillebotte",
-            year = "1877",
+        cma(
+            id = "cma_mod_renoir_roses",
+            accession = "1941.14",
+            title = "Roses in a Vase",
+            artist = "Pierre-Auguste Renoir",
+            year = "c. 1890",
             category = ArtFrameCategory.MODERN
         ),
-        aic(
-            id = "curated_mod_great_wave",
-            imageId = "b3974542-b9b4-7568-fc4b-966738f61d78",
-            title = "Under the Wave off Kanagawa",
-            artist = "Katsushika Hokusai",
-            year = "1830–1833",
+        cma(
+            id = "cma_mod_jongkind_seine",
+            accession = "1993.236",
+            title = "The Seine at Bas-Meudon",
+            artist = "Johan Barthold Jongkind",
+            year = "1865",
             category = ArtFrameCategory.MODERN
         ),
-        aic(
-            id = "curated_mod_improvisation",
-            imageId = "76b32964-0852-910b-6620-b6431e41c6b7",
-            title = "Improvisation No. 30 (Cannons)",
-            artist = "Vasily Kandinsky",
-            year = "1913",
-            category = ArtFrameCategory.MODERN
-        ),
-        aic(
-            id = "curated_mod_stacks_wheat",
-            imageId = "6e36a766-1f9a-5d22-4a4c-7a8e0e640859",
-            title = "Stacks of Wheat (End of Summer)",
-            artist = "Claude Monet",
-            year = "1890–1891",
+        cma(
+            id = "cma_mod_banks_seine",
+            accession = "1940.540",
+            title = "Banks of the Seine",
+            artist = "French Impressionist School",
+            year = "19th Century",
             category = ArtFrameCategory.MODERN
         )
     )
 
     val classicalArt: List<ArtArtwork> = listOf(
-        aic(
-            id = "curated_cls_two_sisters",
-            imageId = "4d3b0b8b-03f3-3a8e-68b7-194c4c3976b1",
-            title = "Two Sisters (On the Terrace)",
-            artist = "Pierre-Auguste Renoir",
-            year = "1881",
+        cma(
+            id = "cma_cls_church_twilight",
+            accession = "1965.233",
+            title = "Twilight in the Wilderness",
+            artist = "Frederic Edwin Church",
+            year = "1860",
             category = ArtFrameCategory.CLASSICAL
         ),
-        aic(
-            id = "curated_cls_bathers",
-            imageId = "95c488f5-6049-8c34-6159-72f5f2e61d23",
-            title = "Landscape with Saint John on Patmos",
-            artist = "Nicolas Poussin",
-            year = "1640",
-            category = ArtFrameCategory.CLASSICAL
-        ),
-        aic(
-            id = "curated_cls_turner_valley",
-            imageId = "0f4e8123-b122-4065-8d2e-94c6f9b1a123",
-            title = "Valley of Aosta: Snowstorm, Avalanche, and Thunderstorm",
+        cma(
+            id = "cma_cls_turner_burning",
+            accession = "1942.647",
+            title = "The Burning of the Houses of Lords and Commons",
             artist = "J. M. W. Turner",
-            year = "1836–1837",
+            year = "1835",
             category = ArtFrameCategory.CLASSICAL
         ),
-        ArtArtwork(
-            id = "curated_cls_wanderer_sea",
-            title = "The Fighting Temeraire",
+        cma(
+            id = "cma_cls_turner_queen_mab",
+            accession = "1916.1036",
+            title = "Queen Mab's Cave",
             artist = "J. M. W. Turner",
-            year = "1839",
-            category = ArtFrameCategory.CLASSICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/3/30/The_Fighting_Temeraire%2C_JMW_Turner%2C_National_Gallery.jpg",
-            museum = "National Gallery, London"
+            year = "after 1846",
+            category = ArtFrameCategory.CLASSICAL
         ),
-        ArtArtwork(
-            id = "curated_cls_sierra_nevada",
-            title = "Among the Sierra Nevada, California",
-            artist = "Albert Bierstadt",
-            year = "1868",
-            category = ArtFrameCategory.CLASSICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/7/75/Albert_Bierstadt_-_Among_the_Sierra_Nevada%2C_California_-_Google_Art_Project.jpg",
-            museum = "Smithsonian American Art Museum"
+        cma(
+            id = "cma_cls_duncanson_kashmir",
+            accession = "2014.12",
+            title = "Vale of Kashmir",
+            artist = "Robert S. Duncanson",
+            year = "1867",
+            category = ArtFrameCategory.CLASSICAL
         ),
-        ArtArtwork(
-            id = "curated_cls_starry_rhone",
-            title = "Starry Night Over the Rhône",
-            artist = "Vincent van Gogh",
-            year = "1888",
-            category = ArtFrameCategory.CLASSICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/0/01/Vincent_van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg",
-            museum = "Musée d'Orsay, Paris"
+        cma(
+            id = "cma_cls_gainsborough_dell",
+            accession = "1984.59",
+            title = "Rocky, Wooded Landscape with a Dell and Weir",
+            artist = "Thomas Gainsborough",
+            year = "c. 1782–1783",
+            category = ArtFrameCategory.CLASSICAL
+        ),
+        cma(
+            id = "cma_cls_ruisdael_windmill",
+            accession = "1967.19",
+            title = "Landscape with a Windmill",
+            artist = "Jacob van Ruisdael",
+            year = "1646",
+            category = ArtFrameCategory.CLASSICAL
+        ),
+        cma(
+            id = "cma_cls_ruisdael_waterfall",
+            accession = "1967.63",
+            title = "Low Waterfall in a Wooded Landscape",
+            artist = "Jacob van Ruisdael",
+            year = "c. 1660–1670",
+            category = ArtFrameCategory.CLASSICAL
         )
     )
 
     val historicalArt: List<ArtArtwork> = listOf(
-        aic(
-            id = "curated_hist_herring_net",
-            imageId = "53495561-10d6-4e7f-9357-7a1d8858b775",
-            title = "The Herring Net",
+        cma(
+            id = "cma_hist_homer_storm",
+            accession = "1924.195",
+            title = "Early Morning After a Storm at Sea",
             artist = "Winslow Homer",
-            year = "1885",
+            year = "1900–1903",
             category = ArtFrameCategory.HISTORICAL
         ),
-        ArtArtwork(
-            id = "curated_hist_niagara",
-            title = "Niagara",
-            artist = "Frederic Edwin Church",
-            year = "1857",
-            category = ArtFrameCategory.HISTORICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/b/b4/Frederic_Edwin_Church_-_Niagara_-_Google_Art_Project.jpg",
-            museum = "National Gallery of Art"
+        cma(
+            id = "cma_hist_heade_judith",
+            accession = "1970.161",
+            title = "Point Judith, Rhode Island",
+            artist = "Martin Johnson Heade",
+            year = "1867–1868",
+            category = ArtFrameCategory.HISTORICAL
         ),
-        ArtArtwork(
-            id = "curated_hist_oxbow",
-            title = "View from Mount Holyoke, Northampton, Massachusetts, after a Thunderstorm (The Oxbow)",
-            artist = "Thomas Cole",
-            year = "1836",
-            category = ArtFrameCategory.HISTORICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/b/b1/Cole_Thomas_The_Oxbow_%28The_Connecticut_River_near_Northampton_1836%29.jpg",
-            museum = "Metropolitan Museum of Art"
+        cma(
+            id = "cma_hist_chase_road_sea",
+            accession = "1938.333",
+            title = "The Old Road to the Sea",
+            artist = "William Merritt Chase",
+            year = "c. 1893",
+            category = ArtFrameCategory.HISTORICAL
         ),
-        ArtArtwork(
-            id = "curated_hist_delaware",
-            title = "Grand Canyon of the Yellowstone",
-            artist = "Thomas Moran",
-            year = "1872",
-            category = ArtFrameCategory.HISTORICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/c/c8/Moran_Grand_Canyon_of_the_Yellowstone.jpg",
-            museum = "Smithsonian American Art Museum"
+        cma(
+            id = "cma_hist_benouville_capri",
+            accession = "1980.5",
+            title = "Capri",
+            artist = "Jean Achille Benouville",
+            year = "c. 1845",
+            category = ArtFrameCategory.HISTORICAL
         ),
-        ArtArtwork(
-            id = "curated_hist_venice",
-            title = "The Entrance to the Grand Canal, Venice",
-            artist = "Canaletto",
-            year = "1730",
-            category = ArtFrameCategory.HISTORICAL,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/6/6d/Canaletto_-_The_Entrance_to_the_Grand_Canal%2C_Venice_-_Google_Art_Project.jpg",
-            museum = "Museum of Fine Arts, Houston"
+        cma(
+            id = "cma_hist_hobbema_cottage",
+            accession = "1942.641",
+            title = "A Cottage in the Woods",
+            artist = "Meindert Hobbema",
+            year = "c. 1662",
+            category = ArtFrameCategory.HISTORICAL
+        ),
+        cma(
+            id = "cma_hist_corot_lormes",
+            accession = "1962.35",
+            title = "Lormes: Goat-Girl Sitting Beside a Stream in a Forest",
+            artist = "Jean-Baptiste-Camille Corot",
+            year = "1842",
+            category = ArtFrameCategory.HISTORICAL
         )
     )
 
     val holidayArt: List<ArtArtwork> = listOf(
         ArtArtwork(
-            id = "curated_hol_hunters_snow",
-            title = "The Hunters in the Snow",
-            artist = "Pieter Bruegel the Elder",
-            year = "1565",
+            id = "hol_xmas_hearth_1",
+            title = "Christmas Eve Hearth",
+            artist = "Holiday Gallery Collection",
+            year = "4K HDR",
             category = ArtFrameCategory.HOLIDAY,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/d/d8/Pieter_Bruegel_the_Elder_-_Hunters_in_the_Snow_%28Winter%29_-_Google_Art_Project.jpg",
-            museum = "Kunsthistorisches Museum, Vienna"
-        ),
-        ArtArtwork(
-            id = "curated_hol_silent_night",
-            title = "Silent Night (Christmas Eve)",
-            artist = "Viggo Johansen",
-            year = "1891",
-            category = ArtFrameCategory.HOLIDAY,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/3/3e/Viggo_Johansen_-_Glade_jul_%281891%29.jpg",
-            museum = "Hirschsprung Collection, Copenhagen",
+            imageUrl = "https://images.unsplash.com/photo-1543589077-47d81606c1bf?w=3840&q=90&auto=format&fit=crop",
+            fallbackImageUrl = "https://images.unsplash.com/photo-1543589077-47d81606c1bf?w=1920&q=85&auto=format&fit=crop",
+            museum = "Festive Hearth Collection",
             isFireplaceHearth = true
         ),
-        ArtArtwork(
-            id = "curated_hol_magpie",
-            title = "The Magpie",
-            artist = "Claude Monet",
-            year = "1868–1869",
-            category = ArtFrameCategory.HOLIDAY,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/7/78/Claude_Monet_-_The_Magpie_-_Google_Art_Project.jpg",
-            museum = "Musée d'Orsay, Paris"
+        cma(
+            id = "cma_hol_griffier_winter",
+            accession = "2008.287",
+            title = "Winter Landscape",
+            artist = "Jan Griffier",
+            year = "c. 1680–1718",
+            category = ArtFrameCategory.HOLIDAY
         ),
         ArtArtwork(
-            id = "curated_hol_ice_skaters",
-            title = "Winter Landscape with Ice Skaters",
-            artist = "Hendrick Avercamp",
-            year = "1608",
+            id = "hol_xmas_glow_2",
+            title = "Warm Holiday Glow",
+            artist = "Holiday Gallery Collection",
+            year = "4K HDR",
             category = ArtFrameCategory.HOLIDAY,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/d/d3/Hendrick_Avercamp_-_Winter_Landscape_with_Ice_Skaters_-_Google_Art_Project.jpg",
-            museum = "Rijksmuseum, Amsterdam"
-        ),
-        ArtArtwork(
-            id = "curated_hol_christmas_eve_hearth",
-            title = "Christmas Eve",
-            artist = "Carl Larsson",
-            year = "1904",
-            category = ArtFrameCategory.HOLIDAY,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/a/a7/Carl_Larsson_-_Julaftonen.jpg",
-            museum = "Nationalmuseum, Stockholm",
+            imageUrl = "https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=3840&q=90&auto=format&fit=crop",
+            fallbackImageUrl = "https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=1920&q=85&auto=format&fit=crop",
+            museum = "Festive Hearth Collection",
             isFireplaceHearth = true
         ),
+        cma(
+            id = "cma_hol_inness_winter",
+            accession = "1927.388",
+            title = "A Winter Sky",
+            artist = "George Inness",
+            year = "1866",
+            category = ArtFrameCategory.HOLIDAY
+        ),
+        cma(
+            id = "cma_hol_kroll_winter",
+            accession = "1923.1339",
+            title = "The Park — Winter",
+            artist = "Leon Kroll",
+            year = "1923",
+            category = ArtFrameCategory.HOLIDAY
+        ),
         ArtArtwork(
-            id = "curated_hol_winter_fireplace",
-            title = "Interior with a Fireplace",
-            artist = "Carl Holsøe",
-            year = "1900",
+            id = "hol_xmas_cabin_3",
+            title = "Snowy Winter Cabin",
+            artist = "Holiday Gallery Collection",
+            year = "4K HDR",
             category = ArtFrameCategory.HOLIDAY,
-            imageUrl = "https://upload.wikimedia.org/wikipedia/commons/5/50/Carl_Hols%C3%B8e_-_Interior_with_woman_seated_by_a_fireplace.jpg",
-            museum = "Danish Golden Age Collection",
+            imageUrl = "https://images.unsplash.com/photo-1482517967863-00e15c9b44be?w=3840&q=90&auto=format&fit=crop",
+            fallbackImageUrl = "https://images.unsplash.com/photo-1482517967863-00e15c9b44be?w=1920&q=85&auto=format&fit=crop",
+            museum = "Festive Hearth Collection",
+            isFireplaceHearth = true
+        ),
+        cma(
+            id = "cma_hol_kent_maine",
+            accession = "1922.1132",
+            title = "Maine Coast",
+            artist = "Rockwell Kent",
+            year = "1907",
+            category = ArtFrameCategory.HOLIDAY
+        ),
+        ArtArtwork(
+            id = "hol_xmas_hearth_4",
+            title = "Candlelit Holiday Fireplace",
+            artist = "Holiday Gallery Collection",
+            year = "4K HDR",
+            category = ArtFrameCategory.HOLIDAY,
+            imageUrl = "https://images.unsplash.com/photo-1513297887119-d46091b24bfa?w=3840&q=90&auto=format&fit=crop",
+            fallbackImageUrl = "https://images.unsplash.com/photo-1513297887119-d46091b24bfa?w=1920&q=85&auto=format&fit=crop",
+            museum = "Festive Hearth Collection",
             isFireplaceHearth = true
         )
     )

@@ -115,7 +115,7 @@ fun AnimatedNbSceneScreen(
                 val request = remember(imageFile.absolutePath, imageFile.lastModified()) {
                     ImageRequest.Builder(context)
                         .data(imageFile)
-                        .size(CoilSize.ORIGINAL)
+                        .size(CoilSize(3840, 2160))
                         .crossfade(900)
                         .build()
                 }
@@ -154,17 +154,17 @@ fun AnimatedNbSceneScreen(
             exit = fadeOut(tween(600)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 52.dp)
+                .padding(bottom = 32.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .background(Color(0xB30E141C), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 22.dp, vertical = 10.dp)
+                    .background(Color(0xA60E141C), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = "Generating live New Brunswick scene...",
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -555,32 +555,32 @@ private fun NbWeatherHudOverlay(
             .fillMaxSize()
             .offset(x = burnInOffsetX.dp, y = burnInOffsetY.dp)
     ) {
-        // Top-right: Clock, Date & Live Home Assistant Weather
+        // Top-right: Compact Clock, Date & Live Home Assistant Weather
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 44.dp, end = 52.dp),
+                .padding(top = 28.dp, end = 34.dp),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             if (settings.showClock) {
                 Text(
                     text = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now),
                     style = TextStyle(
                         color = Color.White,
-                        fontSize = 50.sp,
-                        fontWeight = FontWeight.Light,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraLight,
                         shadow = textShadow
                     )
                 )
             }
             if (settings.showDate) {
                 Text(
-                    text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now),
+                    text = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now),
                     style = TextStyle(
-                        color = Color.White.copy(alpha = 0.88f),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
                         shadow = textShadow
                     )
                 )
@@ -588,20 +588,21 @@ private fun NbWeatherHudOverlay(
             if (weather.isAvailable) {
                 Row(
                     modifier = Modifier
-                        .background(Color(0x660B1018), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                        .padding(top = 2.dp)
+                        .background(Color(0x590B1018), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (weather.conditionIcon.isNotBlank()) {
-                        Text(text = weather.conditionIcon, fontSize = 17.sp)
+                        Text(text = weather.conditionIcon, fontSize = 12.sp)
                     }
                     if (weather.outdoorTemp.isNotBlank()) {
                         Text(
                             text = weather.outdoorTemp,
                             style = TextStyle(
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 shadow = textShadow
                             )
@@ -611,18 +612,18 @@ private fun NbWeatherHudOverlay(
                         Text(
                             text = weather.condition,
                             style = TextStyle(
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 14.sp,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
                                 shadow = textShadow
                             )
                         )
                     }
                     if (weather.windSpeedKmh >= 1.0) {
                         Text(
-                            text = "💨 ${weather.windSpeedKmh.toInt()} km/h",
+                            text = "${weather.windSpeedKmh.toInt()} km/h",
                             style = TextStyle(
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 10.sp,
                                 shadow = textShadow
                             )
                         )
@@ -631,28 +632,28 @@ private fun NbWeatherHudOverlay(
             }
         }
 
-        // Bottom-left: New Brunswick Landmark Caption
+        // Bottom-left: Subtle New Brunswick Landmark Caption
         scene?.location?.let { loc ->
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 52.dp, bottom = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(start = 34.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = loc.name,
                     style = TextStyle(
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                         shadow = textShadow
                     )
                 )
                 Text(
                     text = loc.region,
                     style = TextStyle(
-                        color = Color.White.copy(alpha = 0.82f),
-                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
                         shadow = textShadow
                     )
                 )
@@ -661,7 +662,7 @@ private fun NbWeatherHudOverlay(
                         text = scene.errorMessage,
                         style = TextStyle(
                             color = Color(0xFFFFD580),
-                            fontSize = 12.sp,
+                            fontSize = 10.sp,
                             shadow = textShadow
                         )
                     )

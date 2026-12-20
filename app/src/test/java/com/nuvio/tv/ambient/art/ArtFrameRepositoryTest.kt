@@ -29,25 +29,28 @@ class ArtFrameRepositoryTest {
     }
 
     @Test
-    fun parseArtworksFiltersOutPortraitAndBuilds4kIiifUrl() {
+    fun parseArtworksFiltersOutPortraitAndBuildsCmaPrintUrl() {
         val json = """
             {
               "data": [
                 {
                   "id": 1001,
                   "title": "Cozy Christmas Fireplace",
-                  "artist_title": "Test Artist",
-                  "date_display": "1895",
-                  "image_id": "abc-123",
-                  "thumbnail": { "width": 3000, "height": 2000 }
+                  "creation_date": "1895",
+                  "creators": [{ "description": "Test Artist (French, 1850-1920)" }],
+                  "images": {
+                    "print": { "url": "https://openaccess-cdn.clevelandart.org/1001/1001_print.jpg", "width": 3400, "height": 2400 },
+                    "web": { "url": "https://openaccess-cdn.clevelandart.org/1001/1001_web.jpg", "width": 1200, "height": 847 }
+                  }
                 },
                 {
                   "id": 1002,
                   "title": "Tall Portrait",
-                  "artist_title": "Portrait Artist",
-                  "date_display": "1900",
-                  "image_id": "def-456",
-                  "thumbnail": { "width": 1000, "height": 2000 }
+                  "creation_date": "1900",
+                  "creators": [{ "description": "Portrait Artist" }],
+                  "images": {
+                    "print": { "url": "https://openaccess-cdn.clevelandart.org/1002/1002_print.jpg", "width": 1800, "height": 3400 }
+                  }
                 }
               ]
             }
@@ -55,8 +58,10 @@ class ArtFrameRepositoryTest {
 
         val parsed = repository.parseArtworks(json, ArtFrameCategory.HOLIDAY)
         assertEquals(1, parsed.size)
-        assertEquals("aic_1001", parsed[0].id)
-        assertEquals("https://www.artic.edu/iiif/2/abc-123/full/3840,/0/default.jpg", parsed[0].imageUrl)
+        assertEquals("cma_1001", parsed[0].id)
+        assertEquals("Test Artist", parsed[0].artist)
+        assertEquals("https://openaccess-cdn.clevelandart.org/1001/1001_print.jpg", parsed[0].imageUrl)
+        assertEquals("https://openaccess-cdn.clevelandart.org/1001/1001_web.jpg", parsed[0].fallbackImageUrl)
         assertTrue(parsed[0].isFireplaceHearth)
     }
 
@@ -68,10 +73,11 @@ class ArtFrameRepositoryTest {
                 {
                   "id": 2001,
                   "title": "Modern Landscape",
-                  "artist_title": "Modern Painter",
-                  "date_display": "1920",
-                  "image_id": "xyz-789",
-                  "thumbnail": { "width": 2400, "height": 1600 }
+                  "creation_date": "1920",
+                  "creators": [{ "description": "Modern Painter" }],
+                  "images": {
+                    "print": { "url": "https://openaccess-cdn.clevelandart.org/2001/2001_print.jpg", "width": 3400, "height": 2200 }
+                  }
                 }
               ]
             }
