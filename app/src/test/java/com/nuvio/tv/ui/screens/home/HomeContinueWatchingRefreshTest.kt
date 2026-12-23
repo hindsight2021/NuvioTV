@@ -184,6 +184,7 @@ class HomeContinueWatchingRefreshTest {
         every { vm.layoutPreferenceDataStore.continueWatchingSortMode } returns MutableStateFlow(ContinueWatchingSortMode.DEFAULT)
         every { vm.layoutPreferenceDataStore.separateNextUpRow } returns MutableStateFlow(false)
         every { vm.layoutPreferenceDataStore.nextUpRowPosition } returns MutableStateFlow(NextUpRowPosition.BELOW_CONTINUE_WATCHING)
+        every { vm.layoutPreferenceDataStore.pornSafeMode } returns MutableStateFlow(false)
         coEvery { vm.cwEnrichmentCache.getNextUpSnapshot() } returns emptyList()
         coEvery { vm.cwEnrichmentCache.getInProgressSnapshot() } returns emptyList()
         every { repo.getMetaFromAllAddons(any(), "tt999", any()) } returns flow { awaitCancellation() }
@@ -264,6 +265,7 @@ class HomeContinueWatchingRefreshTest {
         every { vm.layoutPreferenceDataStore.continueWatchingSortMode } returns MutableStateFlow(ContinueWatchingSortMode.DEFAULT)
         every { vm.layoutPreferenceDataStore.separateNextUpRow } returns MutableStateFlow(false)
         every { vm.layoutPreferenceDataStore.nextUpRowPosition } returns MutableStateFlow(NextUpRowPosition.BELOW_CONTINUE_WATCHING)
+        every { vm.layoutPreferenceDataStore.pornSafeMode } returns MutableStateFlow(false)
         coEvery { vm.cwEnrichmentCache.getNextUpSnapshot() } returns emptyList()
         coEvery { vm.cwEnrichmentCache.getInProgressSnapshot() } returns emptyList()
         vm.cwMetaCache["series:$belowDeck"] = summary(belowDeck).copy(
