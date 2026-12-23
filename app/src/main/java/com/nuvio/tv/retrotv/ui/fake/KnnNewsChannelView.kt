@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -51,6 +52,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.nuvio.tv.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +101,7 @@ fun KnnNewsChannelView(
     var storyProgress by remember { mutableFloatStateOf(0f) }
     var clockText by remember { mutableStateOf("") }
     var measuredTurn by remember { mutableStateOf<RetroKnnRundownTurn?>(null) }
+    var inIntroFanfare by remember { mutableStateOf(false) }
     var animTimeSec by remember { mutableFloatStateOf(0f) }
     var isTtsSpeaking by remember { mutableStateOf(false) }
     var ttsWordPulseAtMs by remember { mutableStateOf(0L) }
@@ -178,6 +182,8 @@ fun KnnNewsChannelView(
             val currentRundown = currentNews?.rundown.orEmpty()
             val posMs = latestGetNarrationPositionMs()
             if (posMs != null && currentRundown.isNotEmpty()) {
+                val firstStart = currentRundown.first().startMs
+                inIntroFanfare = posMs < firstStart
                 val turn = currentRundown.firstOrNull { posMs >= it.startMs && posMs < it.endMs }
                 measuredTurn = turn
                 if (turn != null && currentStories.isNotEmpty()) {
@@ -186,6 +192,7 @@ fun KnnNewsChannelView(
                     storyProgress = ((posMs - turn.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
                 }
             } else {
+                inIntroFanfare = false
                 measuredTurn = null
                 val cycleTicks = storyDurationSec * 4
                 storyProgress = ((ticks % cycleTicks).toFloat() / cycleTicks.toFloat()).coerceIn(0f, 1f)
@@ -200,12 +207,22 @@ fun KnnNewsChannelView(
 
     val safeStoryIdx = if (topStories.isEmpty()) 0 else storyIdx % topStories.size
     val activeStory = topStories.getOrNull(safeStoryIdx)
-    val ttsActivelySpeakingWord = isTtsSpeaking && (System.currentTimeMillis() - ttsWordPulseAtMs) < 420L
-    val anchorSpeaking = isHostSpeaking || ttsActivelySpeakingWord
+    val hasStudioNarration = !news?.narrationUrl.isNullOrBlank()
+    val ttsActivelySpeakingWord = !hasStudioNarration && isTtsSpeaking && (System.currentTimeMillis() - ttsWordPulseAtMs) < 420L
+    // NEVER move mouth during the CBC intro fanfare or when audio isn't actively playing!
+    val anchorSpeaking = (isHostSpeaking && !inIntroFanfare) || ttsActivelySpeakingWord
 
-    // Speak each Top 5 story via Android TTS when bridge audio narration is not playing
-    LaunchedEffect(safeStoryIdx, activeStory?.headline, ttsReady, isHostSpeaking) {
-        if (!ttsReady || isHostSpeaking || activeStory == null) return@LaunchedEffect
+    // Immediately silence local TTS if studio broadcast MP3 is available or starts playing (ZERO double-audio!)
+    LaunchedEffect(hasStudioNarration, isHostSpeaking) {
+        if (hasStudioNarration || isHostSpeaking) {
+            runCatching { tts?.stop() }
+            isTtsSpeaking = false
+        }
+    }
+
+    // Offline-ONLY local TTS fallback when NO studio narration MP3 exists
+    LaunchedEffect(safeStoryIdx, activeStory?.headline, ttsReady, hasStudioNarration, isHostSpeaking) {
+        if (!ttsReady || hasStudioNarration || isHostSpeaking || activeStory == null) return@LaunchedEffect
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val greeting = when (hour) {
             in 5..11 -> "Good morning."
@@ -311,13 +328,52 @@ fun KnnNewsChannelView(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            // Layer A: Graphic-Novel CBC Newsroom Studio Backdrop + Animated Anchor + Studio Desk
-            GraphicNovelCbcStudioCanvas(
-                timeSec = animTimeSec,
-                isSpeaking = anchorSpeaking,
-                storyTransitioning = storyProgress < 0.06f,
-                modifier = Modifier.fillMaxSize()
-            )
+            // Layer A: Prestige Painterly CBC Studio Anchor Portraits (Graham <-> Nadine smooth camera switch!)
+            val isFemaleAnchor = activeAnchorName.contains("Nadine", ignoreCase = true) ||
+                measuredTurn?.anchor?.contains("Nadine", ignoreCase = true) == true
+            Box(modifier = Modifier.fillMaxSize()) {
+                AnimatedContent(
+                    targetState = isFemaleAnchor,
+                    transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(320)) },
+                    label = "cbcAnchorCameraCut",
+                    modifier = Modifier.fillMaxSize()
+                ) { female ->
+                    Image(
+                        painter = painterResource(if (female) R.drawable.knn_anchor_nadine else R.drawable.knn_anchor_graham),
+                        contentDescription = if (female) "Nadine Arsenault" else "Graham MacAllister",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                // Precision speech-gated mouth overlay strictly locked to active voice (invisible during intro/pauses!)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (anchorSpeaking) {
+                        val phraseGate = sin(animTimeSec * 2.6f) > -0.42f
+                        if (phraseGate) {
+                            val wave = abs(sin(animTimeSec * 12.5f) * 0.65f + sin(animTimeSec * 6.9f) * 0.35f)
+                            if (wave > 0.14f) {
+                                val mx = size.width * (if (isFemaleAnchor) 0.354f else 0.322f)
+                                val my = size.height * (if (isFemaleAnchor) 0.328f else 0.344f)
+                                val mw = size.width * (0.022f + wave * 0.008f)
+                                val mh = size.height * (0.005f + wave * 0.015f)
+                                drawOval(
+                                    color = Color(0xD94A1018),
+                                    topLeft = Offset(mx - mw / 2f, my - mh / 2f),
+                                    size = Size(mw, mh)
+                                )
+                                if (wave > 0.42f) {
+                                    drawRoundRect(
+                                        color = Color(0xDDF8FAFC),
+                                        topLeft = Offset(mx - mw * 0.34f, my - mh * 0.42f),
+                                        size = Size(mw * 0.68f, mh * 0.30f),
+                                        cornerRadius = CornerRadius(2f, 2f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Layer B: Authentic Upper-Right Over-The-Shoulder (OTS) Real News Display Box
             Box(
