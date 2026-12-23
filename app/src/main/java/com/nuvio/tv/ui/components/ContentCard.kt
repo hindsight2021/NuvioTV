@@ -253,7 +253,7 @@ fun ContentCard(
             val builder = ImageRequest.Builder(context)
                 .data(imageUrl)
                 .crossfade(false)
-                .precision(coil3.size.Precision.EXACT)
+                .precision(coil3.size.Precision.INEXACT)
                 .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
                 .size(width = requestWidthPx, height = requestHeightPx)
             if (revalidationKey > 0) {

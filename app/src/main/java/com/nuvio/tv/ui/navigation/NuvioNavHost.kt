@@ -84,6 +84,17 @@ private fun PlaybackNavHost(
         return from.startsWith("player/") && to.startsWith("stream/")
     }
 
+    fun isRootMenuRoute(route: String): Boolean {
+        return route == Screen.Home.route ||
+            route == Screen.Search.route ||
+            route.startsWith("search") ||
+            route == Screen.Library.route ||
+            route == Screen.Settings.route ||
+            route == Screen.AddonManager.route ||
+            route == Screen.RetroTv.route ||
+            route == Screen.LiveTv.route
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -93,7 +104,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = targetState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+            if ((isStreamToPlayer(from, to) && isAutoPlayNav) || (isRootMenuRoute(from) && isRootMenuRoute(to))) {
                 EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.quick))
@@ -105,7 +116,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = targetState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+            if ((isStreamToPlayer(from, to) && isAutoPlayNav) || (isRootMenuRoute(from) && isRootMenuRoute(to))) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.quick))
@@ -117,7 +128,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = initialState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
+            if ((isPlayerToStream(from, to) && isAutoPlayNav) || (isRootMenuRoute(from) && isRootMenuRoute(to))) {
                 EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.quick))
@@ -129,7 +140,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = initialState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
+            if ((isPlayerToStream(from, to) && isAutoPlayNav) || (isRootMenuRoute(from) && isRootMenuRoute(to))) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.quick))

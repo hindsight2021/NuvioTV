@@ -114,8 +114,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         val imageOkHttpClient by lazy {
             val imageDispatcher = okhttp3.Dispatcher().apply {
-                maxRequests = 32
-                maxRequestsPerHost = 16
+                maxRequests = 48
+                maxRequestsPerHost = 24
             }
             OkHttpClient.Builder()
                 .dispatcher(imageDispatcher)
@@ -170,9 +170,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 // Normal devices (>3GB): use 0.25 for snappy image loading.
                 // - allowHardware(false) keeps bitmaps on heap instead of GPU memory
                 val cachePercent = when {
-                    totalRamMb <= 2048 -> 0.10
-                    totalRamMb <= 3072 -> 0.12
-                    else -> 0.15
+                    totalRamMb <= 2048 -> 0.14
+                    totalRamMb <= 3072 -> 0.20
+                    else -> 0.25
                 }
                 // maxSizePercent takes the share of largeMemoryClass under largeHeap (512 MB on
                 // 1 GB TVs, ~77 MB of bitmaps), so a device the platform marks low-RAM takes it of
@@ -188,11 +188,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache").toOkioPath())
-                    .maxSizeBytes(200L * 1024 * 1024)
+                    .maxSizeBytes(300L * 1024 * 1024)
                     .build()
             }
             .crossfade(false)
-            .precision(coil3.size.Precision.EXACT)
+            .precision(coil3.size.Precision.INEXACT)
             .allowHardware(false)
             .allowRgb565(imagePerformancePreferences.rgb565Enabled)
             .bitmapFactoryMaxParallelism(4)
