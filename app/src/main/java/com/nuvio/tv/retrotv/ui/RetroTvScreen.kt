@@ -103,9 +103,14 @@ fun RetroTvScreen(
         }
     }
 
+    fun isSelfFocusedInteractiveChannel(kind: RetroChannelKind): Boolean =
+        kind == RetroChannelKind.PREVUE_GUIDE ||
+            kind == RetroChannelKind.ADSB_RADAR ||
+            kind == RetroChannelKind.PEGGY_AI
+
     fun focusScreenRoot() {
         tvPanelFocused = false
-        if (viewModel.uiState.value.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE) {
+        if (!isSelfFocusedInteractiveChannel(viewModel.uiState.value.activeChannel.kind)) {
             runCatching { rootFocusRequester.requestFocus() }
         }
     }
@@ -150,7 +155,7 @@ fun RetroTvScreen(
         if (!uiState.showQuickBar &&
             !uiState.showGuideOverlay &&
             !tvPanelFocused &&
-            uiState.activeChannel.kind != RetroChannelKind.PREVUE_GUIDE
+            !isSelfFocusedInteractiveChannel(uiState.activeChannel.kind)
         ) {
             runCatching { rootFocusRequester.requestFocus() }
         }
@@ -185,6 +190,10 @@ fun RetroTvScreen(
                 focusScreenRoot()
             }
             tvPanelFocused -> focusScreenRoot()
+            uiState.activeChannel.kind == RetroChannelKind.ADSB_RADAR ||
+                uiState.activeChannel.kind == RetroChannelKind.PEGGY_AI -> {
+                viewModel.toggleGuideOverlay()
+            }
             else -> triggerPowerOffAndExit()
         }
     }
@@ -252,17 +261,14 @@ fun RetroTvScreen(
                     }
                 }
 
-                // When an overlay, the physical TV control panel, or interactive CH 01 Guide / CH 66 Robot Control is active
+                // When an overlay, the physical TV control panel, or an interactive channel is active
                 if (overlayOwnsDpad || isInteractivePrevueChannel || isInteractiveRobotChannel) {
                     if (uiState.showGuideOverlay && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         viewModel.dismissOverlays()
                         focusScreenRoot()
                         return@onPreviewKeyEvent true
                     }
-                    if (isInteractivePrevueChannel ||
-                        uiState.activeChannel.kind == RetroChannelKind.ADSB_RADAR ||
-                        uiState.activeChannel.kind == RetroChannelKind.PEGGY_AI
-                    ) {
+                    if (isInteractivePrevueChannel) {
                         if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
                             viewModel.toggleGuideOverlay()
                             return@onPreviewKeyEvent true
@@ -273,7 +279,10 @@ fun RetroTvScreen(
                             return@onPreviewKeyEvent true
                         }
                     }
-                    if (isInteractiveRobotChannel) {
+                    // ADSB_RADAR and PEGGY_AI own all 4 D-pad arrows + OK; use CH+/- or BACK/MENU for guide.
+                    val ownsFullDpad = uiState.activeChannel.kind == RetroChannelKind.ADSB_RADAR ||
+                        uiState.activeChannel.kind == RetroChannelKind.PEGGY_AI
+                    if (isInteractiveRobotChannel && !ownsFullDpad) {
                         if (code == KeyEvent.KEYCODE_DPAD_UP) {
                             viewModel.flipChannel(+1)
                             return@onPreviewKeyEvent true
@@ -385,12 +394,23 @@ fun RetroTvScreen(
                     )
                 }
 
-                // Global 1990s Environment Canada RED/YELLOW Weather Alert Crawl (renders on ANY channel every 5 min)
+                // Global 1990s Environment Canada Alert Crawl (hourly repeat, instant upgrade on Watch/Warning)
                 val alertBanner = uiState.globalWeatherAlertText
                 if (!alertBanner.isNullOrBlank()) {
-                    val isWarn = uiState.globalWeatherAlertIsWarning
-                    val bgColor = if (isWarn) Color(0xFFC62828) else Color(0xFFFBC02D)
-                    val fgColor = if (isWarn) Color.White else Color(0xFF111827)
+                    val severity = uiState.globalWeatherAlertSeverity
+                    val isWarn = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING || uiState.globalWeatherAlertIsWarning
+                    val isWatch = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH
+                    val bgColor = when {
+                        isWarn -> Color(0xFFB71C1C)
+                        isWatch -> Color(0xFFE65100)
+                        else -> Color(0xFFFBC02D)
+                    }
+                    val fgColor = if (isWarn || isWatch) Color.White else Color(0xFF111827)
+                    val borderColor = when {
+                        isWarn -> Color(0xFFFFD54F)
+                        isWatch -> Color(0xFFFFE082)
+                        else -> Color(0xFFC62828)
+                    }
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -405,7 +425,7 @@ fun RetroTvScreen(
                             maxLines = 1,
                             modifier = Modifier
                                 .background(bgColor)
-                                .border(2.dp, if (isWarn) Color(0xFFFFD54F) else Color(0xFFC62828))
+                                .border(2.dp, borderColor)
                                 .basicMarquee(iterations = Int.MAX_VALUE)
                         )
                     }

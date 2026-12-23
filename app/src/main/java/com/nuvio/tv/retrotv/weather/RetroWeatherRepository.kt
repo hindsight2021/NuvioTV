@@ -81,6 +81,89 @@ data class RetroAstronomy(
     val moonPhase: String = "Waning Crescent"
 )
 
+enum class RetroWeatherAlertSeverity {
+    NONE,
+    STATEMENT,
+    WATCH,
+    WARNING
+}
+
+object RetroWeatherAlertPolicy {
+    const val HOURLY_REPEAT_INTERVAL_MS = 3_600_000L
+
+    fun classifyAlert(rawText: String?, alertLevel: String? = null): RetroWeatherAlertSeverity {
+        val text = rawText?.trim().orEmpty()
+        val level = alertLevel?.trim().orEmpty()
+        val isNoAlert = text.isBlank() ||
+            text.equals("none", ignoreCase = true) ||
+            text.contains("no active", ignoreCase = true) ||
+            text.contains("no alerts", ignoreCase = true) ||
+            text.contains("no watches or warnings", ignoreCase = true) ||
+            text.equals("unavailable", ignoreCase = true) ||
+            text.equals("unknown", ignoreCase = true)
+
+        if (isNoAlert) {
+            return when {
+                level.equals("WARNING", ignoreCase = true) ||
+                    level.equals("SEVERE", ignoreCase = true) ||
+                    level.equals("EXTREME", ignoreCase = true) -> RetroWeatherAlertSeverity.WARNING
+                level.equals("WATCH", ignoreCase = true) -> RetroWeatherAlertSeverity.WATCH
+                else -> RetroWeatherAlertSeverity.NONE
+            }
+        }
+
+        val lower = text.lowercase()
+        return when {
+            lower.contains("warning") ||
+                lower.contains("tornado") ||
+                lower.contains("blizzard") ||
+                lower.contains("hurricane") ||
+                lower.contains("freezing rain") ||
+                level.equals("WARNING", ignoreCase = true) ||
+                level.equals("SEVERE", ignoreCase = true) -> RetroWeatherAlertSeverity.WARNING
+
+            lower.contains("watch") ||
+                level.equals("WATCH", ignoreCase = true) -> RetroWeatherAlertSeverity.WATCH
+
+            else -> RetroWeatherAlertSeverity.STATEMENT
+        }
+    }
+
+    fun shouldBroadcast(
+        nowMs: Long,
+        severity: RetroWeatherAlertSeverity,
+        normalizedText: String,
+        lastShownAtMs: Long,
+        lastSeverity: RetroWeatherAlertSeverity,
+        lastText: String?
+    ): Boolean {
+        if (severity == RetroWeatherAlertSeverity.NONE || normalizedText.isBlank()) return false
+        if (lastShownAtMs <= 0L) return true
+        if (severity.ordinal > lastSeverity.ordinal) return true
+        if (!normalizedText.equals(lastText, ignoreCase = true)) return true
+        return (nowMs - lastShownAtMs) >= HOURLY_REPEAT_INTERVAL_MS
+    }
+
+    fun shouldPlayWarningSound(severity: RetroWeatherAlertSeverity): Boolean =
+        severity == RetroWeatherAlertSeverity.WARNING
+
+    fun bannerPrefix(severity: RetroWeatherAlertSeverity): String = when (severity) {
+        RetroWeatherAlertSeverity.WARNING -> "ENVIRONMENT CANADA WARNING"
+        RetroWeatherAlertSeverity.WATCH -> "ENVIRONMENT CANADA STORM WATCH"
+        RetroWeatherAlertSeverity.STATEMENT -> "SPECIAL WEATHER STATEMENT"
+        RetroWeatherAlertSeverity.NONE -> ""
+    }
+}
+
+data class RetroSnowfallOutlook(
+    val snow24hCm: Double = 0.0,
+    val snow48hCm: Double = 0.0,
+    val snow72hCm: Double = 0.0,
+    val peakHourSnowCm: Double = 0.0,
+    val stormWatchLabel: String = "MONITORING",
+    val source: String = "Open-Meteo + ECCC"
+)
+
 data class RetroLiveWeather(
     val updatedAtSec: Long = 0L,
     val live: Boolean = false,
@@ -90,6 +173,7 @@ data class RetroLiveWeather(
     val outdoor: RetroOutdoorWeather = RetroOutdoorWeather(),
     val indoor: RetroIndoorClimate = RetroIndoorClimate(),
     val weatherBrain: RetroWeatherBrain = RetroWeatherBrain(),
+    val snowfallOutlook: RetroSnowfallOutlook = RetroSnowfallOutlook(),
     val astronomy: RetroAstronomy = RetroAstronomy(),
     val dailyForecast: List<RetroForecastDay> = emptyList(),
     val tickerItems: List<String> = emptyList(),
@@ -451,6 +535,16 @@ class RetroWeatherRepository @Inject constructor() {
         )
     }
 
+    @Volatile
+    private var cachedSnowfall: RetroSnowfallOutlook? = null
+    @Volatile
+    private var cachedSnowfallAtMs: Long = 0L
+
+    @Volatile
+    private var cachedEcccAlert: String? = null
+    @Volatile
+    private var cachedEcccAlertAtMs: Long = 0L
+
     suspend fun fetchLiveWeather(force: Boolean = false): RetroLiveWeather? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val hit = cached
@@ -464,7 +558,7 @@ class RetroWeatherRepository @Inject constructor() {
             .apply { com.nuvio.tv.retrotv.RetroBridgeConfig.token.takeIf { it.isNotBlank() }?.let { header("X-Retro-Token", it) } }
             .build()
 
-        runCatching {
+        val baseWeather = runCatching {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val body = resp.body?.string() ?: return@use null
@@ -472,13 +566,121 @@ class RetroWeatherRepository @Inject constructor() {
             }
         }.onFailure {
             Log.w(TAG, "LAN Weather Network fetch unavailable: ${it.message}")
-        }.getOrNull()?.also { parsed ->
-            cached = parsed
-            cachedAtMs = System.currentTimeMillis()
-        } ?: hit?.copy(
-            live = false,
-            weatherBrain = hit.weatherBrain.copy(ecccAlert = "Unavailable")
+        }.getOrNull() ?: hit?.copy(live = false) ?: RetroLiveWeather(
+            updatedAtSec = now / 1000L,
+            live = false
         )
+
+        val snowfall = fetchOpenMeteoSnowfallOutlook(force = force)
+        val ecccDirect = fetchDirectEcccFrederictonAlert(force = force)
+        val existingSeverity = RetroWeatherAlertPolicy.classifyAlert(
+            baseWeather.weatherBrain.ecccAlert,
+            baseWeather.weatherBrain.alertLevel
+        )
+        val directSeverity = RetroWeatherAlertPolicy.classifyAlert(ecccDirect)
+        val resolvedAlertText = when {
+            directSeverity.ordinal > existingSeverity.ordinal && !ecccDirect.isNullOrBlank() -> ecccDirect
+            existingSeverity == RetroWeatherAlertSeverity.NONE && !ecccDirect.isNullOrBlank() -> ecccDirect
+            else -> baseWeather.weatherBrain.ecccAlert
+        }
+        val resolvedSeverity = RetroWeatherAlertPolicy.classifyAlert(resolvedAlertText, baseWeather.weatherBrain.alertLevel)
+        val watchLabel = when {
+            resolvedSeverity == RetroWeatherAlertSeverity.WARNING -> "STORM WARNING"
+            resolvedSeverity == RetroWeatherAlertSeverity.WATCH -> "STORM WATCH"
+            resolvedSeverity == RetroWeatherAlertSeverity.STATEMENT -> "SPECIAL STATEMENT"
+            snowfall.snow72hCm >= 15.0 -> "HEAVY SNOW OUTLOOK"
+            snowfall.snow72hCm >= 5.0 -> "ACCUMULATING SNOW"
+            else -> "LOW SNOW RISK"
+        }
+        val enriched = baseWeather.copy(
+            updatedAtSec = if (baseWeather.updatedAtSec > 0L) baseWeather.updatedAtSec else now / 1000L,
+            live = baseWeather.live || directSeverity != RetroWeatherAlertSeverity.NONE || snowfall.snow72hCm > 0.0,
+            weatherBrain = baseWeather.weatherBrain.copy(
+                ecccAlert = resolvedAlertText,
+                alertLevel = when (resolvedSeverity) {
+                    RetroWeatherAlertSeverity.WARNING -> "WARNING"
+                    RetroWeatherAlertSeverity.WATCH -> "WATCH"
+                    RetroWeatherAlertSeverity.STATEMENT -> "STATEMENT"
+                    RetroWeatherAlertSeverity.NONE -> baseWeather.weatherBrain.alertLevel
+                }
+            ),
+            snowfallOutlook = snowfall.copy(stormWatchLabel = watchLabel)
+        )
+        cached = enriched
+        cachedAtMs = System.currentTimeMillis()
+        enriched
+    }
+
+    private fun fetchOpenMeteoSnowfallOutlook(force: Boolean): RetroSnowfallOutlook {
+        val now = System.currentTimeMillis()
+        val hit = cachedSnowfall
+        if (!force && hit != null && (now - cachedSnowfallAtMs) < 15 * 60_000L) {
+            return hit
+        }
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=45.9636&longitude=-66.6431&hourly=snowfall&forecast_days=3&timezone=America%2FMoncton"
+        val req = Request.Builder().url(url).header("Accept", "application/json").build()
+        val parsed = runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val root = JSONObject(resp.body?.string() ?: return@use null)
+                val arr = root.optJSONObject("hourly")?.optJSONArray("snowfall") ?: return@use null
+                var sum24 = 0.0
+                var sum48 = 0.0
+                var sum72 = 0.0
+                var peak = 0.0
+                val count = arr.length().coerceAtMost(72)
+                for (i in 0 until count) {
+                    val v = arr.optDouble(i, 0.0).coerceAtLeast(0.0)
+                    if (v > peak) peak = v
+                    if (i < 24) sum24 += v
+                    if (i < 48) sum48 += v
+                    sum72 += v
+                }
+                RetroSnowfallOutlook(
+                    snow24hCm = sum24,
+                    snow48hCm = sum48,
+                    snow72hCm = sum72,
+                    peakHourSnowCm = peak,
+                    source = "Open-Meteo 72h Model"
+                )
+            }
+        }.getOrNull()
+        if (parsed != null) {
+            cachedSnowfall = parsed
+            cachedSnowfallAtMs = now
+            return parsed
+        }
+        return hit ?: RetroSnowfallOutlook()
+    }
+
+    private fun fetchDirectEcccFrederictonAlert(force: Boolean): String? {
+        val now = System.currentTimeMillis()
+        if (!force && (now - cachedEcccAlertAtMs) < 5 * 60_000L) {
+            return cachedEcccAlert
+        }
+        val req = Request.Builder()
+            .url("https://weather.gc.ca/rss/warning/nb-29_e.xml")
+            .header("Accept", "application/xml, text/xml")
+            .header("User-Agent", "NuvioTV/1.0")
+            .build()
+        val parsed = runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val xml = resp.body?.string() ?: return@use null
+                val titleRegex = Regex("<entry>.*?<title[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                val matches = titleRegex.findAll(xml)
+                    .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").trim() }
+                    .filter { t ->
+                        t.isNotBlank() &&
+                            !t.contains("No watches or warnings in effect", ignoreCase = true)
+                    }
+                    .toList()
+                matches.firstOrNull()
+            }
+        }.getOrNull()
+        cachedEcccAlert = parsed
+        cachedEcccAlertAtMs = now
+        return parsed
     }
 
     private fun resolveUrl(pathOrUrl: String?): String? {

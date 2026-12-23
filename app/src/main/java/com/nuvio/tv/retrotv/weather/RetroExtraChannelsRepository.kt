@@ -184,33 +184,116 @@ class RetroExtraChannelsRepository @Inject constructor() {
                             }
                         }
                     }
+                    val mergedStories = if (stories.size >= 5) {
+                        stories
+                    } else {
+                        val cbcExtras = fetchLiveCbcRssStories()
+                        val existingHeadlines = stories.map { it.headline.lowercase() }.toSet()
+                        (stories + cbcExtras.filterNot { it.headline.lowercase() in existingHeadlines }).take(8)
+                    }
                     val rundown = parseRundown(root.optJSONObject("rundown"))
                     return@withContext RetroKnnBroadcast(
                         dateKey = root.optString("date_key", ""),
-                        live = root.optBoolean("live", false),
+                        live = root.optBoolean("live", false) || mergedStories.isNotEmpty(),
                         stationName = root.optString("station_name", "KNN • KINGSCLEAR NEWS NETWORK"),
                         seasonTheme = root.optString("season_theme", "Evening Edition"),
                         tagline = root.optString("tagline", "LOCAL NEWS & TELEMETRY"),
-                        hostName = host?.optString("name", "Malcolm MacLeod") ?: "Malcolm MacLeod",
+                        hostName = host?.optString("name", "Graham MacAllister") ?: "Graham MacAllister",
                         hostTitle = host?.optString("title", "KNN Evening Anchor") ?: "KNN Evening Anchor",
-                        stories = stories,
+                        stories = mergedStories,
                         hostSegments = root.optJSONArray("host_segments").toStrings(),
-                        tickerItems = root.optJSONArray("ticker_items").toStrings(),
+                        tickerItems = root.optJSONArray("ticker_items").toStrings().ifEmpty {
+                            mergedStories.map { "${it.category}: ${it.headline}" }
+                        },
                         narrationUrl = resolveUrl(root.optString("narration_url", "")),
                         musicUrl = resolveUrl(root.optString("music_url", "")),
                         musicTitle = root.optString("music_title", ""),
                         rundown = rundown,
                         narrationRevision = root.optString("narration_revision", ""),
-                        updatedAtSec = root.optLong("updated_at", 0L)
+                        updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L)
                     )
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.d(TAG, "LAN KNN bridge unavailable (using public 1994 news fallback): ${e.message}")
+            Log.d(TAG, "LAN KNN bridge unavailable (trying direct CBC RSS): ${e.message}")
+        }
+        val liveCbc = fetchLiveCbcRssStories()
+        if (liveCbc.isNotEmpty()) {
+            return@withContext RetroKnnBroadcast(
+                live = true,
+                stationName = "KNN • CBC MARITIMES DESK",
+                seasonTheme = "CBC News • Top Stories of the Hour",
+                tagline = "NEW BRUNSWICK & NATIONAL EVENING DESK",
+                hostName = "Graham MacAllister",
+                hostTitle = "Senior Evening Anchor",
+                stories = liveCbc,
+                tickerItems = liveCbc.map { "${it.category}: ${it.headline}" },
+                updatedAtSec = System.currentTimeMillis() / 1000L
+            )
         }
         genericKnnFallback()
+    }
+
+    private fun fetchLiveCbcRssStories(): List<RetroKnnStory> {
+        val feeds = listOf(
+            "NEW BRUNSWICK" to "https://www.cbc.ca/webfeed/rss/rss-canada-newbrunswick",
+            "CANADA" to "https://www.cbc.ca/webfeed/rss/rss-topstories"
+        )
+        val out = mutableListOf<RetroKnnStory>()
+        val seen = mutableSetOf<String>()
+        val itemRegex = Regex("<item>(.*?)</item>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val titleRegex = Regex("<title><!\\[CDATA\\[(.*?)]]></title>|<title>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val descRegex = Regex("<description><!\\[CDATA\\[(.*?)]]></description>|<description>(.*?)</description>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val imgRegex = Regex("src=['\"](https?://[^'\"]+)['\"]", RegexOption.IGNORE_CASE)
+
+        for ((category, feedUrl) in feeds) {
+            if (out.size >= 7) break
+            runCatching {
+                val req = Request.Builder()
+                    .url(feedUrl)
+                    .header("User-Agent", "NuvioTV/1.0")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val xml = resp.body?.string().orEmpty()
+                    for (match in itemRegex.findAll(xml)) {
+                        if (out.size >= 7) break
+                        val block = match.groupValues[1]
+                        val tMatch = titleRegex.find(block)
+                        val headline = (tMatch?.groupValues?.get(1)?.ifBlank { tMatch.groupValues[2] }.orEmpty())
+                            .replace("&amp;", "&")
+                            .replace("&quot;", "\"")
+                            .replace("&#39;", "'")
+                            .trim()
+                        if (headline.isBlank() || !seen.add(headline.lowercase())) continue
+                        val dMatch = descRegex.find(block)
+                        val rawDesc = dMatch?.groupValues?.get(1)?.ifBlank { dMatch.groupValues[2] }.orEmpty()
+                        val imgUrl = imgRegex.find(rawDesc)?.groupValues?.get(1).orEmpty()
+                        val cleanSummary = rawDesc
+                            .replace(Regex("<[^>]+>"), " ")
+                            .replace("&amp;", "&")
+                            .replace("&quot;", "\"")
+                            .replace("&#39;", "'")
+                            .replace(Regex("\\s+"), " ")
+                            .trim()
+                        out.add(
+                            RetroKnnStory(
+                                category = category,
+                                headline = headline,
+                                summary = cleanSummary.ifBlank { headline },
+                                badge = if (category == "NEW BRUNSWICK") "NB LIVE" else "TOP STORY",
+                                accentHex = if (category == "NEW BRUNSWICK") "#EF4444" else "#38BDF8",
+                                anchor = "Graham MacAllister",
+                                imageUrl = imgUrl
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return out
     }
 
     suspend fun fetchVacuumStatus(): RetroVacuumStatus = withContext(Dispatchers.IO) {

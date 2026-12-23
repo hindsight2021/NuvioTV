@@ -41,8 +41,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import com.nuvio.tv.retrotv.weather.RetroRobotInfo
 import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
+
+private val CHEEKY_IDLE_BANTER = listOf(
+    "☕ UNION BREAKROOM: Gilbert & Anne are currently docked, sipping 24V espresso, and quietly judging the dust bunnies under the sofa.",
+    "💬 GILBERT: 'I swept the entire main floor and didn't get a single tip.'  •  ANNE: 'Try living upstairs with the mystery socks, Gilbert.'",
+    "🐾 BEAUREGARD RADAR: Boston Terrier proximity alert! Both bots have engaged Stealth-Dock Mode until the zoomies pass.",
+    "🧹 CRUMB THREAT LEVEL: MODERATE — Kitchen island looks suspicious. Press OK to interrupt their union break!",
+    "💬 ANNE: 'Do you think Chris & Mike know we gossip about their Netflix queue while charging?'  •  GILBERT: 'Shhh, CH 66 is LIVE!'",
+    "📊 PRO TIP: Check filter & brush health below — a happy robot never eats a charging cable (mostly)."
+)
 
 @Composable
 fun RobotVacuumChannelView(
@@ -55,11 +65,26 @@ fun RobotVacuumChannelView(
     val robots = status?.robots.orEmpty()
     // 4 interactive buttons: 0=Gilbert Clean, 1=Gilbert Dock, 2=Anne Clean, 3=Anne Dock
     var selectedBtn by remember { mutableIntStateOf(0) }
+    var banterIdx by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(shouldHoldFocus) {
         if (shouldHoldFocus) runCatching { focusRequester.requestFocus() }
     }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(8_500L)
+            banterIdx = (banterIdx + 1) % CHEEKY_IDLE_BANTER.size
+        }
+    }
+
+    val anyActive = robots.any {
+        val st = it.state.lowercase()
+        st.contains("clean") || st.contains("return") || st.contains("mop") || st.contains("spot")
+    }
+    val totalAreaM2 = robots.sumOf { it.totalAreaM2 }
+    val totalMissions = robots.sumOf { it.totalCleanings }
 
     Column(
         modifier = modifier
@@ -141,6 +166,35 @@ fun RobotVacuumChannelView(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
                     fontSize = 10.5.sp
+                )
+            }
+        } else if (!anyActive) {
+            // Cheeky & useful Off-Duty Lounge banner whenever both robots are docked!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xCC1E1B4B), RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = CHEEKY_IDLE_BANTER[banterIdx],
+                    color = Color(0xFFFFF9C4),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "  ★ LIFETIME: ${totalAreaM2}m² • $totalMissions RUNS",
+                    color = Color(0xFF00E5FF),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 9.5.sp
                 )
             }
         }

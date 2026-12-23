@@ -526,20 +526,24 @@ object RetroChannelCatalog {
         RetroClip("pV2gV_Q6KGw", "Pizza Hut Classic Salad Bar & Beverage Training VHS", 835, "1988")
     )
     private val wonderfulWorldOfDisneyClips = listOf(
-        // Big Classic Disney Animated VHS Hits
-        RetroClip("GugqVHg8PE4", "The Lion King (1994) — Full Animated Feature", 5927, "1994"),
-        RetroClip("jzGS-lu0urU", "The Little Mermaid (1989) — Full Animated Feature", 6425, "1989"),
-        RetroClip("KkHSZvlEYPM", "Bambi (1942) — Classic Disney Full Feature", 4004, "1942"),
-        RetroClip("XMxgyeCpy5Q", "Snow White and the Seven Dwarfs — Classic Full Feature", 5506, "1937"),
-        RetroClip("PlKn26Dca64", "The Jungle Book (1967) — Classic Disney Full Feature", 4683, "1967"),
-        RetroClip("vnE_PRY7T2A", "Cinderella (1950) — Classic Animated Feature", 3758, "1950"),
-        RetroClip("P5AHo-OtinE", "Dumbo (1941) — Classic Disney Full Feature", 5002, "1941"),
-        RetroClip("iS_uc4mXrD0", "The Fox and the Hound (1981) — Classic Animated Feature", 4975, "1981"),
-        // Rotating in 90s ABC Wonderful World of Disney Sunday Night Movies
+        // Verified playable ABC Wonderful World of Disney & 90s/00s Disney TV Movies
+        RetroClip("_nCpUpF5Xzk", "Principal Takes A Holiday (1999) — ABC Wonderful World of Disney", 5400, "1999"),
+        RetroClip("ert3iDATOuw", "Geppetto (2000) — ABC Wonderful World of Disney Full Movie", 5400, "2000"),
         RetroClip("6tD7TPD62Ig", "Toothless (1997) — Wonderful World of Disney Full Movie", 5085, "1997"),
-        RetroClip("_nCpUpF5Xzk", "Principal Takes A Holiday (1999) — ABC Wonderful World of Disney", 7137, "1999"),
-        RetroClip("ert3iDATOuw", "Geppetto (2000) — ABC Wonderful World of Disney Full Movie", 7164, "2000"),
-        RetroClip("eizXWftIRRk", "Susie Q (1996) — Classic 90s Disney Full TV Movie", 5580, "1996")
+        RetroClip("5s23e9VNy7M", "The Young Loner — Walt Disney's Wonderful World of Color (1968)", 3200, "1968"),
+        RetroClip("il6j30qs7Vg", "The Other Me (2000) — Disney Channel Original Movie", 5100, "2000"),
+        RetroClip("NHgqMVVOXuM", "Halloweentown High — Full Disney TV Movie", 4920, "2004"),
+        RetroClip("p8r4zeCfb1Y", "The Wonderful World of Disney: Holiday Spectacular Full Special", 5100, "Special"),
+        // Verified playable Classic Disney Animated Features & Vintage Marathons
+        RetroClip("P5AHo-OtinE", "Dumbo (1941) — Classic Disney Full Feature", 3840, "1941"),
+        RetroClip("XMxgyeCpy5Q", "Snow White and the Seven Dwarfs — Classic Full Feature", 4980, "1937"),
+        RetroClip("KkHSZvlEYPM", "Bambi (1942) — Classic Disney Full Feature", 4004, "1942"),
+        RetroClip("PlKn26Dca64", "The Jungle Book (1967) — Classic Disney Full Feature", 4683, "1967"),
+        RetroClip("iS_uc4mXrD0", "The Fox and the Hound (1981) — Classic Animated Feature", 4975, "1981"),
+        RetroClip("ErX9Rn_rW4w", "Classic Mickey Mouse Cartoons — 1 Hour Non-Stop Marathon", 3600, "Classic"),
+        RetroClip("UM7oevfBdJc", "Classic Goofy Cartoons — Over 1 Hour Non-Stop", 3720, "Classic"),
+        RetroClip("0kmdLOsAvTI", "Disney Sing-Along Songs: Disneyland Fun (HD VHS)", 1800, "1990"),
+        RetroClip("mOQLt5bG63Y", "Disney's Sing-Along Songs Vol. 2 (HD VHS)", 1800, "1991")
     )
     private val scifiMysteryClips = listOf(
         RetroClip("Yqo3ezqGlV4", "Unsolved Mysteries | Robert Stack | S3 E15 | UPDATED EPISODE #truestory", 2602, "90s"),
@@ -1171,19 +1175,42 @@ object RetroChannelCatalog {
         RetroClip("bdbUlPwteGI", "Scare Tactics — Classic Scareathon Vol. 3", 5240, "90s/00s")
     )
 
-    // CH 37: MEN24 — 24/7 Men (Shirtless, Sexy, Diverse Everyday/Runway Men — Not Bodybuilders)
+    // CH 37: MEN24 — 24/7 Sexy Men (Young Handsome Underwear/Swimwear Runways, Backstage & Teaser Shoots)
     private val men24ChannelClips = listOf(
-        RetroClip("VMBUTRr3B7I", "Ca Rio Ca — Miami Swim Week Men's Runway (4K)", 831, "Swim"),
+        RetroClip("IoaSw1_-WFk", "Hunk Menswear — Miami Swim Week 2024 Runway (4K)", 780, "Swim 4K"),
+        RetroClip("1UeUJTNUoKM", "Hunk Menswear — Spring/Summer 2025 Miami Swim Week", 740, "Swim 4K"),
+        RetroClip("5chPWD6D_d0", "AussieBum Spring/Summer 2025 — Miami Swim Week (4K)", 820, "Swim 4K"),
+        RetroClip("VMBUTRr3B7I", "Ca Rio Ca — Miami Swim Week Men's Runway (4K)", 831, "Swim 4K"),
+        RetroClip("xbYt0q56mTQ", "Marco Marco Collection 2 — Full Underwear Runway HD", 860, "NYFW"),
+        RetroClip("-_xo_aUffTs", "Marco Marco Show — NY Style Fashion Week Underwear", 790, "NYFW"),
+        RetroClip("Yb6pdueA_pM", "Marco Marco Spring/Summer — NYFW Underwear Runway", 720, "NYFW"),
+        RetroClip("AQJcCgjY04A", "Marco Marco NYFW Runway Showcase", 690, "NYFW"),
+        RetroClip("cCHM0j7NXYU", "Marco Marco — Men's Underwear & Swimwear Runway (NYFW)", 888, "NYFW"),
+        RetroClip("vRKeJr-GIrs", "Andrew Christian — Underwear Fashion Show", 640, "Teaser"),
+        RetroClip("-V64H0q8nns", "Andrew Christian Trophy Boy — Backstage Feature", 420, "Teaser"),
+        RetroClip("e9ku2rGD5QY", "Andrew Christian — Radiant Gold Underwear Campaign", 360, "Teaser"),
+        RetroClip("d_SRBBdalIg", "Andrew Christian — FlashLift Pro Rouge Campaign", 340, "Teaser"),
+        RetroClip("dQQbdqmXGwo", "AussieBum 'Wrestle Me' Swimwear Photoshoot — FashionTV", 480, "Teaser"),
+        RetroClip("3qxCoBMNmy8", "AussieBum Retro Swimwear Shoot — Behind The Scenes", 460, "BTS"),
+        RetroClip("qJvvS67cgno", "AussieBum Swimwear — World Series Campaign", 410, "Swim"),
+        RetroClip("WAMZDgr_4oY", "AussieBum — Retro 70s Men's Swimwear Showcase", 390, "Swim"),
+        RetroClip("MqNZdXqnZSE", "ES Collection — Men's Swimwear & Underwear Runway", 760, "Runway"),
+        RetroClip("a8wGyYjvh8s", "ES Collection SS19 — Full Men's Swimwear Show", 840, "Runway"),
+        RetroClip("yj0-MX1eOio", "RUFSKIN Swimwear Campaign by Rick Day", 450, "Teaser"),
+        RetroClip("DqIJ_FBhI7s", "RUFSKIN — South Africa Swimwear Photoshoot", 430, "Teaser"),
+        RetroClip("2mY0X2VwUKA", "Argyle Grant — Men's Swimwear Runway", 540, "Swim"),
+        RetroClip("CS82htVT5v0", "Rancho Riviera Swim 2025 — Men's Campaign", 490, "Swim"),
+        RetroClip("3cFOl_AdLTg", "Mister Global 2026 — Top 20 Swimwear Final", 960, "Swim"),
+        RetroClip("yQKdkLK3T8c", "Mister Global 2026 — Swimwear Competition Highlights", 780, "Swim"),
+        RetroClip("XwuljxJOWnc", "Mister Global 2026 — Swimsuit Round Showcase", 840, "Swim"),
         RetroClip("64YfiyV6g3Q", "Papi Swim — Men's Swimwear & Resortwear Runway", 584, "Swim"),
         RetroClip("FuWXkOCuFXU", "Capelle Miami — Men's Summer Swimwear Showcase", 646, "Swim"),
         RetroClip("RAHh-VmbvAo", "Ca Rio Ca — Miami Beach Men's Swimwear Show", 1057, "Swim"),
         RetroClip("Ug4r1RFHFr0", "CA-Rio-CA — Men's Beachwear & Poolside Runway", 826, "Swim"),
-        RetroClip("nisehYoBhdI", "Mister International — Swimwear & Resortwear Preliminary", 3771, "Swim"),
         RetroClip("iY8f8-PQ4Ck", "Maris Equi — Men's Swimwear Runway (NYFW)", 347, "NYFW"),
         RetroClip("L0MRTwrVwFc", "G SAINTS — Miami Men's Swim Showcase (4K)", 329, "Swim"),
         RetroClip("SVEctzjpteA", "Men's Summer Resort & Underwear Fashion Show", 622, "Runway"),
-        RetroClip("zeMxlpIut0o", "Mister Supranational — Men's Underwear Runway", 354, "Runway"),
-        RetroClip("cCHM0j7NXYU", "Marco Marco — Men's Underwear & Swimwear Runway (NYFW)", 888, "NYFW")
+        RetroClip("zeMxlpIut0o", "Mister Supranational — Men's Underwear Runway", 354, "Runway")
     )
 
     // CH 44: CAN90 — The CANADA Channel (80s/90s Canadian Commercials, House Hippo, Red Green & More)

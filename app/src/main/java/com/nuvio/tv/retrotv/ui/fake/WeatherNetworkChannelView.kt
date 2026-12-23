@@ -218,7 +218,7 @@ fun LiveWeatherNetworkView(
         }
 
         // 2. Slide Indicator Bar (5 Full-Screen 1997 Broadcast Segments)
-        val slideTitles = listOf("DOPPLER RADAR", "CURRENT CONDITIONS", "5-DAY FORECAST", "SEASONAL & STORM", "INDOOR CLIMATE")
+        val slideTitles = listOf("DOPPLER RADAR", "CURRENT CONDITIONS", "5-DAY FORECAST", "24-72H SNOW & STORM", "INDOOR CLIMATE")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -835,59 +835,124 @@ private fun FiveDayForecastSlide(data: RetroLiveWeather) {
 @Composable
 private fun WeatherBrainSlide(data: RetroLiveWeather) {
     val b = data.weatherBrain
+    val snow = data.snowfallOutlook
+    val severity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.classifyAlert(b.ecccAlert, b.alertLevel)
+    val badgeBg = when (severity) {
+        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING -> Color(0xFFB71C1C)
+        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH -> Color(0xFFE65100)
+        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.STATEMENT -> Color(0xFFF9A825)
+        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE -> Color(0xFF1B5E20)
+    }
+    val badgeFg = if (severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.STATEMENT) Color(0xFF111827) else Color.White
+
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = "KCR WEATHER BRAIN ML • STORM LAB",
+                text = "24–72 HR SNOWFALL & STORM WATCH",
                 color = TwnGold,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 13.sp
             )
-            Text(
-                text = "CONFIDENCE ${b.confidencePct}%",
-                color = TwnGreen,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(badgeBg)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = snow.stormWatchLabel,
+                    color = badgeFg,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 10.sp
+                )
+            }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            RiskBarRow("STORM RISK 1H", b.storm1hPct)
+        // 24h / 48h / 72h Snowfall Accumulation Cards
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                Triple("NEXT 24 HRS", snow.snow24hCm, 20.0),
+                Triple("48 HR TOTAL", snow.snow48hCm, 30.0),
+                Triple("72 HR TOTAL", snow.snow72hCm, 40.0)
+            ).forEach { (label, cm, scaleMax) ->
+                val fill = (cm / scaleMax).toFloat().coerceIn(0.06f, 1f)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0x66002E7A))
+                        .border(1.dp, TwnCyan.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = Color(0xFFBAE6FD),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp
+                    )
+                    Text(
+                        text = String.format(Locale.US, "❄ %.1f cm", cm),
+                        color = if (cm >= 10.0) TwnGold else Color.White,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 16.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0x44FFFFFF))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fill)
+                                .fillMaxHeight()
+                                .background(if (cm >= 15.0) Color(0xFFFF5252) else TwnCyan)
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             RiskBarRow("STORM RISK 24H", b.storm24hPct)
             RiskBarRow("STORM RISK 48H", b.storm48hPct)
-            RiskBarRow("RAIN CHANCE 24H", b.rain24hPct)
-            RiskBarRow("LIGHTNING 1H", b.lightning1hPct)
+            RiskBarRow("PRECIP CHANCE 24H", b.rain24hPct)
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color(0x55003087))
+                .background(if (severity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) badgeBg.copy(alpha = 0.35f) else Color(0x55003087))
+                .border(1.dp, if (severity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) badgeBg else TwnBorder, RoundedCornerShape(4.dp))
                 .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
-                text = "ALERT: ${b.alertLevel}  •  LIGHTNING (<60KM): ${b.lightning60km} STRIKES",
-                color = TwnCyan,
+                text = "ECCC BULLETIN: ${b.ecccAlert}",
+                color = if (severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING) Color(0xFFFFCDD2) else TwnGold,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
+                fontWeight = FontWeight.Black,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             if (b.winterSummary.isNotBlank()) {
                 Text(
-                    text = "WINTER: ${b.winterSummary}",
-                    color = Color.White,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            } else if (b.aiSynopsis.isNotBlank()) {
-                Text(
-                    text = b.aiSynopsis,
+                    text = "OUTLOOK: ${b.winterSummary}",
                     color = Color.White,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,

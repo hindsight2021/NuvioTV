@@ -110,7 +110,9 @@ data class RetroTvUiState(
     val warRoomTelemetry: RetroWarRoomTelemetry? = null,
     val warRoomActionMessage: String? = null,
     val globalWeatherAlertText: String? = null,
-    val globalWeatherAlertIsWarning: Boolean = false
+    val globalWeatherAlertIsWarning: Boolean = false,
+    val globalWeatherAlertSeverity: com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity =
+        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
 )
 
 @HiltViewModel
@@ -705,49 +707,63 @@ class RetroTvViewModel @Inject constructor(
         globalAlertJob?.cancel()
         globalAlertJob = viewModelScope.launch {
             var lastAlertText: String? = null
+            var lastSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
+            var lastShownAtMs = 0L
             while (coroutineContextActive()) {
                 try {
                     val w = weatherRepository.fetchLiveWeather(force = false)
                     val raw = w?.weatherBrain?.ecccAlert.orEmpty().trim()
-                    val isRealAlert = raw.isNotBlank() &&
-                        !raw.equals("none", ignoreCase = true) &&
-                        !raw.contains("no active", ignoreCase = true) &&
-                        !raw.contains("no alerts", ignoreCase = true) &&
-                        !raw.equals("unavailable", ignoreCase = true) &&
-                        !raw.equals("unknown", ignoreCase = true)
-                    // Only alert when the snapshot is live and fresh (0..120s old).
-                    val updatedAtSec = w?.updatedAtSec ?: 0L
-                    val ageSec = (System.currentTimeMillis() / 1000L) - updatedAtSec
-                    val isFresh = w?.live == true && updatedAtSec > 0L &&
-                        ageSec in 0L..GLOBAL_ALERT_MAX_AGE_SEC
-                    if (isRealAlert && isFresh) {
-                        val isWarning = raw.contains("warning", ignoreCase = true) ||
-                            raw.contains("tornado", ignoreCase = true) ||
-                            raw.contains("blizzard", ignoreCase = true) ||
-                            raw.contains("freezing rain", ignoreCase = true)
-                        // Do not rebroadcast the same stale alert text repeatedly.
-                        if (raw != lastAlertText) {
+                    val severity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.classifyAlert(
+                        rawText = raw,
+                        alertLevel = w?.weatherBrain?.alertLevel
+                    )
+                    val nowMs = System.currentTimeMillis()
+                    if (severity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) {
+                        val shouldFire = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.shouldBroadcast(
+                            nowMs = nowMs,
+                            severity = severity,
+                            normalizedText = raw,
+                            lastShownAtMs = lastShownAtMs,
+                            lastSeverity = lastSeverity,
+                            lastText = lastAlertText
+                        )
+                        if (shouldFire) {
                             lastAlertText = raw
-                            soundEngine?.playWeatherAlertTone()
+                            lastSeverity = severity
+                            lastShownAtMs = nowMs
+                            val isWarning = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING
+                            if (com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.shouldPlayWarningSound(severity)) {
+                                soundEngine?.playWeatherAlertTone()
+                            }
+                            val prefix = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.bannerPrefix(severity)
                             _uiState.update {
                                 it.copy(
-                                    globalWeatherAlertText = "ENVIRONMENT CANADA ${if (isWarning) "WARNING" else "WATCH / STATEMENT"}: $raw",
-                                    globalWeatherAlertIsWarning = isWarning
+                                    globalWeatherAlertText = "$prefix: $raw",
+                                    globalWeatherAlertIsWarning = isWarning,
+                                    globalWeatherAlertSeverity = severity
                                 )
                             }
-                            delay(26_000L)
-                            _uiState.update { it.copy(globalWeatherAlertText = null) }
+                            delay(28_000L)
+                            _uiState.update {
+                                it.copy(
+                                    globalWeatherAlertText = null,
+                                    globalWeatherAlertSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
+                                )
+                            }
                         }
                     } else {
                         lastAlertText = null
+                        lastSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
+                        lastShownAtMs = 0L
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // ignore transient fetch failures
                 }
-                // Check & re-broadcast active Environment Canada warnings every 5 minutes on ANY channel
-                delay(300_000L)
+                // Poll every 2 minutes so upgrades (Statement -> Watch -> Warning) fire immediately,
+                // while steady alerts repeat once per hour per RetroWeatherAlertPolicy.
+                delay(120_000L)
             }
         }
     }
