@@ -156,6 +156,105 @@ data class RetroCherIntro(
     val audioUrl: String
 )
 
+data class RetroEclipseIntroTurn(
+    val speaker: String,
+    val name: String,
+    val text: String,
+    val startMs: Long,
+    val endMs: Long
+)
+
+data class RetroEclipseTop10Item(
+    val rank: Int,
+    val movement: String,
+    val badge: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkUrl: String,
+    val reason: String,
+    val vjHost: String,
+    val vjName: String,
+    val introAudioUrl: String,
+    val introDurationMs: Long,
+    val introTurns: List<RetroEclipseIntroTurn>,
+    val trackStreamUrl: String,
+    val trackDurationMs: Long
+)
+
+data class RetroEclipseTop10Show(
+    val weekKey: String = "",
+    val playlistName: String = "Hindsight's Hit List | 10 for Mike",
+    val liveRank: Int = 10,
+    val livePhase: String = "intro",
+    val liveOffsetMs: Long = 0L,
+    val items: List<RetroEclipseTop10Item> = emptyList(),
+    val ticker: List<String> = emptyList()
+)
+
+data class RetroEllaRundownTurn(
+    val id: String,
+    val badge: String,
+    val title: String,
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
+data class RetroEllaStop(
+    val date: String,
+    val dayLabel: String,
+    val place: String,
+    val country: String,
+    val lat: Double,
+    val lon: Double,
+    val kind: String,
+    val mooring: String,
+    val arrival: String,
+    val departure: String,
+    val allAboard: String,
+    val highlight: String,
+    val coffee: String,
+    val lgbtq: String,
+    val tip: String,
+    val phrase: String
+)
+
+data class RetroEllaWeather(
+    val city: String,
+    val tempC: Double,
+    val condition: String
+)
+
+data class RetroDepartureLoungeShow(
+    val dayKey: String = "",
+    val tagline: String = "Departure Lounge with Ella Geeb-Tee: Going places, fabulously.",
+    val daysToDeparture: Int = 0,
+    val daysToEmbark: Int = 0,
+    val eurToCad: Double = 1.54,
+    val spotlight: RetroEllaStop? = null,
+    val itinerary: List<RetroEllaStop> = emptyList(),
+    val weather: List<RetroEllaWeather> = emptyList(),
+    val audioUrl: String = "",
+    val rundown: List<RetroEllaRundownTurn> = emptyList(),
+    val ticker: List<String> = emptyList()
+)
+
+data class RetroReelzClip(
+    val youtubeId: String,
+    val title: String,
+    val creator: String,
+    val category: String,
+    val durationSec: Int,
+    val tags: String
+)
+
+data class RetroReelzFeed(
+    val updatedAt: String = "",
+    val startIndex: Int = 0,
+    val reels: List<RetroReelzClip> = emptyList()
+)
+
 @Singleton
 class RetroExtraChannelsRepository @Inject constructor() {
 
@@ -167,8 +266,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
     }
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(2, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
     private fun resolveUrl(pathOrUrl: String): String {
@@ -586,6 +685,204 @@ class RetroExtraChannelsRepository @Inject constructor() {
         } catch (_: Exception) {
         }
         "Demo mode — connect LAN bridge for live Home Assistant control!"
+    }
+
+    suspend fun fetchEclipseTop10(force: Boolean = false): RetroEclipseTop10Show? = withContext(Dispatchers.IO) {
+        val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/eclipse-top10" + if (force) "?force=true" else ""
+        try {
+            val req = Request.Builder().url(url).get().lanToken().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val root = JSONObject(resp.body.string())
+                val itemsArr = root.optJSONArray("items")
+                val items = buildList {
+                    if (itemsArr != null) {
+                        for (i in 0 until itemsArr.length()) {
+                            val o = itemsArr.optJSONObject(i) ?: continue
+                            val turnsArr = o.optJSONArray("intro_turns")
+                            val turns = buildList {
+                                if (turnsArr != null) {
+                                    for (j in 0 until turnsArr.length()) {
+                                        val t = turnsArr.optJSONObject(j) ?: continue
+                                        add(
+                                            RetroEclipseIntroTurn(
+                                                speaker = t.optString("speaker", "jax"),
+                                                name = t.optString("name", "VJ Jax"),
+                                                text = t.optString("text", ""),
+                                                startMs = t.optLong("start_ms", 0L),
+                                                endMs = t.optLong("end_ms", 9000L)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            add(
+                                RetroEclipseTop10Item(
+                                    rank = o.optInt("rank", 10 - i),
+                                    movement = o.optString("movement", "▲ +1"),
+                                    badge = o.optString("badge", "HIT LIST"),
+                                    title = o.optString("title", "Untitled"),
+                                    artist = o.optString("artist", "Unknown"),
+                                    album = o.optString("album", ""),
+                                    artworkUrl = o.optString("artwork_url", ""),
+                                    reason = o.optString("reason", ""),
+                                    vjHost = o.optString("vj_host", "jax"),
+                                    vjName = o.optString("vj_name", "VJ Jax"),
+                                    introAudioUrl = resolveUrl(o.optString("intro_audio_url", "")),
+                                    introDurationMs = o.optLong("intro_duration_ms", 18000L),
+                                    introTurns = turns,
+                                    trackStreamUrl = resolveUrl(o.optString("track_stream_url", "")),
+                                    trackDurationMs = o.optLong("track_duration_ms", 220000L)
+                                )
+                            )
+                        }
+                    }
+                }
+                return@withContext RetroEclipseTop10Show(
+                    weekKey = root.optString("week_key", ""),
+                    playlistName = root.optString("playlist_name", "Hindsight's Hit List | 10 for Mike"),
+                    liveRank = root.optInt("live_rank", 10),
+                    livePhase = root.optString("live_phase", "intro"),
+                    liveOffsetMs = root.optLong("live_offset_ms", 0L),
+                    items = items,
+                    ticker = root.optJSONArray("ticker").toStrings()
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Eclipse Top 10 fetch failed: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchDepartureLounge(force: Boolean = false): RetroDepartureLoungeShow? = withContext(Dispatchers.IO) {
+        val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/departure-lounge" + if (force) "?force=true" else ""
+        try {
+            val req = Request.Builder().url(url).get().lanToken().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val root = JSONObject(resp.body.string())
+                fun parseStop(o: JSONObject?): RetroEllaStop? {
+                    if (o == null) return null
+                    return RetroEllaStop(
+                        date = o.optString("date", ""),
+                        dayLabel = o.optString("day_label", ""),
+                        place = o.optString("place", ""),
+                        country = o.optString("country", ""),
+                        lat = o.optDouble("lat", 41.9),
+                        lon = o.optDouble("lon", 12.5),
+                        kind = o.optString("kind", "cruise"),
+                        mooring = o.optString("mooring", "dock"),
+                        arrival = o.optString("arrival", ""),
+                        departure = o.optString("departure", ""),
+                        allAboard = o.optString("all_aboard", ""),
+                        highlight = o.optString("highlight", ""),
+                        coffee = o.optString("coffee", ""),
+                        lgbtq = o.optString("lgbtq", ""),
+                        tip = o.optString("tip", ""),
+                        phrase = o.optString("phrase", "")
+                    )
+                }
+                val cd = root.optJSONObject("countdowns")
+                val fx = root.optJSONObject("fx")
+                val itinArr = root.optJSONArray("itinerary")
+                val itin = buildList {
+                    if (itinArr != null) {
+                        for (i in 0 until itinArr.length()) {
+                            parseStop(itinArr.optJSONObject(i))?.let { add(it) }
+                        }
+                    }
+                }
+                val wxArr = root.optJSONArray("weather")
+                val wx = buildList {
+                    if (wxArr != null) {
+                        for (i in 0 until wxArr.length()) {
+                            val w = wxArr.optJSONObject(i) ?: continue
+                            add(RetroEllaWeather(w.optString("city", ""), w.optDouble("temp_c", 20.0), w.optString("condition", "Clear")))
+                        }
+                    }
+                }
+                val rdArr = root.optJSONArray("rundown")
+                val rd = buildList {
+                    if (rdArr != null) {
+                        for (i in 0 until rdArr.length()) {
+                            val t = rdArr.optJSONObject(i) ?: continue
+                            add(
+                                RetroEllaRundownTurn(
+                                    id = t.optString("id", ""),
+                                    badge = t.optString("badge", "DEPARTURE LOUNGE"),
+                                    title = t.optString("title", ""),
+                                    startMs = t.optLong("start_ms", 0L),
+                                    endMs = t.optLong("end_ms", 15000L),
+                                    text = t.optString("text", "")
+                                )
+                            )
+                        }
+                    }
+                }
+                return@withContext RetroDepartureLoungeShow(
+                    dayKey = root.optString("day_key", ""),
+                    tagline = root.optString("tagline", "Departure Lounge with Ella Geeb-Tee: Going places, fabulously."),
+                    daysToDeparture = cd?.optInt("days_to_departure", 0) ?: 0,
+                    daysToEmbark = cd?.optInt("days_to_embark", 0) ?: 0,
+                    eurToCad = fx?.optDouble("eur_to_cad", 1.54) ?: 1.54,
+                    spotlight = parseStop(cd?.optJSONObject("spotlight")),
+                    itinerary = itin,
+                    weather = wx,
+                    audioUrl = resolveUrl(root.optString("audio_url", "")),
+                    rundown = rd,
+                    ticker = root.optJSONArray("ticker").toStrings()
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Departure Lounge fetch failed: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchReelzFeed(force: Boolean = false): RetroReelzFeed? = withContext(Dispatchers.IO) {
+        val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/reelz" + if (force) "?force=true" else ""
+        try {
+            val req = Request.Builder().url(url).get().lanToken().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val root = JSONObject(resp.body.string())
+                val arr = root.optJSONArray("reels")
+                val reels = buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val r = arr.optJSONObject(i) ?: continue
+                            val yid = r.optString("youtube_id", "").trim()
+                            if (yid.length == 11) {
+                                add(
+                                    RetroReelzClip(
+                                        youtubeId = yid,
+                                        title = r.optString("title", "4ReelZ Viral Clip"),
+                                        creator = r.optString("creator", "4ReelZ"),
+                                        category = r.optString("category", "VIRAL NOW"),
+                                        durationSec = r.optInt("duration_sec", 42),
+                                        tags = r.optString("tags", "#4ReelZ")
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                return@withContext RetroReelzFeed(
+                    updatedAt = root.optString("updated_at", ""),
+                    startIndex = root.optInt("start_index", 0),
+                    reels = reels
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "4ReelZ fetch failed: ${e.message}")
+            null
+        }
     }
 
     suspend fun fetchCherIntro(): RetroCherIntro? = withContext(Dispatchers.IO) {

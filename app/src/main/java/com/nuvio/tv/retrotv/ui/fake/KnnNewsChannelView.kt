@@ -117,51 +117,12 @@ fun KnnNewsChannelView(
         news?.stories.orEmpty()
     }
 
-    // Local Canadian-English TTS fallback so the anchor actually speaks through all Top 5 stories
-    // whenever the LAN bridge audio narration isn't active.
-    val tts = remember {
-        var engine: TextToSpeech? = null
-        engine = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val chosen = engine?.setLanguage(Locale.CANADA)
-                if (chosen == TextToSpeech.LANG_MISSING_DATA || chosen == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine?.setLanguage(Locale.US)
-                }
-                engine?.setSpeechRate(0.96f)
-                engine?.setPitch(0.94f)
-                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        isTtsSpeaking = true
-                        ttsWordPulseAtMs = System.currentTimeMillis()
-                    }
-                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                        ttsWordPulseAtMs = System.currentTimeMillis()
-                    }
-                    override fun onDone(utteranceId: String?) { isTtsSpeaking = false }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) { isTtsSpeaking = false }
-                })
-                ttsReady = true
-            }
-        }
-        engine
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching {
-                tts?.stop()
-                tts?.shutdown()
-            }
-        }
-    }
-
     LaunchedEffect(newsDateKey, narrationRevision) {
         storyIdx = 0
         measuredTurn = null
     }
 
-    // Smooth 30fps studio animation clock for lip-sync, natural blinking & subtle nod
+    // Smooth studio animation clock for lip-sync, natural blinking & subtle nod
     LaunchedEffect(Unit) {
         val startNs = System.nanoTime()
         while (true) {
@@ -171,7 +132,7 @@ fun KnnNewsChannelView(
         }
     }
 
-    // Story rotation & rundown synchronization
+    // Story rotation & rundown synchronization (strictly synced to studio dual-anchor MP3 — zero Android TTS!)
     LaunchedEffect(newsDateKey, narrationRevision, rundown) {
         val fmt = SimpleDateFormat("EEE MMM d  •  h:mm:ss a", Locale.US)
         var ticks = 0
@@ -207,45 +168,9 @@ fun KnnNewsChannelView(
 
     val safeStoryIdx = if (topStories.isEmpty()) 0 else storyIdx % topStories.size
     val activeStory = topStories.getOrNull(safeStoryIdx)
-    val hasStudioNarration = !news?.narrationUrl.isNullOrBlank()
-    val ttsActivelySpeakingWord = !hasStudioNarration && isTtsSpeaking && (System.currentTimeMillis() - ttsWordPulseAtMs) < 420L
-    // NEVER move mouth during the CBC intro fanfare or when audio isn't actively playing!
-    val anchorSpeaking = (isHostSpeaking && !inIntroFanfare) || ttsActivelySpeakingWord
-
-    // Immediately silence local TTS if studio broadcast MP3 is available or starts playing (ZERO double-audio!)
-    LaunchedEffect(hasStudioNarration, isHostSpeaking) {
-        if (hasStudioNarration || isHostSpeaking) {
-            runCatching { tts?.stop() }
-            isTtsSpeaking = false
-        }
-    }
-
-    // Offline-ONLY local TTS fallback when NO studio narration MP3 exists
-    LaunchedEffect(safeStoryIdx, activeStory?.headline, ttsReady, hasStudioNarration, isHostSpeaking) {
-        if (!ttsReady || hasStudioNarration || isHostSpeaking || activeStory == null) return@LaunchedEffect
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val greeting = when (hour) {
-            in 5..11 -> "Good morning."
-            in 12..16 -> "Good afternoon."
-            else -> "Good evening."
-        }
-        val periodWord = when (hour) {
-            in 5..11 -> "this morning"
-            in 12..16 -> "this afternoon"
-            else -> "tonight"
-        }
-        val lead = when (safeStoryIdx) {
-            0 -> "$greeting Here is our top story this hour."
-            1 -> "Next in our top five stories."
-            2 -> "Also making headlines $periodWord."
-            3 -> "Turning now to our fourth story."
-            else -> "And rounding out our top five stories this hour."
-        }
-        val spoken = "$lead ${activeStory.headline}. ${activeStory.summary.take(220)}"
-        runCatching {
-            tts?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "knn_story_$safeStoryIdx")
-        }
-    }
+    // NEVER move mouth during the CBC intro fanfare or when audio isn't actively playing;
+    // NEVER use Android TV's default female TextToSpeech voice on KNN!
+    val anchorSpeaking = isHostSpeaking && !inIntroFanfare && (measuredTurn != null || rundown.isEmpty())
 
     val activeAnchorName = measuredTurn?.anchor?.takeIf { it.isNotBlank() }
         ?: activeStory?.anchor?.takeIf { it.isNotBlank() }

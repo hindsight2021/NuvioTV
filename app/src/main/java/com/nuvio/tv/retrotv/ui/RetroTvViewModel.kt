@@ -107,6 +107,9 @@ data class RetroTvUiState(
     val financeSnapshot: RetroFinanceSnapshot? = null,
     val knnNews: RetroKnnBroadcast? = null,
     val marqueeShow: RetroMarqueeBroadcast? = null,
+    val eclipseTop10Show: com.nuvio.tv.retrotv.weather.RetroEclipseTop10Show? = null,
+    val departureLoungeShow: com.nuvio.tv.retrotv.weather.RetroDepartureLoungeShow? = null,
+    val reelzFeed: com.nuvio.tv.retrotv.weather.RetroReelzFeed? = null,
     val vacuumStatus: RetroVacuumStatus? = null,
     val vacuumCommandMessage: String? = null,
     val warRoomTelemetry: RetroWarRoomTelemetry? = null,
@@ -723,7 +726,8 @@ class RetroTvViewModel @Inject constructor(
                     val raw = w?.weatherBrain?.ecccAlert.orEmpty().trim()
                     val severity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.classifyAlert(
                         rawText = raw,
-                        alertLevel = w?.weatherBrain?.alertLevel
+                        alertLevel = w?.weatherBrain?.ecccAlertLevel?.takeIf { it.isNotBlank() && !it.equals("NONE", ignoreCase = true) }
+                            ?: w?.weatherBrain?.alertLevel
                     )
                     val nowMs = System.currentTimeMillis()
                     if (severity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) {
@@ -740,7 +744,7 @@ class RetroTvViewModel @Inject constructor(
                             lastAlertText = raw
                             lastSeverity = severity
                             lastShownAtMs = nowMs
-                            val isWarning = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING
+                            val isRedWarning = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING
                             if (isUpgradeOrNew && com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.shouldPlayWarningSound(severity)) {
                                 soundEngine?.playWeatherAlertTone()
                             }
@@ -748,17 +752,23 @@ class RetroTvViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     globalWeatherAlertText = "$prefix: $raw",
-                                    globalWeatherAlertIsWarning = isWarning,
+                                    globalWeatherAlertIsWarning = isRedWarning,
                                     globalWeatherAlertSeverity = severity
                                 )
                             }
-                            // Level 3 WARNING stays pinned continuously on every channel until ECCC removes it!
-                            // Level 2 WATCH repeats every 10 mins; Level 1 STATEMENT repeats once per hour.
-                            if (!isWarning) {
-                                delay(if (severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH) 26_000L else 24_000L)
+                            // Only RED WARNING stays pinned continuously on every channel until ECCC removes it!
+                            // YELLOW WARNING appears once every 5 mins (~28s), WATCH every 10 mins (~26s), STATEMENT hourly (~24s), then vanishes.
+                            if (!isRedWarning) {
+                                val displayMs = when (severity) {
+                                    com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.YELLOW_WARNING -> 28_000L
+                                    com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH -> 26_000L
+                                    else -> 24_000L
+                                }
+                                delay(displayMs)
                                 _uiState.update {
                                     it.copy(
                                         globalWeatherAlertText = null,
+                                        globalWeatherAlertIsWarning = false,
                                         globalWeatherAlertSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
                                     )
                                 }
@@ -861,6 +871,33 @@ class RetroTvViewModel @Inject constructor(
             if (coroutineContextActive()) {
                 startAnchorNarration(mq.narrationUrl, loop = true, broadcastClockResume = false)
             }
+        }
+    }
+
+    private fun startEclipseTop10Broadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            val show = extraChannelsRepository.fetchEclipseTop10(force = false)
+            _uiState.update { it.copy(eclipseTop10Show = show) }
+        }
+    }
+
+    private fun startDepartureLoungeBroadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            val show = extraChannelsRepository.fetchDepartureLounge(force = false)
+            _uiState.update { it.copy(departureLoungeShow = show) }
+            if (show != null && show.audioUrl.isNotBlank() && coroutineContextActive()) {
+                startAnchorNarration(show.audioUrl, loop = true, broadcastClockResume = true)
+            }
+        }
+    }
+
+    private fun startReelzBroadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            val feed = extraChannelsRepository.fetchReelzFeed(force = false)
+            _uiState.update { it.copy(reelzFeed = feed) }
         }
     }
 
@@ -983,6 +1020,9 @@ class RetroTvViewModel @Inject constructor(
                 RetroChannelKind.WEATHER_SCAN -> startWeatherBroadcast()
                 RetroChannelKind.KNN_NEWS -> startKnnBroadcast()
                 RetroChannelKind.MARQUEE_TV -> startMarqueeBroadcast()
+                RetroChannelKind.ECLIPSE_TOP10 -> startEclipseTop10Broadcast()
+                RetroChannelKind.DEPARTURE_LOUNGE -> startDepartureLoungeBroadcast()
+                RetroChannelKind.REELZ_TV -> startReelzBroadcast()
                 RetroChannelKind.WEEKLY_EVENTS -> startEventsBroadcast()
                 RetroChannelKind.FINANCE_90S -> startFinanceBroadcast()
                 RetroChannelKind.ROBOT_VACUUM -> startVacuumBroadcast()

@@ -379,6 +379,10 @@ fun RetroTvScreen(
                         financeSnapshot = uiState.financeSnapshot,
                         knnNews = uiState.knnNews,
                         marqueeShow = uiState.marqueeShow,
+                        eclipseTop10Show = uiState.eclipseTop10Show,
+                        departureLoungeShow = uiState.departureLoungeShow,
+                        reelzFeed = uiState.reelzFeed,
+                        retroVolume = if (uiState.isRetroMuted) 0f else uiState.retroVolume,
                         getNarrationPositionMs = viewModel::narrationPositionMs,
                         vacuumStatus = uiState.vacuumStatus,
                         vacuumCommandMessage = uiState.vacuumCommandMessage,
@@ -395,22 +399,26 @@ fun RetroTvScreen(
                     )
                 }
 
-                // Global 1990s Environment Canada Alert Crawl (hourly repeat, instant upgrade on Watch/Warning)
+                // Global 1990s Environment Canada Alert Crawl:
+                // RED WARNING = red banner + siren + persistent; YELLOW WARNING = yellow banner every 5m, no siren, then vanishes
                 val alertBanner = uiState.globalWeatherAlertText
                 if (!alertBanner.isNullOrBlank()) {
                     val severity = uiState.globalWeatherAlertSeverity
-                    val isWarn = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING || uiState.globalWeatherAlertIsWarning
+                    val isRedWarn = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING || uiState.globalWeatherAlertIsWarning
+                    val isYellowWarn = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.YELLOW_WARNING
                     val isWatch = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH
                     val bgColor = when {
-                        isWarn -> Color(0xFFB71C1C)
+                        isRedWarn -> Color(0xFFB71C1C)
+                        isYellowWarn -> Color(0xFFFACC15)
                         isWatch -> Color(0xFFE65100)
-                        else -> Color(0xFFFBC02D)
+                        else -> Color(0xFF334155)
                     }
-                    val fgColor = if (isWarn || isWatch) Color.White else Color(0xFF111827)
+                    val fgColor = if (isYellowWarn) Color(0xFF111827) else Color.White
                     val borderColor = when {
-                        isWarn -> Color(0xFFFFD54F)
+                        isRedWarn -> Color(0xFFFFD54F)
+                        isYellowWarn -> Color(0xFF854D0E)
                         isWatch -> Color(0xFFFFE082)
-                        else -> Color(0xFFC62828)
+                        else -> Color(0xFF94A3B8)
                     }
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier

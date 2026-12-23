@@ -1319,7 +1319,10 @@ object RetroChannelCatalog {
         RetroChannel("retro_ch_01_prevue", 1, "GUIDE", "Kingsclear TV Guide", "1995 Kingsclear TV Program Guide & Cable Ads", "Guide", 0xFFFFD54F, RetroChannelKind.PREVUE_GUIDE),
         RetroChannel("retro_ch_02_weather", 2, "TWN94", "The Weather Network • Stormy", "Live Animated Scottish Weather Presenter, Doppler Radar & Alerts", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
         RetroChannel("retro_ch_03_knn", 3, "KNN", "Kingsclear News Network", "Hourly CBC Maritimes, World, Tech & Economy Desk w/ Graham & Nadine", "News", 0xFFD50000, RetroChannelKind.KNN_NEWS),
-        RetroChannel("retro_ch_04_marquee", 4, "WATCH", "The Marquee w/ Mazel Movieton", "Daily What To Watch • Upcoming Episodes, New Movies, Ratings & Schedule", "Entertainment", 0xFFFFD54F, RetroChannelKind.MARQUEE_TV)
+        RetroChannel("retro_ch_04_marquee", 4, "WATCH", "The Marquee w/ Mazel Movieton", "Daily What To Watch • Upcoming Episodes, New Movies, Ratings & Schedule", "Entertainment", 0xFFFFD54F, RetroChannelKind.MARQUEE_TV),
+        RetroChannel("retro_ch_05_eclipse_top10", 5, "HITS5", "Eclipse Top 10 w/ Jax & Zara", "Weekly MTV-Style Countdown • Hindsight's Hit List | 10 for Mike", "Music TV", 0xFFEC4899, RetroChannelKind.ECLIPSE_TOP10),
+        RetroChannel("retro_ch_06_departure_lounge", 6, "ELLA6", "Departure Lounge w/ Ella Geeb-Tee", "24/7 Rome & Celebrity Ascent Travel TV • Going Places, Fabulously 🌈", "Travel", 0xFF10B981, RetroChannelKind.DEPARTURE_LOUNGE),
+        RetroChannel("retro_ch_07_reelz", 7, "4REEL", "4ReelZ • Viral Shorts 24/7", "Non-Stop Handsome Men, Hilarious Comedy & Current Viral Reels", "Viral TV", 0xFF38BDF8, RetroChannelKind.REELZ_TV)
     )
 
     private fun fakeChannelsBottom(): List<RetroChannel> = listOf(
@@ -1359,9 +1362,6 @@ object RetroChannelCatalog {
      */
     private fun buildHolidayDial(): List<RetroChannel> = buildList {
         addAll(fakeUtilityChannelsTop())
-        add(RetroChannel("retro_game_shows", 5, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
-        add(RetroChannel("retro_sitcoms", 6, "PRIME", "90s Primetime & TGIF", "TGIF, Nick at Nite & Must See TV Blocks", "Sitcoms", 0xFF7B1FA2, RetroChannelKind.YOUTUBE, clips = sitcomsPrimetimeClips))
-        add(RetroChannel("retro_toons", 7, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
         add(RetroChannel("retro_mtv", 8, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
         add(RetroChannel("retro_ch_09_duckt", 9, "DUCKT", "DuckTales & 90s Toons 24/7", "DuckTales, Chip 'n Dale Rescue Rangers, Inspector Gadget & Darkwing Duck", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = ducktChannelClips))
         add(RetroChannel("retro_snick", 10, "SNICK", "SNICK & Disney 90s", "Nickelodeon SNICK & The Disney Afternoon", "Kids 90s", 0xFFFF6D00, RetroChannelKind.YOUTUBE, clips = kidsNostalgiaClips))
@@ -1394,7 +1394,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_xmas_classic_tv", 36, "XCLSC", "Classic TV Christmas", "Bewitched, Jeannie, Gilligan, Lucy, Hillbillies & Andy Griffith", "Holiday", 0xFFD84315, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasClassicTvClips))
         // Late-Night & Specialty Cable (CH 37–49)
         add(RetroChannel("retro_ch_37_men24", 37, "MEN24", "24/7 Men (Shirtless & Sexy)", "Diverse Shirtless Men, Swimwear, Resortwear & Underwear Runways 24/7", "Pride / Men", 0xFF38BDF8, RetroChannelKind.YOUTUBE, clips = men24ChannelClips))
-        add(RetroChannel("retro_horror", 38, "CREEP", "Creature Feature VHS", "Are You Afraid of the Dark & Late Horror", "Horror", 0xFF8E24AA, RetroChannelKind.YOUTUBE, clips = horrorCreatureClips + scareTacticsBonusClips))
+        add(RetroChannel("retro_game_shows", 38, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
         add(RetroChannel("retro_best_90s_sitcoms", 39, "SIT90", "Best 90s Sitcoms", "Seinfeld, Fresh Prince, Frasier, 3rd Rock, Home Improvement & Golden Girls", "Sitcoms", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = best90sSitcomsClips))
         add(RetroChannel("retro_nostalgia_mix", 40, "MIX90", "90s Nostalgia Roulette", "Total 90s Grab Bag: Windows 95, Blockbuster, MTV, SNL, Talk & Ads", "Nostalgia", 0xFFF4511E, RetroChannelKind.YOUTUBE, clips = nostalgia90sMixClips + scareTacticsBonusClips))
         add(RetroChannel("retro_ch_41_heart", 41, "HEART", "The HEART Channel", "Mr. Dressup, Mister Rogers, Lamb Chop & Sharon, Lois & Bram", "Kids 90s", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = heartChannelClips))
@@ -1421,7 +1421,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_steve_irwin", 59, "IRWIN", "Steve Irwin Animal Channel", "Crikey! The Crocodile Hunter & Australia Zoo Wildlife", "Nature", 0xFF66BB6A, RetroChannelKind.YOUTUBE, clips = steveIrwinClips))
         add(RetroChannel("retro_murder_she_wrote", 60, "MURDR", "Murder, She Wrote 24/7", "Jessica Fletcher Mysteries • Cabot Cove 24/7 (Pluto Live)", "Mystery", 0xFFFF7043, RetroChannelKind.HLS_LIVE, clips = murderSheWrotePlutoClips))
         add(RetroChannel("retro_mtv_80s", 61, "MTV80", "All 80s Music Videos (MTV)", "1980s MTV Music Videos, Original VJs & Classic 80s Hits 24/7", "Music TV", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = mtv80sClips))
-        add(RetroChannel("retro_degrassi", 62, "DEGRS", "Degrassi Classic Canada", "Classic Canadian 80s/90s Teen Drama • 24/7 (Pluto Live)", "Canada 90s", 0xFF26A69A, RetroChannelKind.HLS_LIVE, clips = degrassiPlutoClips))
+        add(RetroChannel("retro_sitcoms", 62, "PRIME", "90s Primetime & TGIF", "TGIF, Nick at Nite & Must See TV Blocks", "Sitcoms", 0xFF7B1FA2, RetroChannelKind.YOUTUBE, clips = sitcomsPrimetimeClips))
         add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
         add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Sonny & Cher", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
@@ -1429,6 +1429,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_67_er", 67, "ER-TV", "ER 24/7", "24/7 Classic 90s ER Medical Drama • County General Full Episodes", "Drama", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = erTvClips))
         add(RetroChannel("retro_gilligans_island", 70, "GILLN", "Gilligan's Island", "A Three-Hour Tour • Gilligan, The Skipper, Ginger & Mary Ann", "Classic TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = gilligansIslandClips))
         add(RetroChannel("retro_i_dream_jeannie", 72, "JEANN", "I Dream of Jeannie", "Barbara Eden & Larry Hagman • Full Episodes & Classic Magic", "Classic TV", 0xFFEC407A, RetroChannelKind.YOUTUBE, clips = iDreamOfJeannieClips))
+        add(RetroChannel("retro_toons", 87, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
@@ -1439,9 +1440,6 @@ object RetroChannelCatalog {
      */
     private fun buildClassicDial(): List<RetroChannel> = buildList {
         addAll(fakeUtilityChannelsTop())
-        add(RetroChannel("retro_game_shows", 5, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
-        add(RetroChannel("retro_toons", 6, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
-        add(RetroChannel("retro_mtv", 7, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
         add(RetroChannel("retro_movies", 8, "MOVIE", "80s/90s VHS Cinema", "Classic Retro Films & VHS Trailer Reels", "Movies", 0xFFFF7043, RetroChannelKind.YOUTUBE, clips = retroMoviesClips))
         add(RetroChannel("retro_ch_09_duckt", 9, "DUCKT", "DuckTales & 90s Toons 24/7", "DuckTales, Chip 'n Dale Rescue Rangers, Inspector Gadget & Darkwing Duck", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = ducktChannelClips))
         add(RetroChannel("retro_comedy", 10, "LAUGH", "90s Stand-Up & Sketch", "Comedy Central, Whose Line & 90s Specials", "Comedy", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = comedyStandupClips))
@@ -1457,7 +1455,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "Mickey Money Financial Live", "Holistic Markets, Crypto, BoC Rates, Inflation & Portfolio w/ Mickey Money", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_docs", 21, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))
         add(RetroChannel("retro_ch_22_fav90", 22, "FAV90", "90s Favs Channel", "Saved by the Bell, Blossom, Boy Meets World, Breaker High & Ocean Girl", "Sitcoms", 0xFF00BCD4, RetroChannelKind.YOUTUBE, clips = favs90sClips))
-        add(RetroChannel("retro_horror", 23, "CREEP", "Creature Feature VHS", "Are You Afraid of the Dark & Late Horror", "Horror", 0xFF8E24AA, RetroChannelKind.YOUTUBE, clips = horrorCreatureClips + scareTacticsBonusClips))
+        add(RetroChannel("retro_game_shows", 23, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
         add(RetroChannel("retro_best_90s_sitcoms", 24, "SIT90", "Best 90s Sitcoms", "Seinfeld, Fresh Prince, Frasier, 3rd Rock, Home Improvement & Golden Girls", "Sitcoms", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = best90sSitcomsClips))
         add(RetroChannel("retro_xmas_specials", 25, "XMAS", "Retro Christmas Vault", "Off-Season Holiday Specials, Movies & Yule Log", "Holiday", 0xFFD32F2F, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSpecialsClips + xmasMoviesClips.take(4) + xmasYuleLogClips.take(4)))
         add(RetroChannel("retro_nostalgia_mix", 26, "MIX90", "90s Nostalgia Roulette", "Total 90s Grab Bag: Windows 95, Blockbuster, MTV, SNL, Talk & Ads", "Nostalgia", 0xFFF4511E, RetroChannelKind.YOUTUBE, clips = nostalgia90sMixClips + scareTacticsBonusClips))
@@ -1489,7 +1487,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_steve_irwin", 59, "IRWIN", "Steve Irwin Animal Channel", "Crikey! The Crocodile Hunter & Australia Zoo Wildlife", "Nature", 0xFF66BB6A, RetroChannelKind.YOUTUBE, clips = steveIrwinClips))
         add(RetroChannel("retro_murder_she_wrote", 60, "MURDR", "Murder, She Wrote 24/7", "Jessica Fletcher Mysteries • Cabot Cove 24/7 (Pluto Live)", "Mystery", 0xFFFF7043, RetroChannelKind.HLS_LIVE, clips = murderSheWrotePlutoClips))
         add(RetroChannel("retro_mtv_80s", 61, "MTV80", "All 80s Music Videos (MTV)", "1980s MTV Music Videos, Original VJs & Classic 80s Hits 24/7", "Music TV", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = mtv80sClips))
-        add(RetroChannel("retro_degrassi", 62, "DEGRS", "Degrassi Classic Canada", "Classic Canadian 80s/90s Teen Drama • 24/7 (Pluto Live)", "Canada 90s", 0xFF26A69A, RetroChannelKind.HLS_LIVE, clips = degrassiPlutoClips))
+        add(RetroChannel("retro_toons", 62, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
         add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
         add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Sonny & Cher", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
@@ -1497,6 +1495,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_67_er", 67, "ER-TV", "ER 24/7", "24/7 Classic 90s ER Medical Drama • County General Full Episodes", "Drama", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = erTvClips))
         add(RetroChannel("retro_gilligans_island", 70, "GILLN", "Gilligan's Island", "A Three-Hour Tour • Gilligan, The Skipper, Ginger & Mary Ann", "Classic TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = gilligansIslandClips))
         add(RetroChannel("retro_i_dream_jeannie", 72, "JEANN", "I Dream of Jeannie", "Barbara Eden & Larry Hagman • Full Episodes & Classic Magic", "Classic TV", 0xFFEC407A, RetroChannelKind.YOUTUBE, clips = iDreamOfJeannieClips))
+        add(RetroChannel("retro_mtv", 87, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 

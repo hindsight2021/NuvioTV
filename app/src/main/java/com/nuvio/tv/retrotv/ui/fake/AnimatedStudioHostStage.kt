@@ -32,7 +32,10 @@ enum class StudioHostId {
     NADINE,
     STORMY,
     MICKEY,
-    MAZEL
+    MAZEL,
+    JAX,
+    ZARA,
+    ELLA
 }
 
 enum class StudioHostPose {
@@ -83,6 +86,27 @@ private fun framesFor(host: StudioHostId): HostFrameSet = when (host) {
         mid = R.drawable.retro_host_mazel_mid,
         open = R.drawable.retro_host_mazel_open,
         blink = R.drawable.retro_host_mazel_blink
+    )
+    StudioHostId.JAX -> HostFrameSet(
+        closed = R.drawable.retro_host_jax_closed,
+        mid = R.drawable.retro_host_jax_mid,
+        open = R.drawable.retro_host_jax_open,
+        blink = R.drawable.retro_host_jax_blink,
+        smile = R.drawable.retro_host_jax_smile
+    )
+    StudioHostId.ZARA -> HostFrameSet(
+        closed = R.drawable.retro_host_zara_closed,
+        mid = R.drawable.retro_host_zara_mid,
+        open = R.drawable.retro_host_zara_open,
+        blink = R.drawable.retro_host_zara_blink,
+        smile = R.drawable.retro_host_zara_smile
+    )
+    StudioHostId.ELLA -> HostFrameSet(
+        closed = R.drawable.retro_host_ella_closed,
+        mid = R.drawable.retro_host_ella_mid,
+        open = R.drawable.retro_host_ella_open,
+        blink = R.drawable.retro_host_ella_blink,
+        smile = R.drawable.retro_host_ella_smile
     )
 }
 

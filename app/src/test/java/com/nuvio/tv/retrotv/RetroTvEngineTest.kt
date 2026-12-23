@@ -72,8 +72,14 @@ class RetroTvEngineTest {
         assertEquals("WATCH", dial.first { it.number == 4 }.callSign)
         assertTrue(dial.first { it.number == 4 }.name.contains("Mazel Movieton", ignoreCase = true))
         assertFalse(dial.first { it.number == 4 }.isHoliday)
-        assertTrue(dial.first { it.number == 5 }.name.contains("Game Shows", ignoreCase = true))
+        assertEquals(RetroChannelKind.ECLIPSE_TOP10, dial.first { it.number == 5 }.kind)
+        assertEquals("HITS5", dial.first { it.number == 5 }.callSign)
         assertFalse(dial.first { it.number == 5 }.isHoliday)
+        assertEquals(RetroChannelKind.DEPARTURE_LOUNGE, dial.first { it.number == 6 }.kind)
+        assertEquals("ELLA6", dial.first { it.number == 6 }.callSign)
+        assertEquals(RetroChannelKind.REELZ_TV, dial.first { it.number == 7 }.kind)
+        assertEquals("4REEL", dial.first { it.number == 7 }.callSign)
+        assertTrue(dial.none { it.id == "retro_degrassi" || it.id == "retro_horror" })
         assertEquals("GAGS", dial.first { it.number == 12 }.callSign)
         assertEquals(RetroChannelKind.WEEKLY_EVENTS, dial.first { it.number == 13 }.kind)
         assertEquals("OLDTV", dial.first { it.number == 14 }.callSign)
@@ -177,7 +183,11 @@ class RetroTvEngineTest {
         assertTrue(ch04.name.contains("Mazel Movieton", ignoreCase = true))
 
         val ch05 = dial.first { it.number == 5 }
-        assertTrue(ch05.name.contains("Game Shows", ignoreCase = true))
+        assertEquals(RetroChannelKind.ECLIPSE_TOP10, ch05.kind)
+        assertEquals("HITS5", ch05.callSign)
+        assertEquals(RetroChannelKind.DEPARTURE_LOUNGE, dial.first { it.number == 6 }.kind)
+        assertEquals(RetroChannelKind.REELZ_TV, dial.first { it.number == 7 }.kind)
+        assertTrue(dial.none { it.id == "retro_degrassi" || it.id == "retro_horror" })
 
         val ch25 = dial.first { it.number == 25 }
         assertTrue(ch25.isHoliday)

@@ -63,10 +63,13 @@ import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
+import com.nuvio.tv.retrotv.weather.RetroDepartureLoungeShow
+import com.nuvio.tv.retrotv.weather.RetroEclipseTop10Show
 import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
 import com.nuvio.tv.retrotv.weather.RetroMarqueeBroadcast
+import com.nuvio.tv.retrotv.weather.RetroReelzFeed
 import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
 import com.nuvio.tv.retrotv.weather.RetroWarRoomTelemetry
 import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
@@ -94,6 +97,10 @@ fun FakeChannelView(
     financeSnapshot: RetroFinanceSnapshot? = null,
     knnNews: RetroKnnBroadcast? = null,
     marqueeShow: RetroMarqueeBroadcast? = null,
+    eclipseTop10Show: RetroEclipseTop10Show? = null,
+    departureLoungeShow: RetroDepartureLoungeShow? = null,
+    reelzFeed: RetroReelzFeed? = null,
+    retroVolume: Float = 0.85f,
     getNarrationPositionMs: () -> Long? = { null },
     vacuumStatus: RetroVacuumStatus? = null,
     vacuumCommandMessage: String? = null,
@@ -129,6 +136,21 @@ fun FakeChannelView(
                 marquee = marqueeShow,
                 isHostSpeaking = isWeatherHostSpeaking,
                 getNarrationPositionMs = getNarrationPositionMs,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.ECLIPSE_TOP10 -> EclipseTop10ChannelView(
+                show = eclipseTop10Show,
+                volume = retroVolume,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.DEPARTURE_LOUNGE -> DepartureLoungeChannelView(
+                show = departureLoungeShow,
+                isHostSpeaking = isWeatherHostSpeaking,
+                getNarrationPositionMs = getNarrationPositionMs,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.REELZ_TV -> ReelzChannelView(
+                feed = reelzFeed,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.PREVUE_GUIDE -> KingsclearTvGuideView(

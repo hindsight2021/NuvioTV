@@ -8,7 +8,7 @@ import org.junit.Test
 class RetroWeatherAlertPolicyTest {
 
     @Test
-    fun classifyAlert_distinguishesStatementWatchWarningAndNone() {
+    fun classifyAlert_distinguishesStatementWatchYellowAndRedWarningAndNone() {
         assertEquals(
             RetroWeatherAlertSeverity.NONE,
             RetroWeatherAlertPolicy.classifyAlert("No active Environment Canada alerts.")
@@ -22,17 +22,30 @@ class RetroWeatherAlertPolicyTest {
             RetroWeatherAlertPolicy.classifyAlert("Winter Storm Watch in effect for Southern York County")
         )
         assertEquals(
-            RetroWeatherAlertSeverity.WARNING,
+            RetroWeatherAlertSeverity.YELLOW_WARNING,
+            RetroWeatherAlertPolicy.classifyAlert("Yellow Warning - Snowfall: 25 to 35 cm expected")
+        )
+        assertEquals(
+            RetroWeatherAlertSeverity.YELLOW_WARNING,
             RetroWeatherAlertPolicy.classifyAlert("Snowfall Warning: 25 to 35 cm expected")
+        )
+        assertEquals(
+            RetroWeatherAlertSeverity.WARNING,
+            RetroWeatherAlertPolicy.classifyAlert("Red Warning - Severe Thunderstorm", "RED_WARNING")
+        )
+        assertEquals(
+            RetroWeatherAlertSeverity.WARNING,
+            RetroWeatherAlertPolicy.classifyAlert("Tornado Warning in effect for Fredericton")
         )
     }
 
     @Test
-    fun shouldBroadcast_repeatsOncePerHourAndImmediatelyOnUpgrade() {
+    fun shouldBroadcast_respectsTieredIntervalsAndRedOnlySiren() {
         val t0 = 1_000_000L
         val statement = "Special Weather Statement in effect"
         val watch = "Winter Storm Watch in effect"
-        val warning = "Snowfall Warning in effect"
+        val yellowWarning = "Yellow Warning - Rainfall in effect"
+        val redWarning = "Red Warning - Tornado in effect"
 
         // First sighting fires immediately
         assertTrue(
@@ -70,6 +83,28 @@ class RetroWeatherAlertPolicyTest {
             )
         )
 
+        // Yellow warning does NOT refire after 2 minutes, DOES refire at 5 minutes, and NEVER sounds siren
+        assertFalse(
+            RetroWeatherAlertPolicy.shouldBroadcast(
+                nowMs = t0 + 2 * 60_000L,
+                severity = RetroWeatherAlertSeverity.YELLOW_WARNING,
+                normalizedText = yellowWarning,
+                lastShownAtMs = t0,
+                lastSeverity = RetroWeatherAlertSeverity.YELLOW_WARNING,
+                lastText = yellowWarning
+            )
+        )
+        assertTrue(
+            RetroWeatherAlertPolicy.shouldBroadcast(
+                nowMs = t0 + RetroWeatherAlertPolicy.YELLOW_WARNING_REPEAT_INTERVAL_MS,
+                severity = RetroWeatherAlertSeverity.YELLOW_WARNING,
+                normalizedText = yellowWarning,
+                lastShownAtMs = t0,
+                lastSeverity = RetroWeatherAlertSeverity.YELLOW_WARNING,
+                lastText = yellowWarning
+            )
+        )
+
         // Upgrade from STATEMENT -> WATCH fires immediately even 5 minutes later
         assertTrue(
             RetroWeatherAlertPolicy.shouldBroadcast(
@@ -82,12 +117,12 @@ class RetroWeatherAlertPolicyTest {
             )
         )
 
-        // Upgrade from WATCH -> WARNING fires immediately and triggers warning sound
+        // Upgrade from WATCH -> RED WARNING fires immediately and triggers warning siren
         assertTrue(
             RetroWeatherAlertPolicy.shouldBroadcast(
                 nowMs = t0 + 10 * 60_000L,
                 severity = RetroWeatherAlertSeverity.WARNING,
-                normalizedText = warning,
+                normalizedText = redWarning,
                 lastShownAtMs = t0 + 5 * 60_000L,
                 lastSeverity = RetroWeatherAlertSeverity.WATCH,
                 lastText = watch
@@ -95,6 +130,7 @@ class RetroWeatherAlertPolicyTest {
         )
         assertFalse(RetroWeatherAlertPolicy.shouldPlayWarningSound(RetroWeatherAlertSeverity.STATEMENT))
         assertFalse(RetroWeatherAlertPolicy.shouldPlayWarningSound(RetroWeatherAlertSeverity.WATCH))
+        assertFalse(RetroWeatherAlertPolicy.shouldPlayWarningSound(RetroWeatherAlertSeverity.YELLOW_WARNING))
         assertTrue(RetroWeatherAlertPolicy.shouldPlayWarningSound(RetroWeatherAlertSeverity.WARNING))
     }
 }

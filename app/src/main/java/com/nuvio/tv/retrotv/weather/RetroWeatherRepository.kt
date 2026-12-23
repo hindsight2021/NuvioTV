@@ -113,12 +113,14 @@ enum class RetroWeatherAlertSeverity {
     NONE,
     STATEMENT,
     WATCH,
+    YELLOW_WARNING,
     WARNING
 }
 
 object RetroWeatherAlertPolicy {
     const val HOURLY_REPEAT_INTERVAL_MS = 3_600_000L
     const val WATCH_REPEAT_INTERVAL_MS = 600_000L
+    const val YELLOW_WARNING_REPEAT_INTERVAL_MS = 300_000L
 
     fun classifyAlert(rawText: String?, alertLevel: String? = null): RetroWeatherAlertSeverity {
         val text = rawText?.trim().orEmpty()
@@ -133,27 +135,34 @@ object RetroWeatherAlertPolicy {
 
         if (isNoAlert) {
             return when {
-                level.equals("WARNING", ignoreCase = true) ||
-                    level.equals("SEVERE", ignoreCase = true) ||
+                level.equals("RED_WARNING", ignoreCase = true) ||
                     level.equals("EXTREME", ignoreCase = true) -> RetroWeatherAlertSeverity.WARNING
+                level.equals("YELLOW_WARNING", ignoreCase = true) ||
+                    level.equals("WARNING", ignoreCase = true) -> RetroWeatherAlertSeverity.YELLOW_WARNING
                 level.equals("WATCH", ignoreCase = true) -> RetroWeatherAlertSeverity.WATCH
                 else -> RetroWeatherAlertSeverity.NONE
             }
         }
 
         val lower = text.lowercase()
-        return when {
-            lower.contains("warning") ||
-                lower.contains("tornado") ||
-                lower.contains("blizzard") ||
-                lower.contains("hurricane") ||
-                lower.contains("freezing rain") ||
-                level.equals("WARNING", ignoreCase = true) ||
-                level.equals("SEVERE", ignoreCase = true) -> RetroWeatherAlertSeverity.WARNING
+        val isRedExplicit =
+            level.equals("RED_WARNING", ignoreCase = true) ||
+                level.equals("EXTREME", ignoreCase = true) ||
+                lower.contains("red warning") ||
+                lower.contains("tornado warning") ||
+                lower.contains("hurricane warning") ||
+                lower.contains("tsunami warning")
+        val isYellowExplicit =
+            level.equals("YELLOW_WARNING", ignoreCase = true) ||
+                lower.contains("yellow warning") ||
+                lower.contains("orange warning")
 
+        return when {
+            isRedExplicit -> RetroWeatherAlertSeverity.WARNING
+            isYellowExplicit -> RetroWeatherAlertSeverity.YELLOW_WARNING
+            lower.contains("warning") -> RetroWeatherAlertSeverity.YELLOW_WARNING
             lower.contains("watch") ||
                 level.equals("WATCH", ignoreCase = true) -> RetroWeatherAlertSeverity.WATCH
-
             else -> RetroWeatherAlertSeverity.STATEMENT
         }
     }
@@ -172,6 +181,7 @@ object RetroWeatherAlertPolicy {
         if (severity.ordinal > lastSeverity.ordinal) return true
         if (!normalizedText.equals(lastText, ignoreCase = true)) return true
         val repeatInterval = when (severity) {
+            RetroWeatherAlertSeverity.YELLOW_WARNING -> YELLOW_WARNING_REPEAT_INTERVAL_MS
             RetroWeatherAlertSeverity.WATCH -> WATCH_REPEAT_INTERVAL_MS
             else -> HOURLY_REPEAT_INTERVAL_MS
         }
@@ -182,7 +192,8 @@ object RetroWeatherAlertPolicy {
         severity == RetroWeatherAlertSeverity.WARNING
 
     fun bannerPrefix(severity: RetroWeatherAlertSeverity): String = when (severity) {
-        RetroWeatherAlertSeverity.WARNING -> "ENVIRONMENT CANADA WARNING"
+        RetroWeatherAlertSeverity.WARNING -> "ENVIRONMENT CANADA RED WARNING"
+        RetroWeatherAlertSeverity.YELLOW_WARNING -> "ENVIRONMENT CANADA YELLOW WARNING"
         RetroWeatherAlertSeverity.WATCH -> "ENVIRONMENT CANADA STORM WATCH"
         RetroWeatherAlertSeverity.STATEMENT -> "SPECIAL WEATHER STATEMENT"
         RetroWeatherAlertSeverity.NONE -> ""
@@ -425,8 +436,8 @@ class RetroWeatherRepository @Inject constructor() {
     }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(2, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
     @Volatile
@@ -730,9 +741,14 @@ class RetroWeatherRepository @Inject constructor() {
             existingSeverity == RetroWeatherAlertSeverity.NONE && !ecccDirect.isNullOrBlank() -> ecccDirect
             else -> baseWeather.weatherBrain.ecccAlert
         }
-        val resolvedSeverity = RetroWeatherAlertPolicy.classifyAlert(resolvedAlertText, baseWeather.weatherBrain.alertLevel)
+        val resolvedSeverity = RetroWeatherAlertPolicy.classifyAlert(
+            resolvedAlertText,
+            baseWeather.weatherBrain.ecccAlertLevel.takeIf { it.isNotBlank() && !it.equals("NONE", ignoreCase = true) }
+                ?: baseWeather.weatherBrain.alertLevel
+        )
         val watchLabel = when {
-            resolvedSeverity == RetroWeatherAlertSeverity.WARNING -> "STORM WARNING"
+            resolvedSeverity == RetroWeatherAlertSeverity.WARNING -> "RED STORM WARNING"
+            resolvedSeverity == RetroWeatherAlertSeverity.YELLOW_WARNING -> "YELLOW WARNING"
             resolvedSeverity == RetroWeatherAlertSeverity.WATCH -> "STORM WATCH"
             resolvedSeverity == RetroWeatherAlertSeverity.STATEMENT -> "SPECIAL STATEMENT"
             snowfall.snow72hCm >= 15.0 -> "HEAVY SNOW OUTLOOK"
@@ -744,8 +760,16 @@ class RetroWeatherRepository @Inject constructor() {
             live = baseWeather.live || directSeverity != RetroWeatherAlertSeverity.NONE || snowfall.snow72hCm > 0.0,
             weatherBrain = baseWeather.weatherBrain.copy(
                 ecccAlert = resolvedAlertText,
+                ecccAlertLevel = when (resolvedSeverity) {
+                    RetroWeatherAlertSeverity.WARNING -> "RED_WARNING"
+                    RetroWeatherAlertSeverity.YELLOW_WARNING -> "YELLOW_WARNING"
+                    RetroWeatherAlertSeverity.WATCH -> "WATCH"
+                    RetroWeatherAlertSeverity.STATEMENT -> "STATEMENT"
+                    RetroWeatherAlertSeverity.NONE -> "NONE"
+                },
                 alertLevel = when (resolvedSeverity) {
-                    RetroWeatherAlertSeverity.WARNING -> "WARNING"
+                    RetroWeatherAlertSeverity.WARNING -> "RED_WARNING"
+                    RetroWeatherAlertSeverity.YELLOW_WARNING -> "YELLOW_WARNING"
                     RetroWeatherAlertSeverity.WATCH -> "WATCH"
                     RetroWeatherAlertSeverity.STATEMENT -> "STATEMENT"
                     RetroWeatherAlertSeverity.NONE -> baseWeather.weatherBrain.alertLevel
@@ -1287,6 +1311,17 @@ class RetroWeatherHostAudio {
         broadcastClockResume: Boolean = false,
         onSpeakingChanged: (Boolean) -> Unit
     ) {
+        startInternal(url, volume, loop, broadcastClockResume, retryCount = 0, onSpeakingChanged = onSpeakingChanged)
+    }
+
+    private fun startInternal(
+        url: String,
+        volume: Float,
+        loop: Boolean,
+        broadcastClockResume: Boolean,
+        retryCount: Int,
+        onSpeakingChanged: (Boolean) -> Unit
+    ) {
         val gen: Int
         synchronized(lock) {
             generation++
@@ -1378,7 +1413,26 @@ class RetroWeatherHostAudio {
                     }
                 }
                 runCatching { player.release() }
-                if (current) synchronized(lock) { if (gen == generation) onSpeakingChanged(false) }
+                if (current) {
+                    if (retryCount < 3) {
+                        // Backend hourly MP3 may still be finishing synthesis; auto-retry gracefully!
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            val stillSame = synchronized(lock) { gen == generation }
+                            if (stillSame) {
+                                startInternal(
+                                    url = url,
+                                    volume = currentVolume,
+                                    loop = loop,
+                                    broadcastClockResume = broadcastClockResume,
+                                    retryCount = retryCount + 1,
+                                    onSpeakingChanged = onSpeakingChanged
+                                )
+                            }
+                        }, 3500L)
+                    } else {
+                        synchronized(lock) { if (gen == generation) onSpeakingChanged(false) }
+                    }
+                }
                 true
             }
             mp.setDataSource(url)

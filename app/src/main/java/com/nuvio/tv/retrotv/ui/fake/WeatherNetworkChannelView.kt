@@ -209,9 +209,11 @@ fun LiveWeatherNetworkView(
             if (hasAlert) {
                 val bg = when (severity) {
                     RetroWeatherAlertSeverity.WARNING -> Color(0xFFDC2626)
+                    RetroWeatherAlertSeverity.YELLOW_WARNING -> Color(0xFFFACC15)
                     RetroWeatherAlertSeverity.WATCH -> Color(0xFFEA580C)
-                    else -> Color(0xFFD97706)
+                    else -> Color(0xFF334155)
                 }
+                val txtColor = if (severity == RetroWeatherAlertSeverity.YELLOW_WARNING) Color(0xFF111827) else Color.White
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,16 +224,20 @@ fun LiveWeatherNetworkView(
                 ) {
                     Box(
                         modifier = Modifier
-                            .background(Color(0xFFFEF08A), RoundedCornerShape(3.dp))
+                            .background(
+                                if (severity == RetroWeatherAlertSeverity.YELLOW_WARNING) Color(0xFF713F12) else Color(0xFFFEF08A),
+                                RoundedCornerShape(3.dp)
+                            )
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = when (severity) {
-                                RetroWeatherAlertSeverity.WARNING -> "🚨 WARNING"
+                                RetroWeatherAlertSeverity.WARNING -> "🚨 RED WARNING"
+                                RetroWeatherAlertSeverity.YELLOW_WARNING -> "⚠️ YELLOW WARNING"
                                 RetroWeatherAlertSeverity.WATCH -> "⚠️ WATCH"
                                 else -> "❄️ STATEMENT"
                             },
-                            color = Color(0xFF111827),
+                            color = if (severity == RetroWeatherAlertSeverity.YELLOW_WARNING) Color(0xFFFEF08A) else Color(0xFF111827),
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Black,
                             fontSize = 9.5.sp
@@ -242,7 +248,7 @@ fun LiveWeatherNetworkView(
                             append(brain.ecccAlertTitle.ifBlank { brain.ecccAlert })
                             if (brain.ecccAlertIssued.isNotBlank()) append("  (Issued ${brain.ecccAlertIssued})")
                         },
-                        color = Color.White,
+                        color = txtColor,
                         fontWeight = FontWeight.Black,
                         fontSize = 11.sp,
                         maxLines = 1,

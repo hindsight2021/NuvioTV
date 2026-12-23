@@ -292,7 +292,7 @@ fun MarqueeChannelView(
                             if (hero != null) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     if (hero.posterUrl.isNotBlank()) {
                                         AsyncImage(
@@ -300,25 +300,25 @@ fun MarqueeChannelView(
                                             contentDescription = hero.title,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
-                                                .width(86.dp)
-                                                .height(126.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .border(1.5.dp, MarqueeGold, RoundedCornerShape(6.dp))
+                                                .width(110.dp)
+                                                .height(162.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .border(2.dp, MarqueeGold, RoundedCornerShape(8.dp))
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Box(
                                                 modifier = Modifier
-                                                    .background(if (hero.isTracked) Color(0xFF16A34A) else MarqueeCrimson, RoundedCornerShape(3.dp))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .background(if (hero.isTracked) Color(0xFF16A34A) else MarqueeCrimson, RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
                                                     text = if (hero.isTracked) "YOUR SHOW" else hero.episodeCode.ifBlank { hero.mediaType.uppercase(Locale.US) },
                                                     color = Color.White,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Black,
-                                                    fontSize = 9.5.sp
+                                                    fontSize = 10.sp
                                                 )
                                             }
                                             Text(
@@ -326,34 +326,36 @@ fun MarqueeChannelView(
                                                 color = MarqueeGold,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Black,
-                                                fontSize = 11.sp
+                                                fontSize = 11.5.sp
                                             )
                                         }
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = hero.title,
                                             color = Color.White,
                                             fontWeight = FontWeight.Black,
-                                            fontSize = 16.sp,
-                                            maxLines = 1,
+                                            fontSize = 17.sp,
+                                            lineHeight = 20.sp,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (hero.episodeTitle.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
                                             Text(
                                                 text = "${hero.episodeCode} • “${hero.episodeTitle}”",
                                                 color = MarqueeGold,
-                                                fontSize = 11.sp,
+                                                fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = hero.overview,
-                                            color = Color(0xFFE7DDD3),
-                                            fontSize = 11.sp,
-                                            lineHeight = 14.sp,
+                                            color = Color(0xFFF3ECE4),
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 15.sp,
                                             maxLines = 4,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -363,18 +365,21 @@ fun MarqueeChannelView(
 
                             Spacer(Modifier.weight(1f))
 
-                            // Poster Strip of Next 4 Picks
+                            // Crisp 3-Card Poster Strip (larger & readable from couch, zero text cut-off!)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                featuredList.drop(1).take(4).forEach { item ->
-                                    Column(
+                                featuredList.drop(1).take(3).forEach { item ->
+                                    Row(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(Color(0x18FFFFFF))
-                                            .border(1.dp, MarqueeGold.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0x22FFFFFF))
+                                            .border(1.dp, MarqueeGold.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                            .padding(5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (item.posterUrl.isNotBlank()) {
                                             AsyncImage(
@@ -382,20 +387,30 @@ fun MarqueeChannelView(
                                                 contentDescription = item.title,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .aspectRatio(2f / 3f)
+                                                    .width(42.dp)
+                                                    .height(62.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
                                             )
                                         }
-                                        Text(
-                                            text = "★${String.format(Locale.US, "%.1f", item.rating)} ${item.title}",
-                                            color = MarqueeGoldLight,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 9.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.title,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 13.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = "★ ${String.format(Locale.US, "%.1f", item.rating)}",
+                                                color = MarqueeGold,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 10.sp
+                                            )
+                                        }
                                     }
                                 }
                             }
