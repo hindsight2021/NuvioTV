@@ -86,13 +86,14 @@ private fun PlaybackNavHost(
 
     fun isRootMenuRoute(route: String): Boolean {
         return route == Screen.Home.route ||
+            route == Screen.Discover.route ||
             route == Screen.Search.route ||
             route.startsWith("search") ||
             route == Screen.Library.route ||
             route == Screen.Settings.route ||
             route == Screen.AddonManager.route ||
-            route == Screen.RetroTv.route ||
-            route == Screen.LiveTv.route
+            route == Screen.LiveTv.route ||
+            route == Screen.Music.route
     }
 
     NavHost(
