@@ -328,50 +328,46 @@ fun KnnNewsChannelView(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            // Layer A: Prestige Painterly CBC Studio Anchor Portraits (Graham <-> Nadine smooth camera switch!)
+            // Layer A: Pixel-Locked 3-Frame Painterly CBC Studio Anchors (Graham <-> Nadine smooth camera cut!)
             val isFemaleAnchor = activeAnchorName.contains("Nadine", ignoreCase = true) ||
                 measuredTurn?.anchor?.contains("Nadine", ignoreCase = true) == true
+            val visemeIdx = if (anchorSpeaking) {
+                val phrasePause = sin(animTimeSec * 2.4f) < -0.68f
+                if (phrasePause) 0 else {
+                    val syll = abs(sin(animTimeSec * 11.2f) * 0.65f + sin(animTimeSec * 6.3f) * 0.35f)
+                    when {
+                        syll > 0.62f -> 2
+                        syll > 0.24f -> 1
+                        else -> 0
+                    }
+                }
+            } else 0
             Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = isFemaleAnchor,
-                    transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(320)) },
+                    transitionSpec = { fadeIn(tween(340)) togetherWith fadeOut(tween(260)) },
                     label = "cbcAnchorCameraCut",
                     modifier = Modifier.fillMaxSize()
                 ) { female ->
+                    val frameRes = if (female) {
+                        when (visemeIdx) {
+                            2 -> R.drawable.knn_anchor_nadine_open
+                            1 -> R.drawable.knn_anchor_nadine_mid
+                            else -> R.drawable.knn_anchor_nadine_closed
+                        }
+                    } else {
+                        when (visemeIdx) {
+                            2 -> R.drawable.knn_anchor_graham_open
+                            1 -> R.drawable.knn_anchor_graham_mid
+                            else -> R.drawable.knn_anchor_graham_closed
+                        }
+                    }
                     Image(
-                        painter = painterResource(if (female) R.drawable.knn_anchor_nadine else R.drawable.knn_anchor_graham),
+                        painter = painterResource(frameRes),
                         contentDescription = if (female) "Nadine Arsenault" else "Graham MacAllister",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                }
-                // Precision speech-gated mouth overlay strictly locked to active voice (invisible during intro/pauses!)
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    if (anchorSpeaking) {
-                        val phraseGate = sin(animTimeSec * 2.6f) > -0.42f
-                        if (phraseGate) {
-                            val wave = abs(sin(animTimeSec * 12.5f) * 0.65f + sin(animTimeSec * 6.9f) * 0.35f)
-                            if (wave > 0.14f) {
-                                val mx = size.width * (if (isFemaleAnchor) 0.354f else 0.322f)
-                                val my = size.height * (if (isFemaleAnchor) 0.328f else 0.344f)
-                                val mw = size.width * (0.022f + wave * 0.008f)
-                                val mh = size.height * (0.005f + wave * 0.015f)
-                                drawOval(
-                                    color = Color(0xD94A1018),
-                                    topLeft = Offset(mx - mw / 2f, my - mh / 2f),
-                                    size = Size(mw, mh)
-                                )
-                                if (wave > 0.42f) {
-                                    drawRoundRect(
-                                        color = Color(0xDDF8FAFC),
-                                        topLeft = Offset(mx - mw * 0.34f, my - mh * 0.42f),
-                                        size = Size(mw * 0.68f, mh * 0.30f),
-                                        cornerRadius = CornerRadius(2f, 2f)
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
