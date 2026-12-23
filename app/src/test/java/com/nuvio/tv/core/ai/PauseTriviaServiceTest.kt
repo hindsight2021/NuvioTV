@@ -1,6 +1,10 @@
 package com.nuvio.tv.core.ai
 
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaCastMember
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PersonDetail
+import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.screens.player.formatPauseTime
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -57,6 +61,137 @@ class PauseTriviaServiceTest {
         val amberFact = deck.facts.first { it.subjectName == "Amber Marshall" }
         assertEquals(TriviaCategory.ACTOR_SPOTLIGHT, amberFact.category)
         assertEquals("https://image.tmdb.org/t/p/w500/amber.jpg", amberFact.avatarUrl)
+
+        val actorFacts = deck.facts.filter { it.category == TriviaCategory.ACTOR_SPOTLIGHT }
+        assertEquals(2, actorFacts.size)
+        assertTrue(actorFacts.none { it.body.contains("subtle reactions", ignoreCase = true) })
+        assertEquals(actorFacts.map { it.body }.distinct().size, actorFacts.size)
+    }
+
+    @Test
+    fun buildActorSpotlightFact_usesRealTmdbBioAndCreditsAndExcludesCurrentShow() {
+        val member = MetaCastMember(
+            name = "Amber Marshall",
+            character = "Amy Fleming",
+            photo = "https://image.tmdb.org/t/p/w500/amber.jpg",
+            tmdbId = 12345
+        )
+        val person = PersonDetail(
+            tmdbId = 12345,
+            name = "Amber Marshall",
+            biography = "Amber Marshall is a Canadian actress and equestrian best known for her starring role on Heartland. She grew up in London, Ontario.",
+            birthday = "1988-06-02",
+            deathday = null,
+            placeOfBirth = "London, Ontario, Canada",
+            profilePhoto = "https://image.tmdb.org/t/p/w500/amber.jpg",
+            knownFor = "Acting",
+            movieCredits = listOf(
+                MetaPreview(
+                    id = "tmdb:1",
+                    type = ContentType.MOVIE,
+                    name = "The Elizabeth Smart Story",
+                    poster = null,
+                    posterShape = PosterShape.POSTER,
+                    background = null,
+                    logo = null,
+                    description = null,
+                    releaseInfo = "2003",
+                    imdbRating = null,
+                    genres = emptyList()
+                )
+            ),
+            tvCredits = listOf(
+                MetaPreview(
+                    id = "tmdb:2",
+                    type = ContentType.SERIES,
+                    name = "Heartland",
+                    poster = null,
+                    posterShape = PosterShape.POSTER,
+                    background = null,
+                    logo = null,
+                    description = null,
+                    releaseInfo = "2007",
+                    imdbRating = null,
+                    genres = emptyList()
+                ),
+                MetaPreview(
+                    id = "tmdb:3",
+                    type = ContentType.SERIES,
+                    name = "Dark Oracle",
+                    poster = null,
+                    posterShape = PosterShape.POSTER,
+                    background = null,
+                    logo = null,
+                    description = null,
+                    releaseInfo = "2004",
+                    imdbRating = null,
+                    genres = emptyList()
+                )
+            )
+        )
+
+        val fact = service.buildActorSpotlightFact(
+            member = member,
+            person = person,
+            showTitle = "Heartland",
+            index = 0
+        )
+
+        assertEquals(TriviaCategory.ACTOR_SPOTLIGHT, fact.category)
+        assertEquals("Amber Marshall as Amy Fleming", fact.headline)
+        assertTrue(fact.body.contains("Canadian actress and equestrian"))
+        assertTrue(fact.body.contains("Dark Oracle"))
+        assertTrue(fact.body.contains("The Elizabeth Smart Story"))
+        assertFalse(fact.body.contains("Also known for Heartland"))
+    }
+
+    @Test
+    fun buildActorSpotlightFact_fallsBackToBirthAndCreditsWhenBioIsBlank() {
+        val member = MetaCastMember(
+            name = "Shaun Johnston",
+            character = "Jack Bartlett",
+            photo = null,
+            tmdbId = 67890
+        )
+        val person = PersonDetail(
+            tmdbId = 67890,
+            name = "Shaun Johnston",
+            biography = null,
+            birthday = "1958-09-09",
+            deathday = null,
+            placeOfBirth = "Ponoka, Alberta, Canada",
+            profilePhoto = "https://image.tmdb.org/t/p/w500/shaun.jpg",
+            knownFor = "Acting",
+            movieCredits = listOf(
+                MetaPreview(
+                    id = "tmdb:10",
+                    type = ContentType.MOVIE,
+                    name = "Bury My Heart at Wounded Knee",
+                    poster = null,
+                    posterShape = PosterShape.POSTER,
+                    background = null,
+                    logo = null,
+                    description = null,
+                    releaseInfo = "2007",
+                    imdbRating = null,
+                    genres = emptyList()
+                )
+            ),
+            tvCredits = emptyList()
+        )
+
+        val fact = service.buildActorSpotlightFact(
+            member = member,
+            person = person,
+            showTitle = "Heartland",
+            index = 1
+        )
+
+        assertEquals("Shaun Johnston as Jack Bartlett", fact.headline)
+        assertEquals("https://image.tmdb.org/t/p/w500/shaun.jpg", fact.avatarUrl)
+        assertTrue(fact.body.contains("1958"))
+        assertTrue(fact.body.contains("Ponoka, Alberta, Canada"))
+        assertTrue(fact.body.contains("Bury My Heart at Wounded Knee"))
     }
 
     @Test
@@ -174,5 +309,26 @@ class PauseTriviaServiceTest {
         assertEquals("1:05", formatPauseTime(65_000L))
         assertEquals("44:10", formatPauseTime(2_650_000L))
         assertEquals("1:01:01", formatPauseTime(3_661_000L))
+    }
+
+    @Test
+    fun pauseEasterEggScheduler_startsWithBostonTerrierAndAvoidsRecentRepeats() {
+        val first = com.nuvio.tv.ui.screens.player.PauseEasterEggScheduler.nextEvent(
+            occurrenceIndex = 0,
+            recentHistory = emptyList()
+        )
+        assertEquals(com.nuvio.tv.ui.screens.player.PauseEasterEggType.BOSTON_TERRIER_BUTTERFLY, first)
+
+        val history = mutableListOf(first)
+        val rng = kotlin.random.Random(42)
+        for (i in 1..12) {
+            val next = com.nuvio.tv.ui.screens.player.PauseEasterEggScheduler.nextEvent(
+                occurrenceIndex = i,
+                recentHistory = history,
+                random = rng
+            )
+            assertFalse("Should not repeat within last 3 events", next in history.takeLast(3))
+            history.add(next)
+        }
     }
 }

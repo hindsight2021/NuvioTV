@@ -129,6 +129,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val preferExternalMetaAddonDetailKey = booleanPreferencesKey("prefer_external_meta_addon_detail")
     private val modernHeroFullScreenBackdropKey = booleanPreferencesKey("modern_hero_full_screen_backdrop")
     private val hideUnreleasedContentKey = booleanPreferencesKey("hide_unreleased_content")
+    private val pornSafeModeKey = booleanPreferencesKey("porn_safe_mode")
+    private val pauseEasterEggsEnabledKey = booleanPreferencesKey("pause_easter_eggs_enabled")
     private val showFullReleaseDateKey = booleanPreferencesKey("show_full_release_date")
     private val memoryOnlyVerticalScrollKey = booleanPreferencesKey("memory_only_vertical_scroll")
     private val smoothBringIntoViewEnabledKey = booleanPreferencesKey("smooth_bring_into_view_enabled")
@@ -472,6 +474,14 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val hideUnreleasedContent: Flow<Boolean> = profileFlow { prefs ->
         prefs[hideUnreleasedContentKey] ?: false
+    }
+
+    val pornSafeMode: Flow<Boolean> = profileFlow { prefs ->
+        prefs[pornSafeModeKey] ?: false
+    }
+
+    val pauseEasterEggsEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[pauseEasterEggsEnabledKey] ?: true
     }
 
     val showFullReleaseDate: Flow<Boolean> = profileFlow { prefs ->
@@ -946,6 +956,18 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setHideUnreleasedContent(enabled: Boolean) {
         store().edit { prefs ->
             prefs[hideUnreleasedContentKey] = enabled
+        }
+    }
+
+    suspend fun setPornSafeMode(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[pornSafeModeKey] = enabled
+        }
+    }
+
+    suspend fun setPauseEasterEggsEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[pauseEasterEggsEnabledKey] = enabled
         }
     }
 

@@ -1089,8 +1089,10 @@ private fun ContentDiscoverySettingsContent(
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
     showPlugins: Boolean,
-    initialFocusRequester: FocusRequester?
+    initialFocusRequester: FocusRequester?,
+    layoutSettingsViewModel: LayoutSettingsViewModel = hiltViewModel()
 ) {
+    val layoutUiState by layoutSettingsViewModel.uiState.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -1119,6 +1121,28 @@ private fun ContentDiscoverySettingsContent(
                     leadingIcon = Icons.Default.Build
                 )
             }
+        }
+        SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            SettingsToggleRow(
+                title = stringResource(R.string.settings_porn_safe_title),
+                subtitle = stringResource(R.string.settings_porn_safe_subtitle),
+                checked = layoutUiState.pornSafeMode,
+                onToggle = {
+                    layoutSettingsViewModel.onEvent(
+                        LayoutSettingsEvent.SetPornSafeMode(!layoutUiState.pornSafeMode)
+                    )
+                }
+            )
+            SettingsToggleRow(
+                title = stringResource(R.string.settings_pause_easter_eggs_title),
+                subtitle = stringResource(R.string.settings_pause_easter_eggs_subtitle),
+                checked = layoutUiState.pauseEasterEggsEnabled,
+                onToggle = {
+                    layoutSettingsViewModel.onEvent(
+                        LayoutSettingsEvent.SetPauseEasterEggsEnabled(!layoutUiState.pauseEasterEggsEnabled)
+                    )
+                }
+            )
         }
     }
 }

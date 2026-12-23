@@ -104,6 +104,7 @@ data class PlayerUiState(
     val loadingIssueElapsedMs: Long = 0L,
     val pauseOverlayEnabled: Boolean = true,
     val pauseTriviaSlideshowEnabled: Boolean = true,
+    val pauseEasterEggsEnabled: Boolean = true,
     val osdClockEnabled: Boolean = true,
     val playerStatsHudEnabled: Boolean = false,
     val playerStatsHudButtonAvailable: Boolean = false,

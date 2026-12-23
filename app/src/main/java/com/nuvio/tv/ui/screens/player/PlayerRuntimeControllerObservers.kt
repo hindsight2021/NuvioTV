@@ -273,6 +273,11 @@ internal fun PlayerRuntimeController.observeBlurUnwatchedEpisodes() {
             _uiState.update { it.copy(blurUnwatchedEpisodes = enabled) }
         }
     }
+    scope.launch {
+        layoutPreferenceDataStore.pauseEasterEggsEnabled.collectLatest { enabled ->
+            _uiState.update { it.copy(pauseEasterEggsEnabled = enabled) }
+        }
+    }
 }
 
 internal fun PlayerRuntimeController.observeEpisodeWatchProgress() {

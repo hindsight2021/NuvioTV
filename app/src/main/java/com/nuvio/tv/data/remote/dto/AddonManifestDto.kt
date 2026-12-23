@@ -36,6 +36,7 @@ data class CatalogDescriptorDto(
 
 @JsonClass(generateAdapter = true)
 data class AddonBehaviorHintsDto(
+    @Json(name = "adult") val adult: Boolean? = null,
     @Json(name = "configurable") val configurable: Boolean? = null,
     @Json(name = "configurationRequired") val configurationRequired: Boolean? = null,
     @Json(name = "newEpisodeNotifications") val newEpisodeNotifications: Boolean? = null

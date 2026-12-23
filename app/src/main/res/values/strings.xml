@@ -472,6 +472,10 @@
     <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>
     <string name="settings_content_discovery_addons_subtitle">Manage add-ons, catalog order, and collections</string>
     <string name="settings_content_discovery_plugins_subtitle">Manage repositories and stream providers</string>
+    <string name="settings_porn_safe_title">Porn Safe</string>
+    <string name="settings_porn_safe_subtitle">Hide adult sources, content types, and items from Discover and Continue Watching</string>
+    <string name="settings_pause_easter_eggs_title">Easter Eggs</string>
+    <string name="settings_pause_easter_eggs_subtitle">Playful surprise animations on the pause screen every 5 minutes</string>
     <string name="settings_plugins">Plugins</string>
     <string name="settings_plugins_subtitle">Repositories and providers</string>
     <string name="settings_integration">Integrations</string>

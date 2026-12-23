@@ -19,6 +19,7 @@ import com.nuvio.tv.domain.model.nextCatalogSkip
 import com.nuvio.tv.domain.model.skipStep
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.domain.model.supportsExtra
+import com.nuvio.tv.core.util.PornSafeFilter
 import com.nuvio.tv.core.util.filterReleasedItems
 import com.nuvio.tv.core.util.isUnreleased
 import com.nuvio.tv.domain.repository.AddonRepository
@@ -111,6 +112,8 @@ class SearchViewModel @Inject constructor(
     private var pendingCatalogResponses = 0
     private var revealBatchAfterNextDiscoverFetch = false
     private var hideUnreleasedContent = false
+    private var pornSafeMode = false
+    private var adultSourceIndex = PornSafeFilter.AdultSourceIndex.EMPTY
 
     private companion object {
         const val DISCOVER_INITIAL_LIMIT = 100
@@ -190,6 +193,20 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.hideUnreleasedContent.collectLatest { enabled ->
                 hideUnreleasedContent = enabled
+                scheduleCatalogRowsUpdate()
+            }
+        }
+        viewModelScope.launch {
+            var initial = true
+            layoutPreferenceDataStore.pornSafeMode.distinctUntilChanged().collectLatest { enabled ->
+                pornSafeMode = enabled
+                if (initial) {
+                    initial = false
+                    return@collectLatest
+                }
+                if (_uiState.value.discoverInitialized && _uiState.value.discoverLocation != DiscoverLocation.OFF) {
+                    loadDiscoverCatalogs()
+                }
                 scheduleCatalogRowsUpdate()
             }
         }
@@ -581,7 +598,7 @@ class SearchViewModel @Inject constructor(
         activeSearchQuery = query
 
         val job = viewModelScope.launch {
-            val addons = try {
+            val rawAddons = try {
                 addonRepository.getInstalledAddons().first().enabledAddons()
             } catch (e: CancellationException) {
                 throw e
@@ -590,6 +607,14 @@ class SearchViewModel @Inject constructor(
                     _uiState.update { it.copy(isSearching = false, error = e.message ?: context.getString(com.nuvio.tv.R.string.search_error_load_addons_failed)) }
                 }
                 return@launch
+            }
+            val isPornSafe = runCatching { layoutPreferenceDataStore.pornSafeMode.first() }.getOrDefault(pornSafeMode)
+            pornSafeMode = isPornSafe
+            adultSourceIndex = PornSafeFilter.buildAdultSourceIndex(rawAddons)
+            val addons = if (isPornSafe) {
+                rawAddons.filterNot { PornSafeFilter.isAdultAddon(it) }
+            } else {
+                rawAddons
             }
 
             if (generation != searchGeneration || activeSearchQuery != query) return@launch
@@ -948,11 +973,19 @@ class SearchViewModel @Inject constructor(
     private suspend fun loadDiscoverCatalogs() {
         if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return
         _uiState.update { it.copy(discoverLoading = true) }
-        val addons = try {
+        val allAddons = try {
             addonRepository.getInstalledAddons().first().enabledAddons()
         } catch (_: Exception) {
             _uiState.update { it.copy(discoverInitialized = true, discoverLoading = false) }
             return
+        }
+        val isPornSafe = runCatching { layoutPreferenceDataStore.pornSafeMode.first() }.getOrDefault(pornSafeMode)
+        pornSafeMode = isPornSafe
+        adultSourceIndex = PornSafeFilter.buildAdultSourceIndex(allAddons)
+        val addons = if (isPornSafe) {
+            allAddons.filterNot { PornSafeFilter.isAdultAddon(it) }
+        } else {
+            allAddons
         }
 
         val addonCatalogs = addons.flatMap { addon ->
@@ -961,11 +994,19 @@ class SearchViewModel @Inject constructor(
                     !(catalog.supportsExtra("search") &&
                         catalog.extra.any { it.name.equals("search", ignoreCase = true) && it.isRequired })
                 }
+                .filter { catalog ->
+                    !isPornSafe || !PornSafeFilter.isAdultCatalog(addon, catalog)
+                }
                 .map { catalog ->
-                    val genres = catalog.extra
+                    val rawGenres = catalog.extra
                         .firstOrNull { it.name.equals("genre", ignoreCase = true) }
                         ?.options
                         .orEmpty()
+                    val genres = if (isPornSafe) {
+                        rawGenres.filterNot { PornSafeFilter.isAdultGenre(it) }
+                    } else {
+                        rawGenres
+                    }
                     DiscoverCatalog(
                         key = "${addon.id}_${catalog.apiType}_${catalog.id}",
                         addonId = addon.id,
@@ -1253,11 +1294,16 @@ class SearchViewModel @Inject constructor(
                         }
                         val merged = if (reset) incoming else (existing + incoming)
                         val rawDeduped = merged.distinctBy { "${it.apiType}:${it.id}" }
-                        val deduped = if (hideUnreleasedContent) {
-                            val today = LocalDate.now()
-                            rawDeduped.filterNot { it.isUnreleased(today) }
+                        val safeDeduped = if (pornSafeMode) {
+                            rawDeduped.filterNot { PornSafeFilter.isAdultMetaPreview(it, adultSourceIndex) }
                         } else {
                             rawDeduped
+                        }
+                        val deduped = if (hideUnreleasedContent) {
+                            val today = LocalDate.now()
+                            safeDeduped.filterNot { it.isUnreleased(today) }
+                        } else {
+                            safeDeduped
                         }
                         val shouldRevealBatch = !reset && revealBatchAfterNextDiscoverFetch
                         val visibleLimit = if (reset) {

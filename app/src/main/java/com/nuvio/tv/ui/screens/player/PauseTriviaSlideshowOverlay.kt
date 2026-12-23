@@ -103,6 +103,7 @@ fun PauseTriviaSlideshowOverlay(
     activeFactIndex: Int,
     isGeneratingArt: Boolean,
     showClock: Boolean,
+    easterEggsEnabled: Boolean = true,
     onAdvanceFact: () -> Unit,
     onResume: () -> Unit,
     modifier: Modifier = Modifier
@@ -188,6 +189,13 @@ fun PauseTriviaSlideshowOverlay(
                         .padding(end = 56.dp, bottom = 48.dp)
                 )
             }
+
+            // Layer 4: Playful, non-disruptive 5-minute pause easter eggs (Boston Terrier, GoT, Pride, History)
+            PauseEasterEggOverlay(
+                visible = visible,
+                enabled = easterEggsEnabled,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
@@ -623,7 +631,7 @@ private fun TriviaShowcaseCard(
                 (fadeIn(tween(420)) + slideInVertically(tween(420)) { it / 6 }) togetherWith
                     (fadeOut(tween(260)) + slideOutVertically(tween(260)) { -it / 8 })
             },
-            contentKey = { (idx, fact) -> "$idx:${fact.headline}" },
+            contentKey = { (idx, fact) -> "$idx:${fact.headline}:${fact.body.hashCode()}" },
             label = "triviaCardTransition"
         ) { (index, fact) ->
             val cardAccent = categoryAccent(fact.category)

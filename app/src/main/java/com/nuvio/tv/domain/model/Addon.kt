@@ -66,6 +66,7 @@ data class AddonResource(
 
 @Immutable
 data class AddonBehaviorHints(
+    val adult: Boolean? = null,
     val configurable: Boolean? = null,
     val configurationRequired: Boolean? = null,
     val newEpisodeNotifications: Boolean? = null

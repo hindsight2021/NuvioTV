@@ -2,10 +2,16 @@ package com.nuvio.tv.core.ai
 
 import android.content.Context
 import android.util.Log
+import com.nuvio.tv.core.tmdb.TmdbMetadataService
 import com.nuvio.tv.domain.model.MetaCastMember
+import com.nuvio.tv.domain.model.PersonDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -22,9 +28,17 @@ import javax.inject.Singleton
  * "Actor Spotlight", "Seriously Good") and bespoke AI-generated 16:9 cinema scenes.
  */
 @Singleton
-class PauseTriviaService @Inject constructor(
-    private val aiManager: AiManager
+class PauseTriviaService private constructor(
+    private val aiManager: AiManager,
+    private val personDetailFetcher: (suspend (Int) -> PersonDetail?)?
 ) {
+    @Inject
+    constructor(
+        aiManager: AiManager,
+        tmdbMetadataService: TmdbMetadataService
+    ) : this(aiManager, { id -> tmdbMetadataService.fetchPersonDetail(id) })
+
+    internal constructor(aiManager: AiManager) : this(aiManager, null)
     private val deckCache = ConcurrentHashMap<String, PauseTriviaDeck>()
 
     companion object {
@@ -95,6 +109,18 @@ class PauseTriviaService @Inject constructor(
 
         var workingDeck = initialDeck
         var imagePrompts: List<AiImagePrompt> = emptyList()
+        var hasEnrichedActorDetails = false
+
+        // Enrich Actor Spotlight cards with real TMDB biographies & notable credits so
+        // pause slides show genuine actor info immediately (and whenever AI is off or unavailable).
+        val personDetailsById = fetchActorDetailsForSpotlight(request.cast)
+        if (personDetailsById.isNotEmpty()) {
+            hasEnrichedActorDetails = true
+            workingDeck = workingDeck.copy(
+                facts = buildFallbackFacts(request, personDetailsById)
+            )
+            onDeckUpdated(workingDeck)
+        }
 
         if (canQueryTextAi) {
             val aiResult = runCatching {
@@ -153,7 +179,7 @@ class PauseTriviaService @Inject constructor(
         }
 
         val finalDeck = workingDeck.copy(isGeneratingArt = false)
-        if (finalDeck.isAiTrivia || finalDeck.slides.any { it.isAiGenerated }) {
+        if (finalDeck.isAiTrivia || hasEnrichedActorDetails || finalDeck.slides.any { it.isAiGenerated }) {
             deckCache[normalizedKey] = finalDeck
         }
         onDeckUpdated(finalDeck)
@@ -485,7 +511,33 @@ class PauseTriviaService @Inject constructor(
     // Instant local/TMDB fallback facts (zero wait, works offline too)
     // ---------------------------------------------------------------------
 
-    private fun buildFallbackFacts(request: PauseTriviaRequest): List<PauseTriviaFact> {
+    private suspend fun fetchActorDetailsForSpotlight(
+        cast: List<MetaCastMember>
+    ): Map<Int, PersonDetail> {
+        val fetcher = personDetailFetcher ?: return emptyMap()
+        val ids = cast.asSequence()
+            .mapNotNull { it.tmdbId }
+            .distinct()
+            .take(4)
+            .toList()
+        if (ids.isEmpty()) return emptyMap()
+
+        return withTimeoutOrNull(4_500L) {
+            coroutineScope {
+                ids.map { id ->
+                    async {
+                        val detail = runCatching { fetcher(id) }.getOrNull()
+                        if (detail != null) id to detail else null
+                    }
+                }.awaitAll().filterNotNull().toMap()
+            }
+        }.orEmpty()
+    }
+
+    private fun buildFallbackFacts(
+        request: PauseTriviaRequest,
+        personDetailsByTmdbId: Map<Int, PersonDetail> = emptyMap()
+    ): List<PauseTriviaFact> {
         val facts = mutableListOf<PauseTriviaFact>()
         val title = request.title.trim().ifEmpty { "Your Show" }
         val year = request.year?.trim()?.takeIf { it.isNotEmpty() }
@@ -520,22 +572,15 @@ class PauseTriviaService @Inject constructor(
             )
         }
 
-        request.cast.take(3).forEach { member ->
-            val name = member.name.trim()
-            val character = member.character?.trim()?.takeIf { it.isNotEmpty() }
-            if (name.isNotEmpty()) {
-                val body = if (character != null) {
-                    "$name brings \"$character\" to life in $title — watch closely for the subtle reactions in the background."
-                } else {
-                    "$name is part of the ensemble anchoring $title's unforgettable moments."
-                }
+        request.cast.take(4).forEachIndexed { index, member ->
+            if (member.name.trim().isNotEmpty()) {
+                val person = member.tmdbId?.let { personDetailsByTmdbId[it] }
                 facts.add(
-                    PauseTriviaFact(
-                        category = TriviaCategory.ACTOR_SPOTLIGHT,
-                        headline = "Starring $name",
-                        body = body,
-                        subjectName = name,
-                        avatarUrl = member.photo?.takeIf { it.isNotBlank() }
+                    buildActorSpotlightFact(
+                        member = member,
+                        person = person,
+                        showTitle = title,
+                        index = index
                     )
                 )
             }
@@ -567,6 +612,150 @@ class PauseTriviaService @Inject constructor(
         }
 
         return facts
+    }
+
+    internal fun buildActorSpotlightFact(
+        member: MetaCastMember,
+        person: PersonDetail?,
+        showTitle: String,
+        index: Int
+    ): PauseTriviaFact {
+        val name = member.name.trim()
+        val character = member.character?.trim().orEmpty()
+        val headline = if (character.isNotBlank()) "$name as $character" else "Spotlight: $name"
+        val avatar = member.photo?.takeIf { it.isNotBlank() }
+            ?: person?.profilePhoto?.takeIf { it.isNotBlank() }
+
+        val body: String = if (person != null) {
+            val otherCredits = (person.tvCredits + person.movieCredits)
+                .map { it.name.trim() }
+                .filter { it.isNotBlank() }
+                .filter { !it.equals(showTitle, ignoreCase = true) }
+                .filter { !it.contains(showTitle, ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+                .take(3)
+
+            val birthYear = person.birthday
+                ?.trim()
+                ?.takeIf { it.length >= 4 && it.take(4).all(Char::isDigit) }
+                ?.take(4)
+            val shortPlace = person.placeOfBirth?.trim()?.takeIf { it.isNotBlank() }
+            val bioSentence = extractBioSnippet(person.biography)
+
+            when {
+                bioSentence != null -> {
+                    if (bioSentence.length < 135 && otherCredits.isNotEmpty()) {
+                        "$bioSentence Also known for ${formatTitleList(otherCredits.take(2))}."
+                    } else {
+                        bioSentence
+                    }
+                }
+
+                (birthYear != null || shortPlace != null) && otherCredits.isNotEmpty() -> {
+                    val origin = when {
+                        birthYear != null && shortPlace != null -> "Born in $birthYear in $shortPlace"
+                        shortPlace != null -> "Born in $shortPlace"
+                        else -> "Born in $birthYear"
+                    }
+                    "$origin. Beyond $showTitle, also known for ${formatTitleList(otherCredits)}."
+                }
+
+                otherCredits.isNotEmpty() -> {
+                    val rolePart = if (character.isNotBlank()) "Plays $character in $showTitle. " else ""
+                    "${rolePart}Also known for ${formatTitleList(otherCredits)}."
+                }
+
+                birthYear != null || shortPlace != null -> {
+                    val origin = when {
+                        birthYear != null && shortPlace != null -> "Born in $birthYear in $shortPlace"
+                        shortPlace != null -> "Born in $shortPlace"
+                        else -> "Born in $birthYear"
+                    }
+                    val rolePart = if (character.isNotBlank()) {
+                        " Plays $character in $showTitle."
+                    } else {
+                        " Part of the cast of $showTitle."
+                    }
+                    "$origin.$rolePart"
+                }
+
+                else -> {
+                    if (character.isNotBlank()) {
+                        "$name plays $character in $showTitle."
+                    } else {
+                        "$name is part of the cast of $showTitle."
+                    }
+                }
+            }
+        } else {
+            when (index) {
+                0 -> if (character.isNotBlank()) {
+                    "$name leads as $character in $showTitle."
+                } else {
+                    "$name leads the cast of $showTitle."
+                }
+
+                1 -> if (character.isNotBlank()) {
+                    "$name co-stars as $character in $showTitle."
+                } else {
+                    "$name co-stars in $showTitle."
+                }
+
+                2 -> if (character.isNotBlank()) {
+                    "$name is part of the cast as $character in $showTitle."
+                } else {
+                    "$name is part of the cast of $showTitle."
+                }
+
+                else -> if (character.isNotBlank()) {
+                    "$name appears as $character in $showTitle."
+                } else {
+                    "$name appears in $showTitle."
+                }
+            }
+        }
+
+        return PauseTriviaFact(
+            category = TriviaCategory.ACTOR_SPOTLIGHT,
+            headline = headline,
+            body = body,
+            subjectName = name,
+            avatarUrl = avatar
+        )
+    }
+
+    internal fun extractBioSnippet(biography: String?): String? {
+        val normalized = biography
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+
+        val sentenceBoundary = Regex("[.!?](?:\\s|$)")
+        val matchingEnd = sentenceBoundary.findAll(normalized)
+            .map { it.range.first + 1 }
+            .firstOrNull { it in 35..185 }
+        if (matchingEnd != null) {
+            return normalized.substring(0, matchingEnd).trim()
+        }
+
+        if (normalized.length <= 185) {
+            return normalized.takeIf { it.length >= 35 }
+        }
+
+        val target = 175
+        val cut = normalized.lastIndexOf(' ', target).takeIf { it > 0 } ?: target
+        val truncated = normalized.substring(0, cut).trimEnd(' ', ',', ';', ':', '-', '—')
+        return if (truncated.isNotEmpty()) "$truncated…" else null
+    }
+
+    private fun formatTitleList(titles: List<String>): String {
+        return when (titles.size) {
+            0 -> ""
+            1 -> titles[0]
+            2 -> "${titles[0]} and ${titles[1]}"
+            else -> "${titles.dropLast(1).joinToString(", ")}, and ${titles.last()}"
+        }
     }
 
     private fun sha256Prefix(input: String): String {

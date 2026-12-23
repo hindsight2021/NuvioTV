@@ -1168,6 +1168,7 @@ fun PlayerScreen(
             activeFactIndex = uiState.pauseTriviaActiveIndex,
             isGeneratingArt = uiState.pauseTriviaIsGeneratingArt,
             showClock = uiState.osdClockEnabled && !pauseTriviaTimeline.isLive,
+            easterEggsEnabled = uiState.pauseEasterEggsEnabled,
             onAdvanceFact = { viewModel.onEvent(PlayerEvent.OnPauseTriviaNext) },
             onResume = { viewModel.onEvent(PlayerEvent.OnResumeFromPauseTriviaSlideshow) },
             modifier = Modifier

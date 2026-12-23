@@ -81,7 +81,8 @@ private data class ContinueWatchingSettingsSnapshot(
     val watchedItemsVersion: Int,  // triggers re-evaluation when watched items change
     val hasLoadedRemoteProgress: Boolean,
     val watchedItems: List<com.nuvio.tv.domain.model.WatchedItem> = emptyList(),
-    val libraryItemIds: Set<String> = emptySet()
+    val libraryItemIds: Set<String> = emptySet(),
+    val pornSafeMode: Boolean = false
 )
 
 private fun computeWatchedEpisodeSet(
@@ -346,7 +347,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 layoutPreferenceDataStore.nextUpFromFurthestEpisode,
                 layoutPreferenceDataStore.continueWatchingSortMode,
                 layoutPreferenceDataStore.separateNextUpRow,
-                layoutPreferenceDataStore.nextUpRowPosition
+                layoutPreferenceDataStore.nextUpRowPosition,
+                layoutPreferenceDataStore.pornSafeMode
             ) { values ->
                 values
             },
@@ -367,6 +369,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
             val continueWatchingSortMode = settingsSnapshot[4] as ContinueWatchingSortMode
             val separateNextUpRow = settingsSnapshot[5] as Boolean
             val nextUpRowPosition = settingsSnapshot[6] as NextUpRowPosition
+            val pornSafeMode = settingsSnapshot[7] as Boolean
             ContinueWatchingSettingsSnapshot(
                 items = items,
                 nextUpSeeds = nextUpSeeds,
@@ -380,7 +383,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 watchedItemsVersion = watchedItems.size,
                 hasLoadedRemoteProgress = hasLoadedRemoteProgress,
                 watchedItems = watchedItems,
-                libraryItemIds = emptySet()
+                libraryItemIds = emptySet(),
+                pornSafeMode = pornSafeMode
             )
         }.debounce { snapshot ->
             if (snapshot == null) 0L else CW_PROGRESS_DEBOUNCE_MS
@@ -462,15 +466,31 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     nextUpDeferred.await() to inProgressDeferred.await()
                 }
 
+                val isPornSafe = snapshot.pornSafeMode
+                val adultSourceIndex = if (isPornSafe) {
+                    val addons = addonsCache.ifEmpty {
+                        runCatching { addonRepository.getInstalledAddons().first() }.getOrDefault(emptyList())
+                    }
+                    com.nuvio.tv.core.util.PornSafeFilter.buildAdultSourceIndex(addons)
+                } else {
+                    com.nuvio.tv.core.util.PornSafeFilter.AdultSourceIndex.EMPTY
+                }
+
                 val recentItems = items
                     .asSequence()
                     .filter { progress -> cutoffMs == null || progress.lastWatched >= cutoffMs }
+                    .filter { progress ->
+                        !isPornSafe || !com.nuvio.tv.core.util.PornSafeFilter.isAdultWatchProgress(progress, adultSourceIndex)
+                    }
                     .sortedByDescending { it.lastWatched }
                     .take(CW_MAX_RECENT_PROGRESS_ITEMS)
                     .toList()
 
                 val recentNextUpSeeds = nextUpSeeds
                     .asSequence()
+                    .filter { progress ->
+                        !isPornSafe || !com.nuvio.tv.core.util.PornSafeFilter.isAdultWatchProgress(progress, adultSourceIndex)
+                    }
                     .filter { progress ->
                         cutoffMs == null ||
                             progress.lastWatched >= cutoffMs ||
@@ -711,7 +731,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     )
                 }
                 if (inProgressOnly.isNotEmpty() || cachedNextUpItems.isNotEmpty()) {
-                    val initialItems = applyContinueWatchingEnrichmentOverlay(
+                    val rawInitialItems = applyContinueWatchingEnrichmentOverlay(
                         mergeContinueWatchingItems(
                             inProgressItems = inProgressOnly,
                             nextUpItems = cachedNextUpItems,
@@ -719,6 +739,13 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             siblingsMap = cwLastShowIdSiblings
                         )
                     )
+                    val initialItems = if (isPornSafe) {
+                        rawInitialItems.filterNot {
+                            com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultSourceIndex)
+                        }
+                    } else {
+                        rawInitialItems
+                    }
                     val (mainItems, upcomingOnly) = splitUpcomingItems(initialItems, continueWatchingSortMode, snapshot.separateNextUpRow, cwLastShowIdSiblings)
 
                     _uiState.update { state ->
@@ -1398,7 +1425,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             cached.info.isReleaseAlert, dismissedNextUp, cachedHasActiveProgress)
                 }
                 val finalNextUpItems = allNextUpItems + retainedFromCache
-                val normalItems = applyContinueWatchingEnrichmentOverlay(
+                val rawNormalItems = applyContinueWatchingEnrichmentOverlay(
                     mergeContinueWatchingItems(
                         inProgressItems = inProgressOnly,
                         nextUpItems = finalNextUpItems.map { nextUp ->
@@ -1422,6 +1449,13 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                         siblingsMap = cwLastShowIdSiblings
                     )
                 )
+                val normalItems = if (isPornSafe) {
+                    rawNormalItems.filterNot {
+                        com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultSourceIndex)
+                    }
+                } else {
+                    rawNormalItems
+                }
                 val (normalMain, normalUpcoming) = splitUpcomingItems(normalItems, continueWatchingSortMode, snapshot.separateNextUpRow, cwLastShowIdSiblings)
 
                 _uiState.update { state ->
@@ -2264,11 +2298,19 @@ private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
     }
 
     _uiState.update { state ->
-        val mergedEnrichedItems = mergeConcurrentContinueWatchingEnrichment(
+        val rawMergedEnrichedItems = mergeConcurrentContinueWatchingEnrichment(
             currentItems = state.continueWatchingItems + state.upcomingItems,
             originalItems = finalItems,
             enrichedItems = enrichedItems
         )
+        val mergedEnrichedItems = if (pornSafeModeEnabled) {
+            val adultIndex = com.nuvio.tv.core.util.PornSafeFilter.buildAdultSourceIndex(addonsCache)
+            rawMergedEnrichedItems.filterNot {
+                com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultIndex)
+            }
+        } else {
+            rawMergedEnrichedItems
+        }
         val sortedMergedItems = sortContinueWatchingItems(
             mergedEnrichedItems,
             continueWatchingSortMode

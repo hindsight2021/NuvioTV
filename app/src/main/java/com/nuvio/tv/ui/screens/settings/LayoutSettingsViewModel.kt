@@ -83,6 +83,8 @@ data class LayoutSettingsUiState(
     val trailer4kEnabled: Boolean = true,
     val preferExternalMetaAddonDetail: Boolean = false,
     val hideUnreleasedContent: Boolean = false,
+    val pornSafeMode: Boolean = false,
+    val pauseEasterEggsEnabled: Boolean = true,
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
@@ -162,6 +164,8 @@ sealed class LayoutSettingsEvent {
     data class SetTrailer4kEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetPreferExternalMetaAddonDetail(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetHideUnreleasedContent(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetPornSafeMode(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetPauseEasterEggsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowFullReleaseDate(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetNextUpFromFurthestEpisode(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowUnairedNextUp(val enabled: Boolean) : LayoutSettingsEvent()
@@ -429,6 +433,16 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.pornSafeMode.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(pornSafeMode = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.pauseEasterEggsEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(pauseEasterEggsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.showFullReleaseDate.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(showFullReleaseDate = enabled) }
             }
@@ -556,6 +570,8 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetTrailer4kEnabled -> setTrailer4kEnabled(event.enabled)
             is LayoutSettingsEvent.SetPreferExternalMetaAddonDetail -> setPreferExternalMetaAddonDetail(event.enabled)
             is LayoutSettingsEvent.SetHideUnreleasedContent -> setHideUnreleasedContent(event.enabled)
+            is LayoutSettingsEvent.SetPornSafeMode -> setPornSafeMode(event.enabled)
+            is LayoutSettingsEvent.SetPauseEasterEggsEnabled -> setPauseEasterEggsEnabled(event.enabled)
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
             is LayoutSettingsEvent.SetShowUnairedNextUp -> setShowUnairedNextUp(event.enabled)
@@ -967,6 +983,20 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.setHideUnreleasedContent(enabled)
             homeCatalogSettingsSyncService.triggerPush()
+        }
+    }
+
+    private fun setPornSafeMode(enabled: Boolean) {
+        if (_uiState.value.pornSafeMode == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setPornSafeMode(enabled)
+        }
+    }
+
+    private fun setPauseEasterEggsEnabled(enabled: Boolean) {
+        if (_uiState.value.pauseEasterEggsEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setPauseEasterEggsEnabled(enabled)
         }
     }
 

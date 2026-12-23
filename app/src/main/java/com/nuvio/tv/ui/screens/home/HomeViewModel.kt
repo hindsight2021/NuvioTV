@@ -232,6 +232,8 @@ class HomeViewModel @Inject constructor(
     internal val catalogItemKeyIndex = mutableMapOf<String, MutableSet<String>>()
     internal val catalogOrder = mutableListOf<String>()
     internal var addonsCache: List<Addon> = emptyList()
+    @Volatile
+    internal var pornSafeModeEnabled: Boolean = false
     internal var collectionsCache: List<Collection> = emptyList()
     internal var homeCatalogOrderKeys: List<String> = emptyList()
     internal var disabledHomeCatalogKeys: Set<String> = emptySet()
@@ -657,6 +659,39 @@ class HomeViewModel @Inject constructor(
                     clearAllCwInMemoryCaches()
                 }
         }
+        viewModelScope.launch {
+            var initial = true
+            layoutPreferenceDataStore.pornSafeMode
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    pornSafeModeEnabled = enabled
+                    if (enabled) {
+                        val adultIndex = com.nuvio.tv.core.util.PornSafeFilter.buildAdultSourceIndex(addonsCache)
+                        _uiState.update { state ->
+                            val filteredMain = state.continueWatchingItems.filterNot {
+                                com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultIndex)
+                            }
+                            val filteredUpcoming = state.upcomingItems.filterNot {
+                                com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultIndex)
+                            }
+                            if (filteredMain == state.continueWatchingItems && filteredUpcoming == state.upcomingItems) {
+                                state
+                            } else {
+                                state.copy(
+                                    continueWatchingItems = filteredMain,
+                                    upcomingItems = filteredUpcoming
+                                )
+                            }
+                        }
+                    }
+                    if (initial) {
+                        initial = false
+                        return@collect
+                    }
+                    clearAllCwInMemoryCaches()
+                    cwPipelineRefreshTrigger.value++
+                }
+        }
     }
 
     fun requestTrailerPreview(item: MetaPreview) = requestTrailerPreviewPipeline(item)
@@ -874,6 +909,17 @@ class HomeViewModel @Inject constructor(
             val isSeparateNextUpRow = runCatching { layoutPreferenceDataStore.separateNextUpRow.value }.getOrDefault(separateNextUpRow)
             val sortMode = runCatching { layoutPreferenceDataStore.continueWatchingSortMode.value }.getOrDefault(continueWatchingSortMode)
             val dismissedNextUp = runCatching { kotlinx.coroutines.withTimeoutOrNull(100L) { traktSettingsDataStore.dismissedNextUpKeys.first() } }.getOrNull() ?: emptySet()
+            val isPornSafe = runCatching { kotlinx.coroutines.withTimeoutOrNull(100L) { layoutPreferenceDataStore.pornSafeMode.first() } }.getOrNull() ?: pornSafeModeEnabled
+            val adultSourceIndex = if (isPornSafe) {
+                val addons = addonsCache.ifEmpty {
+                    runCatching { kotlinx.coroutines.withTimeoutOrNull(150L) { addonRepository.getInstalledAddons().first() } }
+                        .getOrNull()
+                        .orEmpty()
+                }
+                com.nuvio.tv.core.util.PornSafeFilter.buildAdultSourceIndex(addons)
+            } else {
+                com.nuvio.tv.core.util.PornSafeFilter.AdultSourceIndex.EMPTY
+            }
 
             separateNextUpRow = isSeparateNextUpRow
             continueWatchingSortMode = sortMode
@@ -905,6 +951,7 @@ class HomeViewModel @Inject constructor(
                         releaseInfo = cached.releaseInfo
                     )
                 }
+                .filterNot { isPornSafe && com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultSourceIndex) }
             val nextUpItems = cachedNextUp
                 .filter { !watchProgressRepository.isDroppedShow(it.contentId) }
                 .filter {
@@ -943,6 +990,7 @@ class HomeViewModel @Inject constructor(
                         )
                     )
                 }
+                .filterNot { isPornSafe && com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultSourceIndex) }
 
             val (mainItems, upcomingOnly) = if (isSeparateNextUpRow) {
                 val dedupedInProgress = deduplicateContinueWatchingItems(inProgressItems, cwLastShowIdSiblings)
