@@ -90,6 +90,7 @@ enum class RetroWeatherAlertSeverity {
 
 object RetroWeatherAlertPolicy {
     const val HOURLY_REPEAT_INTERVAL_MS = 3_600_000L
+    const val WATCH_REPEAT_INTERVAL_MS = 600_000L
 
     fun classifyAlert(rawText: String?, alertLevel: String? = null): RetroWeatherAlertSeverity {
         val text = rawText?.trim().orEmpty()
@@ -138,10 +139,15 @@ object RetroWeatherAlertPolicy {
         lastText: String?
     ): Boolean {
         if (severity == RetroWeatherAlertSeverity.NONE || normalizedText.isBlank()) return false
+        if (severity == RetroWeatherAlertSeverity.WARNING) return true
         if (lastShownAtMs <= 0L) return true
         if (severity.ordinal > lastSeverity.ordinal) return true
         if (!normalizedText.equals(lastText, ignoreCase = true)) return true
-        return (nowMs - lastShownAtMs) >= HOURLY_REPEAT_INTERVAL_MS
+        val repeatInterval = when (severity) {
+            RetroWeatherAlertSeverity.WATCH -> WATCH_REPEAT_INTERVAL_MS
+            else -> HOURLY_REPEAT_INTERVAL_MS
+        }
+        return (nowMs - lastShownAtMs) >= repeatInterval
     }
 
     fun shouldPlayWarningSound(severity: RetroWeatherAlertSeverity): Boolean =
@@ -655,27 +661,36 @@ class RetroWeatherRepository @Inject constructor() {
 
     private fun fetchDirectEcccFrederictonAlert(force: Boolean): String? {
         val now = System.currentTimeMillis()
-        if (!force && (now - cachedEcccAlertAtMs) < 5 * 60_000L) {
+        if (!force && (now - cachedEcccAlertAtMs) < 60_000L) {
             return cachedEcccAlert
         }
         val req = Request.Builder()
-            .url("https://weather.gc.ca/rss/warning/nb-29_e.xml")
-            .header("Accept", "application/xml, text/xml")
+            .url("https://weather.gc.ca/rss/battleboard/nb12_e.xml")
+            .header("Accept", "application/atom+xml, application/xml, text/xml")
             .header("User-Agent", "NuvioTV/1.0")
             .build()
         val parsed = runCatching {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val xml = resp.body?.string() ?: return@use null
-                val titleRegex = Regex("<entry>.*?<title[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-                val matches = titleRegex.findAll(xml)
-                    .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").trim() }
-                    .filter { t ->
-                        t.isNotBlank() &&
-                            !t.contains("No watches or warnings in effect", ignoreCase = true)
+                val entryRegex = Regex("<entry>(.*?)</entry>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                val titleRegex = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                val summaryRegex = Regex("<summary[^>]*>(.*?)</summary>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+                val matches = entryRegex.findAll(xml)
+                    .mapNotNull { m ->
+                        val block = m.groupValues[1]
+                        val title = titleRegex.find(block)?.groupValues?.getOrNull(1)
+                            ?.replace(Regex("<[^>]+>"), "")?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                        if (title.isBlank() || title.contains("No watches or warnings in effect", ignoreCase = true)) {
+                            return@mapNotNull null
+                        }
+                        val summary = summaryRegex.find(block)?.groupValues?.getOrNull(1)
+                            ?.replace(Regex("<[^>]+>"), "")?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                        if (summary.isNotBlank()) "$title — $summary" else title
                     }
                     .toList()
-                matches.firstOrNull()
+                // Prefer highest severity entry (Warning > Watch > Statement)
+                matches.maxByOrNull { RetroWeatherAlertPolicy.classifyAlert(it).ordinal }
             }
         }.getOrNull()
         cachedEcccAlert = parsed

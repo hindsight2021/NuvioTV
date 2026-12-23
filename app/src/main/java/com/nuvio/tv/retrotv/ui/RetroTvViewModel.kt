@@ -728,11 +728,12 @@ class RetroTvViewModel @Inject constructor(
                             lastText = lastAlertText
                         )
                         if (shouldFire) {
+                            val isUpgradeOrNew = severity.ordinal > lastSeverity.ordinal || !raw.equals(lastAlertText, ignoreCase = true)
                             lastAlertText = raw
                             lastSeverity = severity
                             lastShownAtMs = nowMs
                             val isWarning = severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING
-                            if (com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.shouldPlayWarningSound(severity)) {
+                            if (isUpgradeOrNew && com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.shouldPlayWarningSound(severity)) {
                                 soundEngine?.playWeatherAlertTone()
                             }
                             val prefix = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.bannerPrefix(severity)
@@ -743,27 +744,39 @@ class RetroTvViewModel @Inject constructor(
                                     globalWeatherAlertSeverity = severity
                                 )
                             }
-                            delay(28_000L)
-                            _uiState.update {
-                                it.copy(
-                                    globalWeatherAlertText = null,
-                                    globalWeatherAlertSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
-                                )
+                            // Level 3 WARNING stays pinned continuously on every channel until ECCC removes it!
+                            // Level 2 WATCH repeats every 10 mins; Level 1 STATEMENT repeats once per hour.
+                            if (!isWarning) {
+                                delay(if (severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH) 26_000L else 24_000L)
+                                _uiState.update {
+                                    it.copy(
+                                        globalWeatherAlertText = null,
+                                        globalWeatherAlertSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
+                                    )
+                                }
                             }
                         }
                     } else {
                         lastAlertText = null
                         lastSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
                         lastShownAtMs = 0L
+                        _uiState.update {
+                            if (it.globalWeatherAlertText != null) {
+                                it.copy(
+                                    globalWeatherAlertText = null,
+                                    globalWeatherAlertIsWarning = false,
+                                    globalWeatherAlertSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
+                                )
+                            } else it
+                        }
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // ignore transient fetch failures
                 }
-                // Poll every 2 minutes so upgrades (Statement -> Watch -> Warning) fire immediately,
-                // while steady alerts repeat once per hour per RetroWeatherAlertPolicy.
-                delay(120_000L)
+                // Poll every 60s so upgrades (Statement -> Watch -> Warning) and Watch 10-min refreshes fire promptly.
+                delay(60_000L)
             }
         }
     }

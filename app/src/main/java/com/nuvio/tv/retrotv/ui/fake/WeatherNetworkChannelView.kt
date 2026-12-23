@@ -217,6 +217,54 @@ fun LiveWeatherNetworkView(
             }
         }
 
+        // 1B. PRIMARY FOCUS: Active Environment Canada nb12 Statement / Watch / Warning Callout
+        val ecccSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.classifyAlert(
+            data.weatherBrain.ecccAlert,
+            data.weatherBrain.alertLevel
+        )
+        if (ecccSeverity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) {
+            val alertBg = when (ecccSeverity) {
+                com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING -> listOf(Color(0xFF7F1D1D), Color(0xFFDC2626), Color(0xFF991B1B))
+                com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH -> listOf(Color(0xFF9A3412), Color(0xFFEA580C), Color(0xFF9A3412))
+                else -> listOf(Color(0xFF78350F), Color(0xFFD97706), Color(0xFF92400E))
+            }
+            val alertTag = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.bannerPrefix(ecccSeverity)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(alertBg))
+                    .border(1.5.dp, TwnGold)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(TwnGold)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = alertTag,
+                        color = Color(0xFF111827),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp
+                    )
+                }
+                Text(
+                    text = data.weatherBrain.ecccAlert,
+                    color = Color.White,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
         // 2. Slide Indicator Bar (5 Full-Screen 1997 Broadcast Segments)
         val slideTitles = listOf("DOPPLER RADAR", "CURRENT CONDITIONS", "5-DAY FORECAST", "24-72H SNOW & STORM", "INDOOR CLIMATE")
         Row(

@@ -1,10 +1,10 @@
 package com.nuvio.tv.retrotv.ui.fake
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.content.Context
+import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.nuvio.tv.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,66 +115,22 @@ private suspend fun fetchFitnessSnapshot(): FitnessSnapshot = withContext(Dispat
 }
 
 /**
- * Plays an energetic 1988 Canadian TV BodyBreak synth-brass intro jingle (~4.5s)
+ * Plays the REAL first 10 seconds of the BodyBreak theme song (bundled in R.raw.bodybreak_intro)
  * before the 80s announcer delivers Chris & Mike's live health and fitness rundown!
  */
-private suspend fun playBodyBreak80sThemeJingle() = withContext(Dispatchers.IO) {
+private suspend fun playRealBodyBreakIntro(context: Context) = withContext(Dispatchers.IO) {
     runCatching {
-        val sampleRate = 22050
-        // Upbeat 80s Canadian TV fitness fanfare notes (Hz, durationSec)
-        val notes = listOf(
-            523.25 to 0.16, 659.25 to 0.16, 783.99 to 0.22, 1046.50 to 0.32,
-            0.0 to 0.08,
-            880.00 to 0.16, 783.99 to 0.16, 659.25 to 0.22, 783.99 to 0.36,
-            0.0 to 0.08,
-            587.33 to 0.16, 739.99 to 0.16, 880.00 to 0.22, 1174.66 to 0.30,
-            1046.50 to 0.16, 987.77 to 0.16, 1046.50 to 0.55
-        )
-        val totalSamples = notes.sumOf { (sampleRate * it.second).toInt() }
-        val pcm = ShortArray(totalSamples)
-        var cursor = 0
-        for ((freq, dur) in notes) {
-            val count = (sampleRate * dur).toInt()
-            for (i in 0 until count) {
-                if (cursor >= totalSamples) break
-                val t = i.toDouble() / sampleRate.toDouble()
-                val env = when {
-                    i < 300 -> i / 300.0
-                    i > count - 600 -> ((count - i).coerceAtLeast(0)) / 600.0
-                    else -> 1.0
-                }
-                val sample = if (freq > 0.0) {
-                    // 80s FM brass-synth harmonic stack + octave bass punch
-                    val lead = sin(2.0 * PI * freq * t) * 0.55 +
-                        sin(2.0 * PI * freq * 2.0 * t) * 0.25 +
-                        sin(2.0 * PI * freq * 3.0 * t) * 0.10
-                    val bass = sin(2.0 * PI * (freq * 0.5) * t) * 0.28
-                    ((lead + bass) * env * 6200.0).toInt().coerceIn(-32767, 32767)
-                } else 0
-                pcm[cursor++] = sample.toShort()
+        val mp = MediaPlayer.create(context.applicationContext, R.raw.bodybreak_intro) ?: return@runCatching
+        try {
+            mp.start()
+            val durMs = mp.duration.toLong().coerceIn(8_000L, 11_000L)
+            delay(durMs + 120L)
+        } finally {
+            runCatching {
+                if (mp.isPlaying) mp.stop()
+                mp.release()
             }
         }
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(pcm.size * 2)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
-        track.write(pcm, 0, pcm.size)
-        track.play()
-        delay(((totalSamples.toLong() * 1000L) / sampleRate) + 150L)
-        runCatching { track.stop(); track.release() }
     }
 }
 
@@ -229,7 +185,7 @@ fun Fitness90sChannelView(modifier: Modifier = Modifier) {
         if (!ttsReady || hasAnnounced) return@LaunchedEffect
         hasAnnounced = true
         themePlaying = true
-        playBodyBreak80sThemeJingle()
+        playRealBodyBreakIntro(context)
         themePlaying = false
 
         val chris = data.chris

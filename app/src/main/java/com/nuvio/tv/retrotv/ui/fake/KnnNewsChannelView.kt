@@ -100,6 +100,7 @@ fun KnnNewsChannelView(
     var measuredTurn by remember { mutableStateOf<RetroKnnRundownTurn?>(null) }
     var animTimeSec by remember { mutableFloatStateOf(0f) }
     var isTtsSpeaking by remember { mutableStateOf(false) }
+    var ttsWordPulseAtMs by remember { mutableStateOf(0L) }
     var ttsReady by remember { mutableStateOf(false) }
 
     val latestNews by rememberUpdatedState(news)
@@ -125,7 +126,13 @@ fun KnnNewsChannelView(
                 engine?.setSpeechRate(0.96f)
                 engine?.setPitch(0.94f)
                 engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) { isTtsSpeaking = true }
+                    override fun onStart(utteranceId: String?) {
+                        isTtsSpeaking = true
+                        ttsWordPulseAtMs = System.currentTimeMillis()
+                    }
+                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                        ttsWordPulseAtMs = System.currentTimeMillis()
+                    }
                     override fun onDone(utteranceId: String?) { isTtsSpeaking = false }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) { isTtsSpeaking = false }
@@ -193,15 +200,27 @@ fun KnnNewsChannelView(
 
     val safeStoryIdx = if (topStories.isEmpty()) 0 else storyIdx % topStories.size
     val activeStory = topStories.getOrNull(safeStoryIdx)
-    val anchorSpeaking = isHostSpeaking || isTtsSpeaking
+    val ttsActivelySpeakingWord = isTtsSpeaking && (System.currentTimeMillis() - ttsWordPulseAtMs) < 420L
+    val anchorSpeaking = isHostSpeaking || ttsActivelySpeakingWord
 
     // Speak each Top 5 story via Android TTS when bridge audio narration is not playing
     LaunchedEffect(safeStoryIdx, activeStory?.headline, ttsReady, isHostSpeaking) {
         if (!ttsReady || isHostSpeaking || activeStory == null) return@LaunchedEffect
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val greeting = when (hour) {
+            in 5..11 -> "Good morning."
+            in 12..16 -> "Good afternoon."
+            else -> "Good evening."
+        }
+        val periodWord = when (hour) {
+            in 5..11 -> "this morning"
+            in 12..16 -> "this afternoon"
+            else -> "tonight"
+        }
         val lead = when (safeStoryIdx) {
-            0 -> "Good evening. Here is our top story this hour."
+            0 -> "$greeting Here is our top story this hour."
             1 -> "Next in our top five stories."
-            2 -> "Also making headlines tonight."
+            2 -> "Also making headlines $periodWord."
             3 -> "Turning now to our fourth story."
             else -> "And rounding out our top five stories this hour."
         }
@@ -858,11 +877,16 @@ private fun GraphicNovelCbcStudioCanvas(
             }
             drawPath(nosePath, Color(0xFF7C4A2D), style = Stroke(2.6f, cap = StrokeCap.Round))
 
-            // Animated Lip-Sync Mouth (4 natural broadcast visemes)
+            // Speech-synchronized Lip-Sync Mouth (closes cleanly on pauses, synced to TTS word cadence)
             val mouthY = headCy + headR * 0.54f
-            val mouthOpen = if (isSpeaking) {
-                val wave = abs(sin(timeSec * 13.5f) * 0.65f + sin(timeSec * 7.3f) * 0.35f)
-                (wave * headR * 0.18f).coerceIn(headR * 0.03f, headR * 0.18f)
+            val wordGate = if (isSpeaking) {
+                // Natural speech phrase/pause cadence so mouth closes between sentences & breaths
+                val phraseGate = sin(timeSec * 2.4f) > -0.45f
+                if (phraseGate) 1f else 0.08f
+            } else 0f
+            val mouthOpen = if (isSpeaking && wordGate > 0.1f) {
+                val wave = abs(sin(timeSec * 12.2f) * 0.62f + sin(timeSec * 6.8f) * 0.38f) * wordGate
+                (wave * headR * 0.17f).coerceIn(0f, headR * 0.17f)
             } else {
                 0f
             }
