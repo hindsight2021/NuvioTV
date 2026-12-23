@@ -378,6 +378,7 @@ fun RetroTvScreen(
                         weeklyEvents = uiState.weeklyEvents,
                         financeSnapshot = uiState.financeSnapshot,
                         knnNews = uiState.knnNews,
+                        marqueeShow = uiState.marqueeShow,
                         getNarrationPositionMs = viewModel::narrationPositionMs,
                         vacuumStatus = uiState.vacuumStatus,
                         vacuumCommandMessage = uiState.vacuumCommandMessage,

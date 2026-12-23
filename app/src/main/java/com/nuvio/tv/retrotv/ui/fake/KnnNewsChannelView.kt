@@ -114,7 +114,7 @@ fun KnnNewsChannelView(
     val narrationRevision = news?.narrationRevision ?: ""
     val newsDateKey = news?.dateKey ?: ""
     val topStories = remember(news?.stories) {
-        news?.stories.orEmpty().take(5)
+        news?.stories.orEmpty()
     }
 
     // Local Canadian-English TTS fallback so the anchor actually speaks through all Top 5 stories
@@ -178,7 +178,7 @@ fun KnnNewsChannelView(
         while (true) {
             clockText = fmt.format(Date())
             val currentNews = latestNews
-            val currentStories = currentNews?.stories.orEmpty().take(5)
+            val currentStories = currentNews?.stories.orEmpty()
             val currentRundown = currentNews?.rundown.orEmpty()
             val posMs = latestGetNarrationPositionMs()
             if (posMs != null && currentRundown.isNotEmpty()) {
@@ -328,20 +328,14 @@ fun KnnNewsChannelView(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            // Layer A: Pixel-Locked 3-Frame Painterly CBC Studio Anchors (Graham <-> Nadine smooth camera cut!)
+            // Layer A: Pixel-Locked 5-Frame Painterly CBC Studio Anchors (Blink + Smile + Lip-Sync!)
             val isFemaleAnchor = activeAnchorName.contains("Nadine", ignoreCase = true) ||
                 measuredTurn?.anchor?.contains("Nadine", ignoreCase = true) == true
-            val visemeIdx = if (anchorSpeaking) {
-                val phrasePause = sin(animTimeSec * 2.4f) < -0.68f
-                if (phrasePause) 0 else {
-                    val syll = abs(sin(animTimeSec * 11.2f) * 0.65f + sin(animTimeSec * 6.3f) * 0.35f)
-                    when {
-                        syll > 0.62f -> 2
-                        syll > 0.24f -> 1
-                        else -> 0
-                    }
-                }
-            } else 0
+            val anchorPose = if (measuredTurn?.mood == "smile" || !anchorSpeaking) {
+                StudioHostPose.SMILE
+            } else {
+                StudioHostPose.NEUTRAL
+            }
             Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = isFemaleAnchor,
@@ -349,23 +343,10 @@ fun KnnNewsChannelView(
                     label = "cbcAnchorCameraCut",
                     modifier = Modifier.fillMaxSize()
                 ) { female ->
-                    val frameRes = if (female) {
-                        when (visemeIdx) {
-                            2 -> R.drawable.knn_anchor_nadine_open
-                            1 -> R.drawable.knn_anchor_nadine_mid
-                            else -> R.drawable.knn_anchor_nadine_closed
-                        }
-                    } else {
-                        when (visemeIdx) {
-                            2 -> R.drawable.knn_anchor_graham_open
-                            1 -> R.drawable.knn_anchor_graham_mid
-                            else -> R.drawable.knn_anchor_graham_closed
-                        }
-                    }
-                    Image(
-                        painter = painterResource(frameRes),
-                        contentDescription = if (female) "Nadine Arsenault" else "Graham MacAllister",
-                        contentScale = ContentScale.Crop,
+                    AnimatedStudioHostStage(
+                        host = if (female) StudioHostId.NADINE else StudioHostId.GRAHAM,
+                        isActivelySpeaking = anchorSpeaking,
+                        pose = anchorPose,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -609,6 +590,25 @@ fun KnnNewsChannelView(
                     fontWeight = FontWeight.Black,
                     fontSize = 10.sp
                 )
+            }
+            val btc = news?.btcTicker
+            if (btc != null && btc.usd > 0.0) {
+                val up = btc.change24h >= 0.0
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .background(Color(0xFF0F172A))
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "₿ $${String.format(Locale.US, "%,.0f", btc.usd)} ${if (up) "▲" else "▼"}${String.format(Locale.US, "%.1f", abs(btc.change24h))}%",
+                        color = if (up) Color(0xFF4ADE80) else Color(0xFFF87171),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp
+                    )
+                }
             }
             Text(
                 text = "  $ticker   ◆   $ticker  ",

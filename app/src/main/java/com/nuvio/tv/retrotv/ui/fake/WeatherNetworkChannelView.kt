@@ -2,9 +2,11 @@ package com.nuvio.tv.retrotv.ui.fake
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,29 +14,28 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -43,1108 +44,552 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy
+import com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity
+import com.nuvio.tv.retrotv.weather.RetroWeatherRundownTurn
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.roundToInt
 
-private val TwnNavyTop = Color(0xFF00247D)
-private val TwnNavyMid = Color(0xFF0047B3)
-private val TwnNavyBottom = Color(0xFF00164F)
-private val TwnCardBg = Color(0xCC031446)
-private val TwnBorder = Color(0xFF38BDF8)
-private val TwnGold = Color(0xFFFFD54F)
-private val TwnCyan = Color(0xFF00E5FF)
+private val TwnGold = Color(0xFFFFE047)
+private val TwnCyan = Color(0xFF38BDF8)
 private val TwnGreen = Color(0xFF39FF14)
 
+private fun wxGlyph(code: String): String {
+    val c = code.lowercase(Locale.US)
+    return when {
+        c.contains("snow") -> "❄️"
+        c.contains("lightning") -> "⛈️"
+        c.contains("rain") || c.contains("pour") -> "🌧️"
+        c.contains("sun") || c.contains("clear") -> "☀️"
+        c.contains("partly") -> "⛅"
+        c.contains("wind") -> "💨"
+        else -> "☁️"
+    }
+}
+
+private fun windAngleDeg(dir: String): Float = when (dir.uppercase(Locale.US)) {
+    "N" -> 180f; "NNE" -> 202f; "NE" -> 225f; "ENE" -> 247f
+    "E" -> 270f; "ESE" -> 292f; "SE" -> 315f; "SSE" -> 337f
+    "S" -> 0f; "SSW" -> 22f; "SW" -> 45f; "WSW" -> 67f
+    "W" -> 90f; "WNW" -> 112f; "NW" -> 135f; "NNW" -> 157f
+    else -> 135f
+}
+
 /**
- * CH 02: Authentic 1990s Canadian "The Weather Network" (TWN '94) Live Broadcast.
- * Powered in real time by Home Assistant (AcuRite Atlas backyard station, Environment Canada
- * Fredericton forecast, KCR Weather Brain ML storm risk, Indoor multi-zone climate, live
- * Environment Canada Doppler radar GIF, and Canadian meteorologist voicecast).
+ * CH 02: The Weather Network — Live Animated Show hosted by Stormy McDaniels (Scottish Presenter).
+ * Features 5 pixel-locked painted studio frames (blink, lip-sync, pointing at the curved radar &
+ * Maritimes temperature map wall), smooth studio slide transitions, live ECCC Doppler radar,
+ * 24-72h snowfall totals, KCR Weather Brain, Canadian weather news, and continuous broadcast loop!
  */
 @Composable
 fun LiveWeatherNetworkView(
     weather: RetroLiveWeather?,
     isHostSpeaking: Boolean,
     isHoliday: Boolean,
+    getNarrationPositionMs: () -> Long? = { null },
     modifier: Modifier = Modifier
 ) {
     val data = weather ?: remember { RetroLiveWeather() }
-    var slideIndex by remember { mutableIntStateOf(0) }
-    var segmentIndex by remember { mutableIntStateOf(0) }
-    var tickerIndex by remember { mutableIntStateOf(0) }
-    var radarSweepDeg by remember { mutableFloatStateOf(0f) }
-    var vuTick by remember { mutableIntStateOf(0) }
-    var clock by remember { mutableStateOf("") }
-    var radarLoadFailed by remember { mutableStateOf(false) }
-    // Reset radar failure state whenever the radar URL changes so a recovered feed re-renders.
-    val radarUrlKey = data.radarFrederictonUrl
-    LaunchedEffect(radarUrlKey) {
-        radarLoadFailed = false
-    }
+    val latestWeather by rememberUpdatedState(data)
+    val latestPos by rememberUpdatedState(getNarrationPositionMs)
 
-    // Rotate 5 clean 1997 Pelmorex TWN broadcast slides every 11 seconds (starting on HUGE Radar & Current!)
+    var clock by remember { mutableStateOf("") }
+    var activeTurn by remember { mutableStateOf<RetroWeatherRundownTurn?>(null) }
+    var inIntro by remember { mutableStateOf(false) }
+    var fallbackIdx by remember { mutableIntStateOf(0) }
+
+    val slides = listOf("current", "radar", "map", "forecast", "news", "indoor")
+
     LaunchedEffect(Unit) {
-        val fmt = SimpleDateFormat("EEE MMM d  h:mm:ss a", Locale.US)
-        var seconds = 0
+        val fmt = SimpleDateFormat("EEE MMM d  •  h:mm:ss a", Locale.US)
+        var ticks = 0
         while (true) {
             clock = fmt.format(Date()).uppercase(Locale.US)
-            if (seconds > 0 && seconds % 11 == 0) {
-                slideIndex = (slideIndex + 1) % 5
+            val rd = latestWeather.rundown
+            val posMs = latestPos()
+            if (posMs != null && rd.isNotEmpty()) {
+                inIntro = posMs < rd.first().startMs
+                activeTurn = rd.firstOrNull { posMs >= it.startMs && posMs < it.endMs }
+            } else {
+                inIntro = false
+                activeTurn = null
+                if (ticks > 0 && ticks % 40 == 0) {
+                    fallbackIdx = (fallbackIdx + 1) % slides.size
+                }
             }
-            if (seconds > 0 && seconds % 9 == 0 && data.hostSegments.isNotEmpty()) {
-                segmentIndex = (segmentIndex + 1) % data.hostSegments.size
-            }
-            if (seconds > 0 && seconds % 6 == 0 && data.tickerItems.isNotEmpty()) {
-                tickerIndex = (tickerIndex + 1) % data.tickerItems.size
-            }
-            delay(1000L)
-            seconds++
+            delay(250L)
+            ticks++
         }
     }
 
-    // Smooth radar sweep & host audio VU animation (~20fps)
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (last == 0L || now - last >= 50_000_000L) {
-                    last = now
-                    radarSweepDeg = (radarSweepDeg + 3.2f) % 360f
-                    vuTick = (vuTick + 1) and 0x7FFFFFFF
-                }
-            }
-        }
+    val isActivelySpeaking = isHostSpeaking && !inIntro && (activeTurn != null || data.rundown.isEmpty())
+    val isPointing = activeTurn?.action == "point_radar" || activeTurn?.action == "point_map"
+    val rawSlide = activeTurn?.slide?.lowercase(Locale.US) ?: slides[fallbackIdx]
+    val activeSlide = when (rawSlide) {
+        "radar", "map", "forecast", "news", "indoor" -> rawSlide
+        else -> "current"
     }
 
-    Column(
-        modifier = modifier.background(
-            Brush.verticalGradient(listOf(Color(0xFF001D66), Color(0xFF003B99), Color(0xFF001440)))
-        )
-    ) {
-        // 1. Authentic 1997 Pelmorex Canadian "The Weather Network" Broadcast Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF002673), Color(0xFF0047B3), Color(0xFF002673))
-                    )
-                )
-                .border(1.5.dp, TwnGold)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Custom 1997 Pelmorex TWN Sun/Cloud Globe Vector Logo
-                Canvas(modifier = Modifier.size(34.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    // Deep blue broadcast disc
-                    drawCircle(Color(0xFF001A57), radius = w * 0.48f, center = Offset(w * 0.5f, h * 0.5f))
-                    drawCircle(TwnGold, radius = w * 0.48f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(2.5f))
-                    // Golden sun behind cloud
-                    drawCircle(Color(0xFFFFD54F), radius = w * 0.22f, center = Offset(w * 0.62f, h * 0.36f))
-                    // Crisp white 90s weather cloud
-                    drawCircle(Color.White, radius = w * 0.17f, center = Offset(w * 0.36f, h * 0.56f))
-                    drawCircle(Color.White, radius = w * 0.20f, center = Offset(w * 0.54f, h * 0.54f))
-                    drawCircle(Color.White, radius = w * 0.15f, center = Offset(w * 0.70f, h * 0.58f))
-                    drawRect(Color.White, topLeft = Offset(w * 0.34f, h * 0.56f), size = Size(w * 0.38f, h * 0.16f))
-                }
-
-                Column {
-                    Text(
-                        text = "THE WEATHER NETWORK",
-                        color = TwnGold,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 16.sp,
-                        letterSpacing = 1.2.sp
-                    )
-                    Text(
-                        text = if (data.live) {
-                            if (isHoliday) "FREDERICTON & KINGSCLEAR, NB • WINTER EDITION" else "FREDERICTON & KINGSCLEAR, NB • LOCAL ON THE 8s"
-                        } else {
-                            "CANADIAN LOCAL FORECAST • 24/7 CABLE"
-                        },
-                        color = Color(0xFFBAE6FD),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
-                    )
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Live ON AIR indicator
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (data.live) Color(0xFFB71C1C) else Color(0xFF37474F))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (vuTick % 16 < 10) Color(0xFFFF5252) else Color(0x55FF5252))
-                    )
-                    Text(
-                        text = if (data.live) "LIVE" else "STANDBY",
-                        color = Color.White,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 10.sp
-                    )
-                }
-
-                Text(
-                    text = clock,
-                    color = TwnGold,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
-                )
-            }
-        }
-
-        // 1B. PRIMARY FOCUS: Active Environment Canada nb12 Statement / Watch / Warning Callout
-        val ecccSeverity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.classifyAlert(
-            data.weatherBrain.ecccAlert,
-            data.weatherBrain.alertLevel
-        )
-        if (ecccSeverity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) {
-            val alertBg = when (ecccSeverity) {
-                com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING -> listOf(Color(0xFF7F1D1D), Color(0xFFDC2626), Color(0xFF991B1B))
-                com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH -> listOf(Color(0xFF9A3412), Color(0xFFEA580C), Color(0xFF9A3412))
-                else -> listOf(Color(0xFF78350F), Color(0xFFD97706), Color(0xFF92400E))
-            }
-            val alertTag = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.bannerPrefix(ecccSeverity)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.horizontalGradient(alertBg))
-                    .border(1.5.dp, TwnGold)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(TwnGold)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = alertTag,
-                        color = Color(0xFF111827),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 10.sp
-                    )
-                }
-                Text(
-                    text = data.weatherBrain.ecccAlert,
-                    color = Color.White,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // 2. Slide Indicator Bar (5 Full-Screen 1997 Broadcast Segments)
-        val slideTitles = listOf("DOPPLER RADAR", "CURRENT CONDITIONS", "5-DAY FORECAST", "24-72H SNOW & STORM", "INDOOR CLIMATE")
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xCC000E33))
-                .padding(horizontal = 14.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            slideTitles.forEachIndexed { idx, label ->
-                val active = idx == slideIndex
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (active) TwnGold else Color(0x28FFFFFF))
-                        .padding(horizontal = 9.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) Color(0xFF001447) else Color(0xFFB3D1FF),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 10.sp
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "PELMOREX '97",
-                color = TwnCyan,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp
-            )
-        }
-
-        // 3. Main Broadcast Studio Area: FULL-SCREEN HUGE RADAR on Slide 0, or Clean Data + Host on Slides 1-4
-        if (slideIndex == 0) {
-            // HUGE 75%-SCREEN LIVE FREDERICTON DOPPLER RADAR SLIDE!
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(3f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF000C24))
-                        .border(2.dp, TwnGold, RoundedCornerShape(6.dp))
-                ) {
-                    val radarUrl = data.radarFrederictonUrl
-                    if (!radarUrl.isNullOrBlank() && !radarLoadFailed) {
-                        AsyncImage(
-                            model = radarUrl,
-                            contentDescription = "Fredericton Live Doppler Radar",
-                            contentScale = ContentScale.Crop,
-                            onError = { radarLoadFailed = true },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    // Crisp 1997 CRT Doppler Range Rings & Sweep Overlay
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val cx = w / 2f
-                        val cy = h / 2f
-                        val r = minOf(w, h) * 0.45f
-                        val gridAlpha = if (!radarUrl.isNullOrBlank() && !radarLoadFailed) 0.28f else 0.48f
-                        val gridColor = TwnGreen.copy(alpha = gridAlpha)
-                        for (i in 1..4) {
-                            drawCircle(gridColor, r * i / 4f, Offset(cx, cy), style = Stroke(1.5f))
-                        }
-                        drawLine(gridColor, Offset(cx - r, cy), Offset(cx + r, cy), 1.5f)
-                        drawLine(gridColor, Offset(cx, cy - r), Offset(cx, cy + r), 1.5f)
-
-                        val rad = radarSweepDeg * (PI / 180.0)
-                        drawLine(
-                            color = TwnGreen.copy(alpha = 0.75f),
-                            start = Offset(cx, cy),
-                            end = Offset(cx + (cos(rad) * r).toFloat(), cy + (sin(rad) * r).toFloat()),
-                            strokeWidth = 2.5f
-                        )
-                        drawCircle(TwnGold, 4.5f, Offset(cx, cy))
-                    }
-
-                    // Top-Left Radar Badge
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xDD001233))
-                            .border(1.dp, TwnGreen, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "ENVIRONMENT CANADA DOPPLER • FREDERICTON (CASCM)",
-                            color = TwnGreen,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 11.sp
-                        )
-                    }
-
-                    // Bottom-Left Precipitation Intensity Legend
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xDD001233))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("PRECIP:", color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 9.sp)
-                        listOf(
-                            Color(0xFF38BDF8) to "LIGHT",
-                            Color(0xFF22C55E) to "MOD",
-                            Color(0xFFFACC15) to "HEAVY",
-                            Color(0xFFEF4444) to "STORM"
-                        ).forEach { (col, lbl) ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Box(Modifier.size(8.dp).background(col))
-                                Text(lbl, color = Color(0xFFE2E8F0), fontFamily = FontFamily.Monospace, fontSize = 9.sp)
-                            }
-                        }
-                    }
-                }
-
-                // Right 25% Live Conditions Summary Strip beside Radar
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(TwnCardBg)
-                        .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("RIGHT NOW", color = TwnCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
-                        Text(
-                            text = "${data.outdoor.tempC?.let { "%.0f".format(it) } ?: "--"}°C",
-                            color = TwnGold,
-                            fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 44.sp
-                        )
-                        Text(
-                            text = data.outdoor.condition.uppercase(Locale.US),
-                            color = Color.White,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            maxLines = 2
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("FEELS: ${data.outdoor.feelsLikeC?.let { "%.0f°C".format(it) } ?: "--"}", color = Color(0xFFE0F2FE), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                        Text("WIND: ${data.outdoor.windKmh?.let { "%.0f km/h".format(it) } ?: "--"} ${data.outdoor.windDir}", color = Color(0xFFE0F2FE), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                        Text("HUMIDITY: ${data.outdoor.humidityPct ?: "--"}%", color = Color(0xFFE0F2FE), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                        Text("PRESSURE: ${data.outdoor.pressureHpa?.let { "${it.toInt()} hPa" } ?: "--"}", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    }
-
-                    Text(
-                        text = data.hostSegments.getOrElse(segmentIndex) { data.hostName }.take(95),
-                        color = Color(0xFFBAE6FD),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        } else {
-            // Slides 1..4: Clean 1997 TWN Data Layout + Host Desk
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // LEFT PANEL: Rotating Live Data Slides (66%)
-                Box(
-                    modifier = Modifier
-                        .weight(1.9f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(TwnCardBg)
-                        .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
-                        .padding(14.dp)
-                ) {
-                    when (slideIndex) {
-                        1 -> CurrentConditionsSlide(data = data)
-                        2 -> FiveDayForecastSlide(data = data)
-                        3 -> WeatherBrainSlide(data = data)
-                        else -> IndoorClimateSlide(data = data)
-                    }
-                }
-
-                // RIGHT PANEL: Live Environment Canada Radar + Canadian Host Desk (34%)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Top: LIVE DOPPLER RADAR
-                    Box(
-                        modifier = Modifier
-                            .weight(1.25f)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF000D24))
-                            .border(1.5.dp, TwnBorder, RoundedCornerShape(6.dp))
-                    ) {
-                        val radarUrl = data.radarFrederictonUrl
-                        if (!radarUrl.isNullOrBlank() && !radarLoadFailed) {
-                            AsyncImage(
-                                model = radarUrl,
-                                contentDescription = "Fredericton Live Radar",
-                                contentScale = ContentScale.Crop,
-                                onError = { radarLoadFailed = true },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        // Subtle retro CRT radar grid + sweep line overlay (full fallback if offline!)
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val w = size.width
-                            val h = size.height
-                            val cx = w / 2f
-                            val cy = h / 2f
-                            val r = minOf(w, h) * 0.44f
-                            val gridAlpha = if (!radarUrl.isNullOrBlank() && !radarLoadFailed) 0.24f else 0.42f
-                            val gridColor = TwnGreen.copy(alpha = gridAlpha)
-                            for (i in 1..3) {
-                                drawCircle(gridColor, r * i / 3f, Offset(cx, cy), style = Stroke(1f))
-                            }
-                            drawLine(gridColor, Offset(cx - r, cy), Offset(cx + r, cy), 1f)
-                            drawLine(gridColor, Offset(cx, cy - r), Offset(cx, cy + r), 1f)
-
-                            val rad = radarSweepDeg * (PI / 180.0)
-                            drawLine(
-                                color = TwnGreen.copy(alpha = 0.65f),
-                                start = Offset(cx, cy),
-                                end = Offset(cx + (cos(rad) * r).toFloat(), cy + (sin(rad) * r).toFloat()),
-                                strokeWidth = 2f
-                            )
-                            drawCircle(Color(0xFFFFD54F), 3.5f, Offset(cx, cy))
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Color(0xBB001233))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "LIVE DOPPLER • FREDERICTON",
-                                color = TwnGreen,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp
-                            )
-                        }
-                    }
-
-                    // Bottom: LIVE 1990s METEOROLOGIST STUDIO INSET + TELEPROMPTER
-                Column(
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            Brush.verticalGradient(listOf(Color(0xFF0A1D4D), Color(0xFF050E26)))
-                        )
-                        .border(1.5.dp, if (isHostSpeaking) TwnGold else TwnBorder, RoundedCornerShape(6.dp))
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Retro Anchor Avatar Badge
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(Color(0xFF103783))
-                                    .border(1.dp, TwnGold, RoundedCornerShape(5.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val w = size.width
-                                    val h = size.height
-                                    // Studio anchor head & 90s blazer/tie silhouette
-                                    drawCircle(Color(0xFFF3C6A5), radius = w * 0.21f, center = Offset(w * 0.5f, h * 0.34f))
-                                    drawRect(Color(0xFF1A237E), topLeft = Offset(w * 0.16f, h * 0.58f), size = Size(w * 0.68f, h * 0.42f))
-                                    drawRect(Color(0xFFE53935), topLeft = Offset(w * 0.46f, h * 0.60f), size = Size(w * 0.08f, h * 0.36f))
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = data.hostName.uppercase(Locale.US),
-                                    color = TwnGold,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 11.sp
-                                )
-                                Text(
-                                    text = if (isHostSpeaking) "● LIVE VOICECAST" else data.hostTitle.uppercase(Locale.US),
-                                    color = if (isHostSpeaking) TwnGreen else Color(0xFF90CAF9),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 9.sp
-                                )
-                            }
-                        }
-
-                        // Animated Broadcast Audio VU Meter
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.Bottom,
-                            modifier = Modifier.height(22.dp)
-                        ) {
-                            for (b in 0 until 6) {
-                                val level = if (isHostSpeaking) {
-                                    0.25f + 0.75f * abs(sin((vuTick * 0.42f) + b * 1.15f))
-                                } else {
-                                    0.15f + 0.2f * abs(sin((vuTick * 0.12f) + b * 0.7f))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .width(4.dp)
-                                        .fillMaxHeight(level)
-                                        .background(if (level > 0.75f) TwnGold else TwnGreen)
-                                )
-                            }
-                        }
-                    }
-
-                    val caption = data.hostSegments.getOrNull(segmentIndex)
-                        ?: "Live Weather Network forecast from Fredericton, New Brunswick."
-                    Text(
-                        text = "“$caption”",
-                        color = Color(0xFFEAF4FF),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        }
-
-        // 4. Bottom 1990s Scrolling Weather Ticker Bar
-        val tickerText = data.tickerItems.getOrNull(tickerIndex)
-            ?: "THE WEATHER NETWORK • FREDERICTON, NB • LIVE HOME ASSISTANT METEOROLOGY"
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(Color(0xFF000A24))
-                .border(1.dp, TwnGold.copy(alpha = 0.75f))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "TWN BULLETINS",
-                color = Color(0xFF001447),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Black,
-                fontSize = 10.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(TwnGold)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-            Text(
-                text = tickerText,
-                color = Color.White,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (!data.musicTitle.isNullOrBlank()) {
-                Text(
-                    text = "♪ ${data.musicTitle}",
-                    color = TwnCyan,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0x55003B8E))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CurrentConditionsSlide(data: RetroLiveWeather) {
     val o = data.outdoor
-    val a = data.astronomy
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "BACKYARD & FREDERICTON LIVE",
-                    color = TwnGold,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp,
-                    letterSpacing = 1.sp
-                )
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val brain = data.weatherBrain
+    val sf = data.snowfallOutlook
+    val severity = RetroWeatherAlertPolicy.classifyAlert(brain.ecccAlert, brain.ecccAlertLevel.ifBlank { brain.alertLevel })
+    val hasAlert = severity != RetroWeatherAlertSeverity.NONE
+
+    val caption = activeTurn?.text
+        ?: if (inIntro) "ATMOSPHERE 24 • THE WEATHER NETWORK LIVE W/ STORMY MCDANIELS..."
+        else data.hostSegments.firstOrNull() ?: "Stormy McDaniels tracking live Atlantic radar & Fredericton sensors..."
+    val ticker = data.tickerItems.takeIf { it.isNotEmpty() }?.joinToString("   ◆   ")
+        ?: "THE WEATHER NETWORK • STORMY MCDANIELS LIVE • FREDERICTON, NB"
+
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF021638))) {
+        // Full-Bleed Animated Stormy McDaniels Scottish Weather Studio (steps & points at wall!)
+        AnimatedStudioHostStage(
+            host = StudioHostId.STORMY,
+            isActivelySpeaking = isActivelySpeaking,
+            pose = if (isPointing) StudioHostPose.POINT else StudioHostPose.NEUTRAL,
+            shiftXPx = if (isPointing) -28f else 0f,
+            vignetteBottomColor = Color(0xEC02102C),
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top Weather Network Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(Color(0xF00047AB), Color(0xE00066CC), Color(0xCC021638))))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .background(TwnGold, RoundedCornerShape(3.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "THE WEATHER NETWORK",
+                            color = Color(0xFF002266),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.5.sp
+                        )
+                    }
                     Text(
-                        text = String.format(Locale.US, "%.1f°C", o.tempC),
+                        text = "STORMY MCDANIELS  •  FREDERICTON, NB",
                         color = Color.White,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 40.sp
-                    )
-                    Text(
-                        text = String.format(Locale.US, "(%.0f°F)", o.tempF),
-                        color = TwnCyan,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        modifier = Modifier.padding(bottom = 7.dp)
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
                     )
                 }
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = o.condition.uppercase(Locale.US),
-                    color = TwnGold,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
-                )
-                Text(
-                    text = String.format(Locale.US, "FEELS LIKE %.0f°C", o.feelsLikeC),
-                    color = Color(0xFFB3E5FC),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
-                if (o.highC != null && o.lowC != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "HI ${o.highC.toInt()}° / LO ${o.lowC.toInt()}°C",
-                        color = Color(0xFFDCE775),
+                        text = if (isPointing) "● AT RADAR WALL" else if (isActivelySpeaking) "● ON AIR" else "● LIVE",
+                        color = if (isActivelySpeaking) TwnGreen else TwnCyan,
                         fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        text = clock,
+                        color = TwnGold,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )
                 }
             }
-        }
 
-        // Telemetry 2-column grid
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                StatLine("WIND", "${o.windDir} ${o.windKmh.toInt()} km/h")
-                StatLine("HUMIDITY", "${o.humidityPct ?: "--"}%")
-                StatLine("PRESSURE", o.pressureHpa?.let { "${it.toInt()} hPa" } ?: "--")
-                StatLine("DEW POINT", o.dewPointC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--")
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                StatLine("VISIBILITY", o.visibilityKm?.let { String.format(Locale.US, "%.1f km", it) } ?: "--")
-                StatLine("AIR AQHI", o.aqhi?.let { String.format(Locale.US, "%.1f (LOW)", it) } ?: "LOW")
-                StatLine("WEEK RAIN", String.format(Locale.US, "%.1f mm", o.weeklyRainMm))
-                StatLine("DRIVEWAY", o.drivewayTempC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--")
-            }
-        }
-
-        // Astronomy strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color(0x550038A8))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("SUNRISE ${a.sunrise}", color = TwnGold, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("SUNSET ${a.sunset}", color = Color(0xFFFFAB91), fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("MOON: ${a.moonPhase.uppercase(Locale.US)}", color = Color(0xFFCFD8DC), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun FiveDayForecastSlide(data: RetroLiveWeather) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Text(
-            text = "ENVIRONMENT CANADA • 5-DAY FORECAST",
-            color = TwnGold,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 14.sp,
-            letterSpacing = 1.sp
-        )
-
-        val days = data.dailyForecast.take(5)
-        if (days.isEmpty()) {
-            Text(
-                text = "Updating Environment Canada Fredericton outlook...",
-                color = Color.White,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp
-            )
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                days.forEach { d ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0x66002E7A))
-                            .border(1.dp, Color(0x6680B3FF), RoundedCornerShape(5.dp))
-                            .padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = d.day.take(3),
-                            color = TwnGold,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            text = conditionGlyph(d.conditionCode),
-                            fontSize = 22.sp
-                        )
-                        Text(
-                            text = d.condition,
-                            color = Color(0xFFE3F2FD),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = d.highC?.let { "HI ${it.toInt()}°" } ?: "HI --",
-                            color = Color(0xFFFFCC80),
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            text = d.lowC?.let { "LO ${it.toInt()}°" } ?: "LO --",
-                            color = TwnCyan,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = "POP ${d.popPct}%",
-                            color = Color(0xFF90CAF9),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp
-                        )
-                    }
+            // Primary Focus ECCC Statement / Watch / Warning Callout
+            if (hasAlert) {
+                val bg = when (severity) {
+                    RetroWeatherAlertSeverity.WARNING -> Color(0xFFDC2626)
+                    RetroWeatherAlertSeverity.WATCH -> Color(0xFFEA580C)
+                    else -> Color(0xFFD97706)
                 }
-            }
-        }
-
-        val normHi = data.outdoor.normalHighC?.toInt() ?: 0
-        val normLo = data.outdoor.normalLowC?.toInt() ?: -10
-        Text(
-            text = "FREDERICTON ALMANAC: SEASONAL NORMAL HIGH ${normHi}°C / NORMAL LOW ${normLo}°C",
-            color = Color(0xFFB3D1FF),
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp
-        )
-    }
-}
-
-@Composable
-private fun WeatherBrainSlide(data: RetroLiveWeather) {
-    val b = data.weatherBrain
-    val snow = data.snowfallOutlook
-    val severity = com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy.classifyAlert(b.ecccAlert, b.alertLevel)
-    val badgeBg = when (severity) {
-        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING -> Color(0xFFB71C1C)
-        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WATCH -> Color(0xFFE65100)
-        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.STATEMENT -> Color(0xFFF9A825)
-        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE -> Color(0xFF1B5E20)
-    }
-    val badgeFg = if (severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.STATEMENT) Color(0xFF111827) else Color.White
-
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "24–72 HR SNOWFALL & STORM WATCH",
-                color = TwnGold,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 13.sp
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(badgeBg)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = snow.stormWatchLabel,
-                    color = badgeFg,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 10.sp
-                )
-            }
-        }
-
-        // 24h / 48h / 72h Snowfall Accumulation Cards
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                Triple("NEXT 24 HRS", snow.snow24hCm, 20.0),
-                Triple("48 HR TOTAL", snow.snow48hCm, 30.0),
-                Triple("72 HR TOTAL", snow.snow72hCm, 40.0)
-            ).forEach { (label, cm, scaleMax) ->
-                val fill = (cm / scaleMax).toFloat().coerceIn(0.06f, 1f)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0x66002E7A))
-                        .border(1.dp, TwnCyan.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = label,
-                        color = Color(0xFFBAE6FD),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp
-                    )
-                    Text(
-                        text = String.format(Locale.US, "❄ %.1f cm", cm),
-                        color = if (cm >= 10.0) TwnGold else Color.White,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 16.sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0x44FFFFFF))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fill)
-                                .fillMaxHeight()
-                                .background(if (cm >= 15.0) Color(0xFFFF5252) else TwnCyan)
-                        )
-                    }
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            RiskBarRow("STORM RISK 24H", b.storm24hPct)
-            RiskBarRow("STORM RISK 48H", b.storm48hPct)
-            RiskBarRow("PRECIP CHANCE 24H", b.rain24hPct)
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (severity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) badgeBg.copy(alpha = 0.35f) else Color(0x55003087))
-                .border(1.dp, if (severity != com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE) badgeBg else TwnBorder, RoundedCornerShape(4.dp))
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = "ECCC BULLETIN: ${b.ecccAlert}",
-                color = if (severity == com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.WARNING) Color(0xFFFFCDD2) else TwnGold,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Black,
-                fontSize = 11.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (b.winterSummary.isNotBlank()) {
-                Text(
-                    text = "OUTLOOK: ${b.winterSummary}",
-                    color = Color.White,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun IndoorClimateSlide(data: RetroLiveWeather) {
-    val indoor = data.indoor
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "iHOME INDOOR CLIMATE MONITOR",
-                color = TwnGold,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp
-            )
-            Text(
-                text = String.format(Locale.US, "AVG %.1f°C • %d%% RH", indoor.tempC, indoor.humidityPct),
-                color = TwnGreen,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            indoor.zones.take(4).forEach { z ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0x66002E7A))
-                        .border(1.dp, Color(0x5580B3FF), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(bg)
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFFEF08A), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) {
                         Text(
-                            text = z.name.uppercase(Locale.US),
-                            color = TwnGold,
+                            text = when (severity) {
+                                RetroWeatherAlertSeverity.WARNING -> "🚨 WARNING"
+                                RetroWeatherAlertSeverity.WATCH -> "⚠️ WATCH"
+                                else -> "❄️ STATEMENT"
+                            },
+                            color = Color(0xFF111827),
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp
-                        )
-                        val sub = buildString {
-                            append("MODE: ${z.mode}")
-                            if (z.targetC != null) append(" • SET ${z.targetC.toInt()}°C")
-                            if (z.humidityPct != null) append(" • ${z.humidityPct}% RH")
-                        }
-                        Text(
-                            text = sub,
-                            color = Color(0xFFB3D1FF),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
+                            fontWeight = FontWeight.Black,
+                            fontSize = 9.5.sp
                         )
                     }
                     Text(
-                        text = String.format(Locale.US, "%.1f°C", z.tempC),
+                        text = buildString {
+                            append(brain.ecccAlertTitle.ifBlank { brain.ecccAlert })
+                            if (brain.ecccAlertIssued.isNotBlank()) append("  (Issued ${brain.ecccAlertIssued})")
+                        },
                         color = Color.White,
-                        fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
-                        fontSize = 22.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-        }
 
-        Text(
-            text = "LIVE HOME ASSISTANT TELEMETRY • HEAT PUMPS & ENVIRONMENTAL SENSORS",
-            color = Color(0xFF90CAF9),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp
-        )
-    }
-}
-
-@Composable
-private fun StatLine(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color(0xFF90CAF9), fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-@Composable
-private fun RiskBarRow(label: String, pct: Int) {
-    val clamped = pct.coerceIn(0, 100)
-    val barColor = when {
-        clamped >= 70 -> Color(0xFFFF5252)
-        clamped >= 40 -> Color(0xFFFFD54F)
-        else -> TwnGreen
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = label,
-            color = Color(0xFFE3F2FD),
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            modifier = Modifier.width(120.dp)
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(10.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0x33FFFFFF))
-        ) {
+            // Right-Side Giant Weather Studio Display Wall (Stormy points right at it!)
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth((clamped / 100f).coerceAtLeast(0.03f))
-                    .background(barColor)
-            )
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .fillMaxWidth(0.54f)
+                        .fillMaxHeight(0.86f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xE6031844))
+                        .border(2.dp, if (isPointing) TwnCyan else TwnGold.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                ) {
+                    // Board Tabs
+                    Row(modifier = Modifier.fillMaxWidth().background(Color(0xFF00143C))) {
+                        listOf("current" to "LIVE", "radar" to "RADAR", "map" to "MAP", "forecast" to "5-DAY", "news" to "NEWS", "indoor" to "HOME").forEach { (key, lbl) ->
+                            val sel = activeSlide == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(if (sel) TwnGold else Color.Transparent)
+                                    .padding(vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    color = if (sel) Color(0xFF001B4D) else Color(0xFFBAE6FD),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 9.5.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when (activeSlide) {
+                            "radar" -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("📡 LIVE ECCC DOPPLER RADAR", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                    Text("CELLS → ${o.windDir} ${o.windKmh.roundToInt()} KM/H", color = TwnGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 10.5.sp)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF001433))
+                                        .border(1.5.dp, TwnCyan, RoundedCornerShape(6.dp))
+                                ) {
+                                    if (!data.radarFrederictonUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = data.radarFrederictonUrl,
+                                            contentDescription = "Fredericton Live Radar",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    // Storm cell tracking vector arrow
+                                    Canvas(modifier = Modifier.align(Alignment.Center).size(72.dp)) {
+                                        val cx = size.width / 2f
+                                        val cy = size.height / 2f
+                                        drawCircle(Color(0x2838BDF8), radius = size.minDimension * 0.42f, center = Offset(cx, cy))
+                                        drawCircle(TwnGold, radius = size.minDimension * 0.42f, center = Offset(cx, cy), style = Stroke(2.5f))
+                                        rotate(windAngleDeg(o.windDir), pivot = Offset(cx, cy)) {
+                                            val arrow = Path().apply {
+                                                moveTo(cx, cy - 22f)
+                                                lineTo(cx + 12f, cy - 2f)
+                                                lineTo(cx + 5f, cy - 2f)
+                                                lineTo(cx + 5f, cy + 22f)
+                                                lineTo(cx - 5f, cy + 22f)
+                                                lineTo(cx - 5f, cy - 2f)
+                                                lineTo(cx - 12f, cy - 2f)
+                                                close()
+                                            }
+                                            drawPath(arrow, TwnGold)
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(6.dp)
+                                            .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "KCR STORM 1H: ${brain.storm1hPct}%  •  24H: ${brain.storm24hPct}%  •  72H SNOW: ${String.format(Locale.US, "%.1f", sf.snow72hCm)} cm",
+                                            color = TwnGreen,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+
+                            "map" -> {
+                                Text("🗺️ MARITIMES LIVE TEMPERATURE MAP", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Brush.radialGradient(listOf(Color(0xFF0C4A6E), Color(0xFF021638))))
+                                        .border(1.5.dp, TwnCyan.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                ) {
+                                    val bw = maxWidth
+                                    val bh = maxHeight
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val nb = Path().apply {
+                                            moveTo(w * 0.12f, h * 0.24f); lineTo(w * 0.48f, h * 0.18f)
+                                            lineTo(w * 0.58f, h * 0.42f); lineTo(w * 0.48f, h * 0.78f)
+                                            lineTo(w * 0.22f, h * 0.72f); close()
+                                        }
+                                        val pe = Path().apply {
+                                            moveTo(w * 0.62f, h * 0.38f); lineTo(w * 0.86f, h * 0.36f)
+                                            lineTo(w * 0.88f, h * 0.48f); lineTo(w * 0.64f, h * 0.50f); close()
+                                        }
+                                        val ns = Path().apply {
+                                            moveTo(w * 0.56f, h * 0.56f); lineTo(w * 0.92f, h * 0.62f)
+                                            lineTo(w * 0.82f, h * 0.92f); lineTo(w * 0.50f, h * 0.82f); close()
+                                        }
+                                        drawPath(nb, Color(0x77166534))
+                                        drawPath(nb, TwnCyan.copy(alpha = 0.6f), style = Stroke(2f))
+                                        drawPath(pe, Color(0x7715803D))
+                                        drawPath(pe, TwnCyan.copy(alpha = 0.6f), style = Stroke(1.8f))
+                                        drawPath(ns, Color(0x77166534))
+                                        drawPath(ns, TwnCyan.copy(alpha = 0.6f), style = Stroke(2f))
+                                    }
+                                    val cities = data.maritimesTemps.ifEmpty {
+                                        listOf(com.nuvio.tv.retrotv.weather.RetroMaritimesCityTemp("Fredericton", "NB", o.tempC, o.condition, "cloudy", 32f, 55f))
+                                    }
+                                    cities.forEach { c ->
+                                        val isHome = c.city.equals("Fredericton", ignoreCase = true)
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .offset(x = bw * (c.xPct / 100f) - 40.dp, y = bh * (c.yPct / 100f) - 22.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(if (isHome) Color(0xEEB91C1C) else Color(0xE0021638))
+                                                .border(1.dp, if (isHome) TwnGold else TwnCyan, RoundedCornerShape(5.dp))
+                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(c.city.uppercase(Locale.US), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 8.5.sp)
+                                            Text(
+                                                "${wxGlyph(c.conditionCode)} ${c.tempC?.let { "${it.roundToInt()}°C" } ?: "--"}",
+                                                color = Color.White,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            "forecast" -> {
+                                Text("📅 5-DAY ENVIRONMENT CANADA FORECAST", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    data.dailyForecast.take(5).forEach { d ->
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0x55000000))
+                                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(d.day.take(3), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                            Text(wxGlyph(d.conditionCode), fontSize = 22.sp)
+                                            Text(d.highC?.let { "${it.roundToInt()}°" } ?: "--", color = Color(0xFFFFCC80), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                            Text(d.lowC?.let { "${it.roundToInt()}°" } ?: "--", color = TwnCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text("${d.popPct}%", color = Color(0xFF93C5FD), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+
+                            "news" -> {
+                                Text("📰 CANADIAN WEATHER & STORM NEWS", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                data.weatherNews.take(3).forEach { item ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color(0x55000000))
+                                            .border(1.dp, TwnCyan.copy(alpha = 0.4f), RoundedCornerShape(5.dp))
+                                            .padding(8.dp)
+                                    ) {
+                                        Text(item.title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(item.summary, color = Color(0xFFBAE6FD), fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+
+                            "indoor" -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("🏠 KINGSCLEAR INDOOR CLIMATE", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                    Text("${String.format(Locale.US, "%.1f", data.indoor.tempC)}°C • ${data.indoor.humidityPct}% RH", color = TwnGreen, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                }
+                                data.indoor.zones.take(4).forEach { z ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color(0x55000000))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(z.name.uppercase(Locale.US), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                            Text(z.mode, color = Color(0xFF93C5FD), fontFamily = FontFamily.Monospace, fontSize = 9.5.sp)
+                                        }
+                                        Text("${String.format(Locale.US, "%.1f", z.tempC)}°C", color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text("ACURITE ATLAS • KINGSCLEAR", color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 10.sp)
+                                        Text(
+                                            "${String.format(Locale.US, "%.1f", o.tempC)}°C",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 36.sp
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(wxGlyph("cloudy"), fontSize = 22.sp)
+                                        Text(o.condition.uppercase(Locale.US), color = TwnGold, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                                        Text("FEELS LIKE ${o.feelsLikeC.roundToInt()}°C", color = Color(0xFFBAE6FD), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WeatherMiniStat("WIND", "${o.windDir} ${o.windKmh.roundToInt()} km/h", Modifier.weight(1f))
+                                    WeatherMiniStat("HUMIDITY", "${o.humidityPct ?: "--"}%", Modifier.weight(1f))
+                                    WeatherMiniStat("STORM 24H", "${brain.storm24hPct}%", Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WeatherMiniStat("24H SNOW", "${String.format(Locale.US, "%.1f", sf.snow24hCm)} cm", Modifier.weight(1f))
+                                    WeatherMiniStat("48H SNOW", "${String.format(Locale.US, "%.1f", sf.snow48hCm)} cm", Modifier.weight(1f))
+                                    WeatherMiniStat("72H SNOW", "${String.format(Locale.US, "%.1f", sf.snow72hCm)} cm", Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Stormy McDaniels Lower-Third Chyron
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .background(Color(0xFF0047AB), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "STORMY MCDANIELS  •  ${activeTurn?.badge ?: "WEATHER STUDIO"}",
+                        color = TwnGold,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.5.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp, topEnd = 4.dp))
+                        .background(Color(0xEB02102E))
+                        .border(1.5.dp, TwnCyan, RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp, topEnd = 4.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "“$caption”",
+                        color = Color(0xFFE0F2FE),
+                        fontSize = 12.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Bottom Weather Network Ticker
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color(0xFF003087))
+                    .border(1.dp, TwnGold),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .background(TwnGold)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("TWN", color = Color(0xFF001B4D), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 10.5.sp)
+                }
+                Text(
+                    text = "  $ticker   ◆   $ticker  ",
+                    color = Color.White,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE)
+                )
+            }
         }
-        Text(
-            text = "$clamped%",
-            color = barColor,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 11.sp,
-            modifier = Modifier.width(34.dp)
-        )
     }
 }
 
-private fun conditionGlyph(code: String): String = when {
-    code.contains("snow") -> "❄️"
-    code.contains("lightning") -> "⛈️"
-    code.contains("rain") || code.contains("pour") -> "🌧️"
-    code.contains("sun") || code.contains("clear") -> "☀️"
-    code.contains("partly") -> "⛅"
-    code.contains("wind") -> "💨"
-    else -> "☁️"
+@Composable
+private fun WeatherMiniStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(Color(0x55000000))
+            .border(1.dp, TwnCyan.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = Color(0xFF93C5FD), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+        Text(value, color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 13.sp)
+    }
 }

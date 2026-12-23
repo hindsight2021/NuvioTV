@@ -39,17 +39,26 @@ data class RetroKnnRundownTurn(
     val endMs: Long,
     val storyIndex: Int,
     val anchor: String,
+    val mood: String = "neutral",
     val text: String
+)
+
+data class RetroBtcTicker(
+    val usd: Double = 0.0,
+    val cad: Double = 0.0,
+    val change24h: Double = 0.0,
+    val label: String = ""
 )
 
 data class RetroKnnBroadcast(
     val dateKey: String = "",
     val live: Boolean = false,
     val stationName: String = "KNN • KINGSCLEAR NEWS NETWORK",
-    val seasonTheme: String = "1994 Evening Edition",
-    val tagline: String = "LOCAL NEWS, WEATHER & COMMUNITY DESK",
-    val hostName: String = "Malcolm MacLeod",
+    val seasonTheme: String = "CBC Maritimes • Hourly Edition",
+    val tagline: String = "LOCAL NEWS, WORLD, TECH & ECONOMY DESK",
+    val hostName: String = "Graham MacAllister",
     val hostTitle: String = "KNN Evening Anchor",
+    val btcTicker: RetroBtcTicker? = null,
     val stories: List<RetroKnnStory> = emptyList(),
     val hostSegments: List<String> = emptyList(),
     val tickerItems: List<String> = emptyList(),
@@ -57,8 +66,63 @@ data class RetroKnnBroadcast(
     val musicUrl: String = "",
     val musicTitle: String = "",
     val rundown: List<RetroKnnRundownTurn> = emptyList(),
+    val totalDurationMs: Long = 0L,
     val narrationRevision: String = "",
     val updatedAtSec: Long = 0
+)
+
+data class RetroMarqueeItem(
+    val id: String,
+    val title: String,
+    val mediaType: String,
+    val rating: Double,
+    val stars: String,
+    val posterUrl: String,
+    val releaseDate: String,
+    val episodeCode: String = "",
+    val episodeTitle: String = "",
+    val overview: String = "",
+    val isTracked: Boolean = false
+)
+
+data class RetroMarqueeCalEntry(
+    val dayTag: String,
+    val date: String,
+    val title: String,
+    val kind: String,
+    val episodeCode: String,
+    val episodeTitle: String,
+    val rating: Double,
+    val posterUrl: String,
+    val isTracked: Boolean
+)
+
+data class RetroMarqueeRundownTurn(
+    val startMs: Long,
+    val endMs: Long,
+    val slide: String,
+    val featuredIndex: Int,
+    val badge: String,
+    val text: String
+)
+
+data class RetroMarqueeBroadcast(
+    val dateKey: String = "",
+    val live: Boolean = false,
+    val stationName: String = "THE MARQUEE • WHAT TO WATCH W/ MAZEL MOVIETON",
+    val tagline: String = "DAILY TV & MOVIE SHOW",
+    val hostName: String = "Mazel Movieton",
+    val tonightTv: List<RetroMarqueeItem> = emptyList(),
+    val newMovies: List<RetroMarqueeItem> = emptyList(),
+    val topPicks: List<RetroMarqueeItem> = emptyList(),
+    val calendar: List<RetroMarqueeCalEntry> = emptyList(),
+    val rundown: List<RetroMarqueeRundownTurn> = emptyList(),
+    val totalDurationMs: Long = 0L,
+    val hostSegments: List<String> = emptyList(),
+    val tickerItems: List<String> = emptyList(),
+    val narrationUrl: String = "",
+    val musicUrl: String = "",
+    val musicTitle: String = ""
 )
 
 data class RetroRobotInfo(
@@ -133,22 +197,24 @@ class RetroExtraChannelsRepository @Inject constructor() {
         }
     }
 
-    private fun parseRundown(obj: JSONObject?): List<RetroKnnRundownTurn> {
-        if (obj == null) return emptyList()
-        val turnsArr = obj.optJSONArray("turns") ?: return emptyList()
+    private fun parseRundown(root: JSONObject): List<RetroKnnRundownTurn> {
+        val turnsArr = root.optJSONArray("rundown")
+            ?: root.optJSONObject("rundown")?.optJSONArray("turns")
+            ?: return emptyList()
         return buildList {
             for (i in 0 until turnsArr.length()) {
                 val t = turnsArr.optJSONObject(i) ?: continue
                 val start = t.optLong("start_ms", -1L)
                 val end = t.optLong("end_ms", -1L)
-                val storyIndex = t.optInt("story_index", -1)
-                if (start < 0L || end <= start || storyIndex < -1) continue
+                val storyIndex = t.optInt("story_index", 0)
+                if (start < 0L || end <= start) continue
                 add(
                     RetroKnnRundownTurn(
                         startMs = start,
                         endMs = end,
                         storyIndex = storyIndex,
                         anchor = t.optString("anchor", ""),
+                        mood = t.optString("mood", "neutral"),
                         text = t.optString("text", "")
                     )
                 )
@@ -191,15 +257,25 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         val existingHeadlines = stories.map { it.headline.lowercase() }.toSet()
                         (stories + cbcExtras.filterNot { it.headline.lowercase() in existingHeadlines }).take(8)
                     }
-                    val rundown = parseRundown(root.optJSONObject("rundown"))
+                    val rundown = parseRundown(root)
+                    val btcObj = root.optJSONObject("btc_ticker")
+                    val btcTicker = btcObj?.takeIf { it.optDouble("usd", 0.0) > 0.0 }?.let {
+                        RetroBtcTicker(
+                            usd = it.optDouble("usd", 0.0),
+                            cad = it.optDouble("cad", 0.0),
+                            change24h = it.optDouble("change_24h", 0.0),
+                            label = it.optString("label", "")
+                        )
+                    }
                     return@withContext RetroKnnBroadcast(
                         dateKey = root.optString("date_key", ""),
                         live = root.optBoolean("live", false) || mergedStories.isNotEmpty(),
                         stationName = root.optString("station_name", "KNN • KINGSCLEAR NEWS NETWORK"),
-                        seasonTheme = root.optString("season_theme", "Evening Edition"),
-                        tagline = root.optString("tagline", "LOCAL NEWS & TELEMETRY"),
+                        seasonTheme = root.optString("season_theme", "Hourly Edition"),
+                        tagline = root.optString("tagline", "LOCAL NEWS, WORLD, TECH & ECONOMY"),
                         hostName = host?.optString("name", "Graham MacAllister") ?: "Graham MacAllister",
                         hostTitle = host?.optString("title", "KNN Evening Anchor") ?: "KNN Evening Anchor",
+                        btcTicker = btcTicker,
                         stories = mergedStories,
                         hostSegments = root.optJSONArray("host_segments").toStrings(),
                         tickerItems = root.optJSONArray("ticker_items").toStrings().ifEmpty {
@@ -209,6 +285,7 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         musicUrl = resolveUrl(root.optString("music_url", "")),
                         musicTitle = root.optString("music_title", ""),
                         rundown = rundown,
+                        totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
                         narrationRevision = root.optString("narration_revision", ""),
                         updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L)
                     )
@@ -294,6 +371,104 @@ class RetroExtraChannelsRepository @Inject constructor() {
             }
         }
         return out
+    }
+
+    suspend fun fetchMarqueeShow(force: Boolean = false): RetroMarqueeBroadcast = withContext(Dispatchers.IO) {
+        val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/marquee" + if (force) "?force=true" else ""
+        try {
+            val req = Request.Builder().url(url).get().lanToken().build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val root = JSONObject(resp.body.string())
+                    fun parseItems(arr: JSONArray?): List<RetroMarqueeItem> = buildList {
+                        if (arr == null) return@buildList
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            add(
+                                RetroMarqueeItem(
+                                    id = o.optString("id", "m_$i"),
+                                    title = o.optString("title", ""),
+                                    mediaType = o.optString("media_type", "tv"),
+                                    rating = o.optDouble("rating", 7.5),
+                                    stars = o.optString("stars", "★★★★☆"),
+                                    posterUrl = resolveUrl(o.optString("poster_url", "")),
+                                    releaseDate = o.optString("release_date", ""),
+                                    episodeCode = o.optString("episode_code", ""),
+                                    episodeTitle = o.optString("episode_title", ""),
+                                    overview = o.optString("overview", ""),
+                                    isTracked = o.optBoolean("is_tracked", false)
+                                )
+                            )
+                        }
+                    }
+                    val calArr = root.optJSONArray("calendar")
+                    val calendar = buildList {
+                        if (calArr != null) {
+                            for (i in 0 until calArr.length()) {
+                                val c = calArr.optJSONObject(i) ?: continue
+                                add(
+                                    RetroMarqueeCalEntry(
+                                        dayTag = c.optString("day_tag", "THIS WEEK"),
+                                        date = c.optString("date", ""),
+                                        title = c.optString("title", ""),
+                                        kind = c.optString("kind", "TV"),
+                                        episodeCode = c.optString("episode_code", "NEW"),
+                                        episodeTitle = c.optString("episode_title", ""),
+                                        rating = c.optDouble("rating", 7.5),
+                                        posterUrl = resolveUrl(c.optString("poster_url", "")),
+                                        isTracked = c.optBoolean("is_tracked", false)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    val rdArr = root.optJSONArray("rundown")
+                    val rundown = buildList {
+                        if (rdArr != null) {
+                            for (i in 0 until rdArr.length()) {
+                                val t = rdArr.optJSONObject(i) ?: continue
+                                val s = t.optLong("start_ms", -1L)
+                                val e = t.optLong("end_ms", -1L)
+                                if (s < 0L || e <= s) continue
+                                add(
+                                    RetroMarqueeRundownTurn(
+                                        startMs = s,
+                                        endMs = e,
+                                        slide = t.optString("slide", "tonight"),
+                                        featuredIndex = t.optInt("featured_index", 0),
+                                        badge = t.optString("badge", "THE MARQUEE"),
+                                        text = t.optString("text", "")
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    return@withContext RetroMarqueeBroadcast(
+                        dateKey = root.optString("date_key", ""),
+                        live = root.optBoolean("live", false),
+                        stationName = root.optString("station_name", "THE MARQUEE • WHAT TO WATCH W/ MAZEL MOVIETON"),
+                        tagline = root.optString("tagline", "DAILY TV & MOVIE SHOW"),
+                        hostName = root.optJSONObject("host")?.optString("name", "Mazel Movieton") ?: "Mazel Movieton",
+                        tonightTv = parseItems(root.optJSONArray("tonight_tv")),
+                        newMovies = parseItems(root.optJSONArray("new_movies")),
+                        topPicks = parseItems(root.optJSONArray("top_picks")),
+                        calendar = calendar,
+                        rundown = rundown,
+                        totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
+                        hostSegments = root.optJSONArray("host_segments").toStrings(),
+                        tickerItems = root.optJSONArray("ticker_items").toStrings(),
+                        narrationUrl = resolveUrl(root.optString("narration_url", "")),
+                        musicUrl = resolveUrl(root.optString("music_url", "")),
+                        musicTitle = root.optString("music_title", "")
+                    )
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "LAN Marquee unavailable: ${e.message}")
+        }
+        RetroMarqueeBroadcast()
     }
 
     suspend fun fetchVacuumStatus(): RetroVacuumStatus = withContext(Dispatchers.IO) {

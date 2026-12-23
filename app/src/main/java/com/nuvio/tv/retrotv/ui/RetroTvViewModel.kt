@@ -31,6 +31,7 @@ import com.nuvio.tv.retrotv.weather.RetroExtraChannelsRepository
 import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroMarqueeBroadcast
 import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
 import com.nuvio.tv.retrotv.weather.RetroWarRoomTelemetry
 import com.nuvio.tv.retrotv.weather.RetroWeatherHostAudio
@@ -105,6 +106,7 @@ data class RetroTvUiState(
     val weeklyEvents: RetroWeeklyEvents? = null,
     val financeSnapshot: RetroFinanceSnapshot? = null,
     val knnNews: RetroKnnBroadcast? = null,
+    val marqueeShow: RetroMarqueeBroadcast? = null,
     val vacuumStatus: RetroVacuumStatus? = null,
     val vacuumCommandMessage: String? = null,
     val warRoomTelemetry: RetroWarRoomTelemetry? = null,
@@ -675,11 +677,17 @@ class RetroTvViewModel @Inject constructor(
         }
     }
 
-    private fun startAnchorNarration(narrationUrl: String?) {
+    private fun startAnchorNarration(
+        narrationUrl: String?,
+        loop: Boolean = false,
+        broadcastClockResume: Boolean = false
+    ) {
         if (narrationUrl.isNullOrBlank()) return
         weatherHostAudio?.start(
             url = narrationUrl,
             volume = effectiveRetroVolume(),
+            loop = loop,
+            broadcastClockResume = broadcastClockResume,
             onSpeakingChanged = { speaking ->
                 broadcastMusicAudio?.setDucked(speaking)
                 soundEngine?.setWeatherMusicDucked(speaking)
@@ -784,23 +792,24 @@ class RetroTvViewModel @Inject constructor(
     private fun startWeatherBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            var firstPass = true
-            while (coroutineContextActive()) {
-                val live = weatherRepository.fetchLiveWeather(force = true)
-                if (live != null) {
-                    _uiState.update { it.copy(liveWeather = live) }
-                    if (firstPass) {
-                        startChannelMusicOrFallback(live.musicUrl)
-                        delay(900L)
-                    }
-                    if (!coroutineContextActive()) break
-                    startAnchorNarration(live.narrationUrl)
-                } else if (firstPass) {
-                    soundEngine?.startWeatherMusic(0.22f)
+            val live = weatherRepository.fetchLiveWeather(force = false)
+            if (live != null) {
+                _uiState.update { it.copy(liveWeather = live) }
+                startChannelMusicOrFallback(live.musicUrl)
+                delay(350L)
+                if (coroutineContextActive()) {
+                    // Stormy McDaniels runs continuously on broadcast clock: tuning away & back resumes mid-show!
+                    startAnchorNarration(live.narrationUrl, loop = true, broadcastClockResume = true)
                 }
-                firstPass = false
-                // Wait ~64s (~48-54s narration + ~10-16s classical music interlude) before next variation
-                delay(64_000L)
+            } else {
+                soundEngine?.startWeatherMusic(0.22f)
+            }
+            while (coroutineContextActive()) {
+                delay(180_000L)
+                val fresh = weatherRepository.fetchLiveWeather(force = false)
+                if (fresh != null) {
+                    _uiState.update { it.copy(liveWeather = fresh) }
+                }
             }
         }
     }
@@ -827,18 +836,30 @@ class RetroTvViewModel @Inject constructor(
     private fun startFinanceBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            var firstPass = true
+            val fin = weatherRepository.fetchFinanceSnapshot(force = false)
+            _uiState.update { it.copy(financeSnapshot = fin) }
+            startChannelMusicOrFallback(fin.musicUrl)
+            delay(350L)
+            if (coroutineContextActive()) {
+                startAnchorNarration(fin.narrationUrl, loop = true, broadcastClockResume = false)
+            }
             while (coroutineContextActive()) {
-                val fin = weatherRepository.fetchFinanceSnapshot(force = true)
-                _uiState.update { it.copy(financeSnapshot = fin) }
-                if (firstPass) {
-                    startChannelMusicOrFallback(fin.musicUrl)
-                    delay(900L)
-                }
-                if (!coroutineContextActive()) break
-                startAnchorNarration(fin.narrationUrl)
-                firstPass = false
-                delay(62_000L)
+                delay(180_000L)
+                val fresh = weatherRepository.fetchFinanceSnapshot(force = false)
+                _uiState.update { it.copy(financeSnapshot = fresh) }
+            }
+        }
+    }
+
+    private fun startMarqueeBroadcast() {
+        stopWeatherBroadcast()
+        weatherLiveJob = viewModelScope.launch {
+            val mq = extraChannelsRepository.fetchMarqueeShow(force = false)
+            _uiState.update { it.copy(marqueeShow = mq) }
+            startChannelMusicOrFallback(mq.musicUrl)
+            delay(350L)
+            if (coroutineContextActive()) {
+                startAnchorNarration(mq.narrationUrl, loop = true, broadcastClockResume = false)
             }
         }
     }
@@ -848,16 +869,15 @@ class RetroTvViewModel @Inject constructor(
         weatherLiveJob = viewModelScope.launch {
             var firstPass = true
             while (coroutineContextActive()) {
-                val knn = extraChannelsRepository.fetchKnnNews(force = firstPass)
+                val knn = extraChannelsRepository.fetchKnnNews(force = false)
                 _uiState.update { it.copy(knnNews = knn) }
                 if (firstPass) {
                     startChannelMusicOrFallback(knn.musicUrl)
-                    delay(400L)
+                    delay(350L)
                 }
                 if (!coroutineContextActive()) break
-                // Narration once per poll; never replay while the host is already speaking.
                 if (!_uiState.value.isWeatherHostSpeaking) {
-                    startAnchorNarration(knn.narrationUrl)
+                    startAnchorNarration(knn.narrationUrl, loop = true, broadcastClockResume = false)
                 }
                 firstPass = false
                 delay(KNN_REFRESH_MS)
@@ -962,6 +982,7 @@ class RetroTvViewModel @Inject constructor(
                 }
                 RetroChannelKind.WEATHER_SCAN -> startWeatherBroadcast()
                 RetroChannelKind.KNN_NEWS -> startKnnBroadcast()
+                RetroChannelKind.MARQUEE_TV -> startMarqueeBroadcast()
                 RetroChannelKind.WEEKLY_EVENTS -> startEventsBroadcast()
                 RetroChannelKind.FINANCE_90S -> startFinanceBroadcast()
                 RetroChannelKind.ROBOT_VACUUM -> startVacuumBroadcast()

@@ -6,6 +6,7 @@ enum class RetroChannelKind {
     SMPTE_BARS,
     WEATHER_SCAN,
     KNN_NEWS,
+    MARQUEE_TV,
     PREVUE_GUIDE,
     WEEKLY_EVENTS,
     FINANCE_90S,

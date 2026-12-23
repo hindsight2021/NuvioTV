@@ -1317,8 +1317,9 @@ object RetroChannelCatalog {
 
     private fun fakeUtilityChannelsTop(): List<RetroChannel> = listOf(
         RetroChannel("retro_ch_01_prevue", 1, "GUIDE", "Kingsclear TV Guide", "1995 Kingsclear TV Program Guide & Cable Ads", "Guide", 0xFFFFD54F, RetroChannelKind.PREVUE_GUIDE),
-        RetroChannel("retro_ch_02_weather", 2, "TWN94", "The Weather Network '94", "Local Forecast, Live Radar & Indoor Climate", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
-        RetroChannel("retro_ch_03_knn", 3, "KNN", "Kingsclear News Network", "Daily 1990s Local AI News • Weather, Gas, Mail, Calendar & Home Beat", "News", 0xFFD50000, RetroChannelKind.KNN_NEWS)
+        RetroChannel("retro_ch_02_weather", 2, "TWN94", "The Weather Network • Stormy", "Live Animated Scottish Weather Presenter, Doppler Radar & Alerts", "Utility", 0xFF2196F3, RetroChannelKind.WEATHER_SCAN),
+        RetroChannel("retro_ch_03_knn", 3, "KNN", "Kingsclear News Network", "Hourly CBC Maritimes, World, Tech & Economy Desk w/ Graham & Nadine", "News", 0xFFD50000, RetroChannelKind.KNN_NEWS),
+        RetroChannel("retro_ch_04_marquee", 4, "WATCH", "The Marquee w/ Mazel Movieton", "Daily What To Watch • Upcoming Episodes, New Movies, Ratings & Schedule", "Entertainment", 0xFFFFD54F, RetroChannelKind.MARQUEE_TV)
     )
 
     private fun fakeChannelsBottom(): List<RetroChannel> = listOf(
@@ -1358,7 +1359,6 @@ object RetroChannelCatalog {
      */
     private fun buildHolidayDial(): List<RetroChannel> = buildList {
         addAll(fakeUtilityChannelsTop())
-        add(RetroChannel("retro_xmas_specials", 4, "XMAS", "Retro Christmas TV", "80s & 90s Holiday Broadcasts & Specials", "Holiday", 0xFFD32F2F, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSpecialsClips))
         add(RetroChannel("retro_game_shows", 5, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
         add(RetroChannel("retro_sitcoms", 6, "PRIME", "90s Primetime & TGIF", "TGIF, Nick at Nite & Must See TV Blocks", "Sitcoms", 0xFF7B1FA2, RetroChannelKind.YOUTUBE, clips = sitcomsPrimetimeClips))
         add(RetroChannel("retro_toons", 7, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
@@ -1374,7 +1374,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_17_dinos", 17, "DINOS", "The Dinosaurs Channel", "24/7 Dinosaurs (1991–1994) • Not the Mama! Full Episodes", "Sitcoms", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = dinosaurs90sClips))
         add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (TNG & Classics)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
         add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips + sailorMoonBonusClips))
-        add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "CFN '94 Cable Finance", "90s Financial Network • Investments, Savings Growth & Ticker", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
+        add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "Mickey Money Financial Live", "Holistic Markets, Crypto, BoC Rates, Inflation & Portfolio w/ Mickey Money", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_commercials", 21, "VAULT", "90s Commercial Vault", "Pure 1990–1999 TV Commercial Marathons", "Nostalgia", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = commercialsVaultClips))
         add(RetroChannel("retro_ch_22_fav90", 22, "FAV90", "90s Favs Channel", "Saved by the Bell, Blossom, Boy Meets World, Breaker High & Ocean Girl", "Sitcoms", 0xFF00BCD4, RetroChannelKind.YOUTUBE, clips = favs90sClips))
         add(RetroChannel("retro_cooking", 23, "COOK", "Retro Cooking & Home", "Julia Child, Yan Can Cook & This Old House", "Lifestyle", 0xFF8BC34A, RetroChannelKind.YOUTUBE, clips = cookingHomeClips))
@@ -1439,7 +1439,6 @@ object RetroChannelCatalog {
      */
     private fun buildClassicDial(): List<RetroChannel> = buildList {
         addAll(fakeUtilityChannelsTop())
-        add(RetroChannel("retro_sitcoms", 4, "PRIME", "90s Primetime & TGIF", "TGIF, Nick at Nite & Must See TV Blocks", "Sitcoms", 0xFF7B1FA2, RetroChannelKind.YOUTUBE, clips = sitcomsPrimetimeClips))
         add(RetroChannel("retro_game_shows", 5, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
         add(RetroChannel("retro_toons", 6, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
         add(RetroChannel("retro_mtv", 7, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
@@ -1455,7 +1454,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_17_dinos", 17, "DINOS", "The Dinosaurs Channel", "24/7 Dinosaurs (1991–1994) • Not the Mama! Full Episodes", "Sitcoms", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = dinosaurs90sClips))
         add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (TNG & Classics)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
         add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips + sailorMoonBonusClips))
-        add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "CFN '94 Cable Finance", "90s Financial Network • Investments, Savings Growth & Ticker", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
+        add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "Mickey Money Financial Live", "Holistic Markets, Crypto, BoC Rates, Inflation & Portfolio w/ Mickey Money", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_docs", 21, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))
         add(RetroChannel("retro_ch_22_fav90", 22, "FAV90", "90s Favs Channel", "Saved by the Bell, Blossom, Boy Meets World, Breaker High & Ocean Girl", "Sitcoms", 0xFF00BCD4, RetroChannelKind.YOUTUBE, clips = favs90sClips))
         add(RetroChannel("retro_horror", 23, "CREEP", "Creature Feature VHS", "Are You Afraid of the Dark & Late Horror", "Horror", 0xFF8E24AA, RetroChannelKind.YOUTUBE, clips = horrorCreatureClips + scareTacticsBonusClips))

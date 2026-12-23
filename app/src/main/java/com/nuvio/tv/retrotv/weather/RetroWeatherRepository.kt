@@ -60,9 +60,37 @@ data class RetroWeatherBrain(
     val lightning1hPct: Int = 0,
     val lightning60km: Int = 0,
     val ecccAlert: String = "No active Environment Canada alerts.",
+    val ecccAlertLevel: String = "NONE",
+    val ecccAlertTitle: String = "",
+    val ecccAlertIssued: String = "",
     val explanation: String = "",
     val winterSummary: String = "",
     val aiSynopsis: String = ""
+)
+
+data class RetroMaritimesCityTemp(
+    val city: String,
+    val prov: String,
+    val tempC: Double?,
+    val condition: String,
+    val conditionCode: String,
+    val xPct: Float,
+    val yPct: Float
+)
+
+data class RetroWeatherNewsItem(
+    val title: String,
+    val summary: String,
+    val imageUrl: String = ""
+)
+
+data class RetroWeatherRundownTurn(
+    val startMs: Long,
+    val endMs: Long,
+    val slide: String,
+    val action: String,
+    val badge: String,
+    val text: String
 )
 
 data class RetroForecastDay(
@@ -180,6 +208,10 @@ data class RetroLiveWeather(
     val indoor: RetroIndoorClimate = RetroIndoorClimate(),
     val weatherBrain: RetroWeatherBrain = RetroWeatherBrain(),
     val snowfallOutlook: RetroSnowfallOutlook = RetroSnowfallOutlook(),
+    val maritimesTemps: List<RetroMaritimesCityTemp> = emptyList(),
+    val weatherNews: List<RetroWeatherNewsItem> = emptyList(),
+    val rundown: List<RetroWeatherRundownTurn> = emptyList(),
+    val totalDurationMs: Long = 0L,
     val astronomy: RetroAstronomy = RetroAstronomy(),
     val dailyForecast: List<RetroForecastDay> = emptyList(),
     val tickerItems: List<String> = emptyList(),
@@ -292,12 +324,56 @@ data class RetroFinanceSummary(
     val growthPct: Double = 10.1
 )
 
+data class RetroMarketQuote(
+    val symbol: String,
+    val name: String,
+    val price: Double?,
+    val changePct: Double,
+    val unit: String
+)
+
+data class RetroCryptoDesk(
+    val btcUsd: Double = 0.0,
+    val btcCad: Double = 0.0,
+    val btcChange24h: Double = 0.0,
+    val ethUsd: Double = 0.0,
+    val ethChange24h: Double = 0.0,
+    val solUsd: Double = 0.0,
+    val solChange24h: Double = 0.0
+)
+
+data class RetroMacroRates(
+    val policyRatePct: Double? = null,
+    val policyDate: String = "",
+    val cpiInflationPct: Double? = null,
+    val cpiDate: String = ""
+)
+
+data class RetroFinanceHeadline(
+    val title: String,
+    val summary: String
+)
+
+data class RetroFinanceRundownTurn(
+    val startMs: Long,
+    val endMs: Long,
+    val slide: String,
+    val badge: String,
+    val text: String
+)
+
 data class RetroFinanceSnapshot(
     val live: Boolean = false,
-    val stationName: String = "CFN '94 • CABLE FINANCIAL NETWORK",
-    val sourceLabel: String = "1994 MARKET WATCH • SIMULATED WIRE",
-    val currency: String = "USD",
+    val stationName: String = "MONEY 20 • MICKEY MONEY FINANCIAL LIVE",
+    val sourceLabel: String = "TSX • S&P 500 • CRYPTO • BOC • MONARCH",
+    val currency: String = "CAD",
     val summary: RetroFinanceSummary = RetroFinanceSummary(),
+    val markets: List<RetroMarketQuote> = emptyList(),
+    val crypto: RetroCryptoDesk = RetroCryptoDesk(),
+    val macro: RetroMacroRates = RetroMacroRates(),
+    val newsHeadlines: List<RetroFinanceHeadline> = emptyList(),
+    val rundown: List<RetroFinanceRundownTurn> = emptyList(),
+    val totalDurationMs: Long = 0L,
     val accounts: List<RetroFinanceAccount> = listOf(
         RetroFinanceAccount("S&P 500 Index Fund", 58400.0, "INVEST", 40.8),
         RetroFinanceAccount("Blue Chip Growth RRSP", 39250.0, "INVEST", 27.4),
@@ -523,17 +599,82 @@ class RetroWeatherRepository @Inject constructor() {
             }
         }
         val host = root.optJSONObject("host")
+        val marketsArr = root.optJSONArray("markets")
+        val markets = buildList {
+            if (marketsArr != null) {
+                for (i in 0 until marketsArr.length()) {
+                    val m = marketsArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroMarketQuote(
+                            symbol = m.optString("symbol", ""),
+                            name = m.optString("name", ""),
+                            price = m.optDoubleOrNull("price"),
+                            changePct = m.optDouble("change_pct", 0.0),
+                            unit = m.optString("unit", "USD")
+                        )
+                    )
+                }
+            }
+        }
+        val cryptoObj = root.optJSONObject("crypto")
+        val crypto = if (cryptoObj != null) {
+            RetroCryptoDesk(
+                btcUsd = cryptoObj.optDouble("btc_usd", 0.0),
+                btcCad = cryptoObj.optDouble("btc_cad", 0.0),
+                btcChange24h = cryptoObj.optDouble("btc_change_24h", 0.0),
+                ethUsd = cryptoObj.optDouble("eth_usd", 0.0),
+                ethChange24h = cryptoObj.optDouble("eth_change_24h", 0.0),
+                solUsd = cryptoObj.optDouble("sol_usd", 0.0),
+                solChange24h = cryptoObj.optDouble("sol_change_24h", 0.0)
+            )
+        } else RetroCryptoDesk()
+        val macroObj = root.optJSONObject("macro")
+        val macro = if (macroObj != null) {
+            RetroMacroRates(
+                policyRatePct = macroObj.optDoubleOrNull("policy_rate_pct"),
+                policyDate = macroObj.optString("policy_date", ""),
+                cpiInflationPct = macroObj.optDoubleOrNull("cpi_inflation_pct"),
+                cpiDate = macroObj.optString("cpi_date", "")
+            )
+        } else RetroMacroRates()
+        val hlArr = root.optJSONArray("news_headlines")
+        val headlines = buildList {
+            if (hlArr != null) {
+                for (i in 0 until hlArr.length()) {
+                    val h = hlArr.optJSONObject(i) ?: continue
+                    add(RetroFinanceHeadline(h.optString("title", ""), h.optString("summary", "")))
+                }
+            }
+        }
+        val rdArr = root.optJSONArray("rundown")
+        val rundown = buildList {
+            if (rdArr != null) {
+                for (i in 0 until rdArr.length()) {
+                    val t = rdArr.optJSONObject(i) ?: continue
+                    val s = t.optLong("start_ms", -1L)
+                    val e = t.optLong("end_ms", -1L)
+                    if (s < 0L || e <= s) continue
+                    add(RetroFinanceRundownTurn(s, e, t.optString("slide", "markets"), t.optString("badge", "MARKETS"), t.optString("text", "")))
+                }
+            }
+        }
         return RetroFinanceSnapshot(
             live = root.optBoolean("live", false),
-            stationName = root.optString("station_name", "CFN '94 • CABLE FINANCIAL NETWORK"),
-            sourceLabel = root.optString("source_label", "1994 MARKET WATCH"),
+            stationName = root.optString("station_name", "MONEY 20 • MICKEY MONEY FINANCIAL LIVE"),
+            sourceLabel = root.optString("source_label", "TSX • S&P 500 • CRYPTO • BOC"),
             currency = root.optString("currency", "CAD"),
             summary = summary,
+            markets = markets,
+            crypto = crypto,
+            macro = macro,
+            newsHeadlines = headlines,
+            rundown = rundown,
+            totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
             accounts = accounts,
             chartPoints = pts,
             tickerItems = root.optJSONArray("ticker_items").toStringList(),
-            hostName = host?.optString("name", "Gordon Vance") ?: "Gordon Vance",
-            hostTitle = host?.optString("title", "Senior Markets Anchor") ?: "Senior Markets Anchor",
+            hostName = host?.optString("name", "Mickey Money") ?: "Mickey Money",
+            hostTitle = host?.optString("title", "Markets & Crypto Host") ?: "Markets & Crypto Host",
             hostSegments = root.optJSONArray("host_segments").toStringList(),
             narrationUrl = resolveUrl(root.optString("narration_url")),
             musicUrl = resolveUrl(root.optString("music_url")),
@@ -792,6 +933,9 @@ class RetroWeatherRepository @Inject constructor() {
                 lightning1hPct = brainObj.optInt("lightning_1h_pct", 0),
                 lightning60km = brainObj.optInt("lightning_60km", 0),
                 ecccAlert = brainObj.optString("eccc_alert", "No active alerts."),
+                ecccAlertLevel = brainObj.optString("eccc_alert_level", "NONE"),
+                ecccAlertTitle = brainObj.optString("eccc_alert_title", ""),
+                ecccAlertIssued = brainObj.optString("eccc_alert_issued", ""),
                 explanation = brainObj.optString("explanation", ""),
                 winterSummary = brainObj.optString("winter_summary", ""),
                 aiSynopsis = brainObj.optString("ai_synopsis", "")
@@ -836,15 +980,69 @@ class RetroWeatherRepository @Inject constructor() {
             resolveUrl(radarObj?.optString("guru_t2"))
         )
 
+        val maritimesArr = root.optJSONArray("maritimes_temps")
+        val maritimes = buildList {
+            if (maritimesArr != null) {
+                for (i in 0 until maritimesArr.length()) {
+                    val m = maritimesArr.optJSONObject(i) ?: continue
+                    add(
+                        RetroMaritimesCityTemp(
+                            city = m.optString("city", ""),
+                            prov = m.optString("prov", ""),
+                            tempC = m.optDoubleOrNull("temp_c"),
+                            condition = m.optString("condition", "Cloudy"),
+                            conditionCode = m.optString("condition_code", "cloudy"),
+                            xPct = m.optDouble("x_pct", 50.0).toFloat(),
+                            yPct = m.optDouble("y_pct", 50.0).toFloat()
+                        )
+                    )
+                }
+            }
+        }
+        val wxNewsArr = root.optJSONArray("weather_news")
+        val wxNews = buildList {
+            if (wxNewsArr != null) {
+                for (i in 0 until wxNewsArr.length()) {
+                    val n = wxNewsArr.optJSONObject(i) ?: continue
+                    add(RetroWeatherNewsItem(n.optString("title", ""), n.optString("summary", ""), resolveUrl(n.optString("image_url")).orEmpty()))
+                }
+            }
+        }
+        val rdArr = root.optJSONArray("rundown")
+        val rundown = buildList {
+            if (rdArr != null) {
+                for (i in 0 until rdArr.length()) {
+                    val t = rdArr.optJSONObject(i) ?: continue
+                    val s = t.optLong("start_ms", -1L)
+                    val e = t.optLong("end_ms", -1L)
+                    if (s < 0L || e <= s) continue
+                    add(
+                        RetroWeatherRundownTurn(
+                            startMs = s,
+                            endMs = e,
+                            slide = t.optString("slide", "current"),
+                            action = t.optString("action", "present"),
+                            badge = t.optString("badge", "WEATHER"),
+                            text = t.optString("text", "")
+                        )
+                    )
+                }
+            }
+        }
+
         return RetroLiveWeather(
             updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L),
             live = root.optBoolean("live", false),
-            stationName = root.optString("station_name", "THE WEATHER NETWORK • LOCAL FORECAST"),
-            hostName = host?.optString("name", "Liam MacLeod") ?: "Liam MacLeod",
-            hostTitle = host?.optString("title", "Chief Meteorologist") ?: "Chief Meteorologist",
+            stationName = root.optString("station_name", "THE WEATHER NETWORK • STORMY MCDANIELS"),
+            hostName = host?.optString("name", "Stormy McDaniels") ?: "Stormy McDaniels",
+            hostTitle = host?.optString("title", "Chief Scottish Meteorologist") ?: "Chief Scottish Meteorologist",
             outdoor = outdoor,
             indoor = indoor,
             weatherBrain = brain,
+            maritimesTemps = maritimes,
+            weatherNews = wxNews,
+            rundown = rundown,
+            totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
             astronomy = astro,
             dailyForecast = daily,
             tickerItems = root.optJSONArray("ticker_items").toStringList(),
@@ -1085,6 +1283,8 @@ class RetroWeatherHostAudio {
     fun start(
         url: String,
         volume: Float,
+        loop: Boolean = false,
+        broadcastClockResume: Boolean = false,
         onSpeakingChanged: (Boolean) -> Unit
     ) {
         val gen: Int
@@ -1121,6 +1321,7 @@ class RetroWeatherHostAudio {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
+            mp.isLooping = loop
             mp.setOnPreparedListener { player ->
                 val proceed = synchronized(lock) {
                     if (gen != generation || mediaPlayer !== player) {
@@ -1128,6 +1329,13 @@ class RetroWeatherHostAudio {
                     } else {
                         val v = currentVolume
                         runCatching { player.setVolume(v, v) }
+                        if (broadcastClockResume) {
+                            val dur = runCatching { player.duration }.getOrDefault(0)
+                            if (dur > 5000) {
+                                val targetMs = (System.currentTimeMillis() % dur.toLong()).toInt().coerceIn(0, dur - 1000)
+                                runCatching { player.seekTo(targetMs) }
+                            }
+                        }
                         true
                     }
                 }

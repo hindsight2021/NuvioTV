@@ -66,6 +66,7 @@ import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
 import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
 import com.nuvio.tv.retrotv.weather.RetroKnnBroadcast
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
+import com.nuvio.tv.retrotv.weather.RetroMarqueeBroadcast
 import com.nuvio.tv.retrotv.weather.RetroVacuumStatus
 import com.nuvio.tv.retrotv.weather.RetroWarRoomTelemetry
 import com.nuvio.tv.retrotv.weather.RetroWeeklyEvents
@@ -92,6 +93,7 @@ fun FakeChannelView(
     weeklyEvents: RetroWeeklyEvents? = null,
     financeSnapshot: RetroFinanceSnapshot? = null,
     knnNews: RetroKnnBroadcast? = null,
+    marqueeShow: RetroMarqueeBroadcast? = null,
     getNarrationPositionMs: () -> Long? = { null },
     vacuumStatus: RetroVacuumStatus? = null,
     vacuumCommandMessage: String? = null,
@@ -114,10 +116,17 @@ fun FakeChannelView(
                 weather = liveWeather,
                 isHostSpeaking = isWeatherHostSpeaking,
                 isHoliday = isHoliday,
+                getNarrationPositionMs = getNarrationPositionMs,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.KNN_NEWS -> KnnNewsChannelView(
                 news = knnNews,
+                isHostSpeaking = isWeatherHostSpeaking,
+                getNarrationPositionMs = getNarrationPositionMs,
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.MARQUEE_TV -> MarqueeChannelView(
+                marquee = marqueeShow,
                 isHostSpeaking = isWeatherHostSpeaking,
                 getNarrationPositionMs = getNarrationPositionMs,
                 modifier = Modifier.fillMaxSize()
@@ -137,6 +146,7 @@ fun FakeChannelView(
             RetroChannelKind.FINANCE_90S -> FinanceChannelView(
                 finance = financeSnapshot,
                 isHostSpeaking = isWeatherHostSpeaking,
+                getNarrationPositionMs = getNarrationPositionMs,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.ROBOT_VACUUM -> RobotVacuumChannelView(
