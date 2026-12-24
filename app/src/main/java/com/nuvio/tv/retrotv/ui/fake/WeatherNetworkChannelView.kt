@@ -100,6 +100,7 @@ fun LiveWeatherNetworkView(
     var activeTurn by remember { mutableStateOf<RetroWeatherRundownTurn?>(null) }
     var inIntro by remember { mutableStateOf(false) }
     var fallbackIdx by remember { mutableIntStateOf(0) }
+    var radarFrameIdx by remember { mutableIntStateOf(0) }
 
     val slides = listOf("current", "radar", "map", "forecast", "news", "indoor")
 
@@ -108,6 +109,9 @@ fun LiveWeatherNetworkView(
         var ticks = 0
         while (true) {
             clock = fmt.format(Date()).uppercase(Locale.US)
+            if (ticks % 4 == 0) {
+                radarFrameIdx = (radarFrameIdx + 1) % 4
+            }
             val rd = latestWeather.rundown
             val posMs = latestPos()
             if (posMs != null && rd.isNotEmpty()) {
@@ -126,12 +130,24 @@ fun LiveWeatherNetworkView(
     }
 
     val isActivelySpeaking = isHostSpeaking && !inIntro && (activeTurn != null || data.rundown.isEmpty())
-    val isPointing = activeTurn?.action == "point_radar" || activeTurn?.action == "point_map"
     val rawSlide = activeTurn?.slide?.lowercase(Locale.US) ?: slides[fallbackIdx]
     val activeSlide = when (rawSlide) {
         "radar", "map", "forecast", "news", "indoor" -> rawSlide
         else -> "current"
     }
+    val isPointing = activeTurn?.action == "point_radar" || activeTurn?.action == "point_map" ||
+        activeSlide == "radar" || activeSlide == "map"
+
+    val radarLoopUrls = remember(data.radarFrames, data.radarFrederictonUrl, data.radarGuruUrls) {
+        when {
+            data.radarFrames.isNotEmpty() -> data.radarFrames
+            data.radarGuruUrls.isNotEmpty() -> data.radarGuruUrls
+            !data.radarFrederictonUrl.isNullOrBlank() -> listOf(data.radarFrederictonUrl)
+            else -> emptyList()
+        }
+    }
+    val activeRadarUrl = radarLoopUrls.getOrNull(radarFrameIdx % radarLoopUrls.size.coerceAtLeast(1))
+        ?: data.radarFrederictonUrl
 
     val o = data.outdoor
     val brain = data.weatherBrain
@@ -146,13 +162,16 @@ fun LiveWeatherNetworkView(
         ?: "THE WEATHER NETWORK • STORMY MCDANIELS LIVE • FREDERICTON, NB"
 
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF021638))) {
-        // Full-Bleed Animated Stormy McDaniels Scottish Weather Studio (steps & points at wall!)
+        // Full-Bleed Animated Stormy McDaniels Scottish Weather Studio (stays pointing & lip-syncing at the live radar wall!)
         AnimatedStudioHostStage(
             host = StudioHostId.STORMY,
             isActivelySpeaking = isActivelySpeaking,
             pose = if (isPointing) StudioHostPose.POINT else StudioHostPose.NEUTRAL,
-            shiftXPx = if (isPointing) -28f else 0f,
+            shiftXPx = if (isPointing) -24f else 0f,
             vignetteBottomColor = Color(0xEC02102C),
+            getAudioPositionMs = getNarrationPositionMs,
+            lipSyncFrames = data.lipSyncFrames,
+            lipSyncFps = data.lipSyncFps,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -313,12 +332,28 @@ fun LiveWeatherNetworkView(
                                         .background(Color(0xFF001433))
                                         .border(1.5.dp, TwnCyan, RoundedCornerShape(6.dp))
                                 ) {
-                                    if (!data.radarFrederictonUrl.isNullOrBlank()) {
+                                    if (!activeRadarUrl.isNullOrBlank()) {
                                         AsyncImage(
-                                            model = data.radarFrederictonUrl,
-                                            contentDescription = "Fredericton Live Radar",
+                                            model = activeRadarUrl,
+                                            contentDescription = "Fredericton Live Doppler Radar Loop",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .background(Color(0xD0021638), RoundedCornerShape(4.dp))
+                                            .border(1.dp, TwnCyan, RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "DOPPLER LOOP ${(radarFrameIdx % radarLoopUrls.size.coerceAtLeast(1)) + 1}/${radarLoopUrls.size.coerceAtLeast(1)}",
+                                            color = TwnGold,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 9.sp
                                         )
                                     }
                                     // Storm cell tracking vector arrow

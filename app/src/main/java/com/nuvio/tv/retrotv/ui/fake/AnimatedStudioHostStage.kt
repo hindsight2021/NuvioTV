@@ -11,8 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -50,7 +53,10 @@ private data class HostFrameSet(
     @DrawableRes val open: Int,
     @DrawableRes val blink: Int,
     @DrawableRes val smile: Int? = null,
-    @DrawableRes val point: Int? = null
+    @DrawableRes val pointClosed: Int? = null,
+    @DrawableRes val pointMid: Int? = null,
+    @DrawableRes val pointOpen: Int? = null,
+    @DrawableRes val pointBlink: Int? = null
 )
 
 private fun framesFor(host: StudioHostId): HostFrameSet = when (host) {
@@ -73,7 +79,10 @@ private fun framesFor(host: StudioHostId): HostFrameSet = when (host) {
         mid = R.drawable.retro_host_stormy_mid,
         open = R.drawable.retro_host_stormy_open,
         blink = R.drawable.retro_host_stormy_blink,
-        point = R.drawable.retro_host_stormy_point
+        pointClosed = R.drawable.retro_host_stormy_point_closed,
+        pointMid = R.drawable.retro_host_stormy_point_mid,
+        pointOpen = R.drawable.retro_host_stormy_point_open,
+        pointBlink = R.drawable.retro_host_stormy_point_blink
     )
     StudioHostId.MICKEY -> HostFrameSet(
         closed = R.drawable.retro_host_mickey_closed,
@@ -111,10 +120,13 @@ private fun framesFor(host: StudioHostId): HostFrameSet = when (host) {
 }
 
 /**
- * Pixel-locked 4-to-5-frame painterly TV studio host stage for Shield TV / Android TV.
- * - Randomized natural eye blinking (~3.2s - 4.9s interval, 135ms blink)
- * - Strictly speech-locked syllable lip-sync (mouth 100% closed during intro fanfares)
- * - Smooth smiling (Graham/Nadine) and radar/map pointing + studio step (Stormy McDaniels)
+ * Pixel-locked TV studio host stage with REAL audio-amplitude lip-sync!
+ * - Samples the server-extracted 15 Hz RMS speech envelope (`lipSyncFrames`) locked to
+ *   actual `MediaPlayer` millisecond position so mouths move strictly with real syllables
+ *   and close cleanly on every breath, comma, pause, and intro theme!
+ * - Supports full pointing-while-speaking frames (`pointClosed/Mid/Open/Blink`) for Stormy
+ *   so she stays pointing directly at the live radar & Maritimes map while talking!
+ * - Natural randomized eye blinking (~3.2s–5.0s) and subtle breathing posture motion.
  */
 @Composable
 fun AnimatedStudioHostStage(
@@ -123,17 +135,70 @@ fun AnimatedStudioHostStage(
     pose: StudioHostPose = StudioHostPose.NEUTRAL,
     shiftXPx: Float = 0f,
     vignetteBottomColor: Color = Color(0xEB040918),
+    audioPositionMs: Long? = null,
+    getAudioPositionMs: (() -> Long?)? = null,
+    lipSyncFrames: String = "",
+    lipSyncFps: Int = 15,
     modifier: Modifier = Modifier
 ) {
     val frames = remember(host) { framesFor(host) }
+    val latestGetPos by rememberUpdatedState(getAudioPositionMs)
+    val latestDirectPos by rememberUpdatedState(audioPositionMs)
+    val latestLipFrames by rememberUpdatedState(lipSyncFrames)
+    val latestLipFps by rememberUpdatedState(lipSyncFps)
+    val latestSpeaking by rememberUpdatedState(isActivelySpeaking)
+
     var animTimeSec by remember { mutableFloatStateOf(0f) }
     var isBlinking by remember { mutableStateOf(false) }
+    var liveViseme by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    // High-precision 30fps+ lip-sync sampler locked directly to MediaPlayer's real millisecond position!
+    LaunchedEffect(host) {
         val startNs = System.nanoTime()
+        var lastRealPosMs = -1L
+        var lastRealSampleNs = startNs
         while (true) {
-            withFrameNanos { now ->
-                animTimeSec = (now - startNs) / 1_000_000_000f
+            withFrameNanos { nowNs ->
+                animTimeSec = (nowNs - startNs) / 1_000_000_000f
+                val env = latestLipFrames
+                val speaking = latestSpeaking
+                if (!speaking) {
+                    liveViseme = 0
+                } else {
+                    val queriedPos = latestGetPos?.invoke() ?: latestDirectPos
+                    if (env.isNotEmpty() && queriedPos != null && queriedPos >= 0L) {
+                        // Smoothly interpolate between MediaPlayer polls while staying strictly locked
+                        if (queriedPos != lastRealPosMs) {
+                            lastRealPosMs = queriedPos
+                            lastRealSampleNs = nowNs
+                        }
+                        val extraMs = ((nowNs - lastRealSampleNs) / 1_000_000L).coerceIn(0L, 180L)
+                        val exactMs = queriedPos + extraMs
+                        val fps = latestLipFps.coerceIn(5, 30)
+                        val idx = ((exactMs * fps) / 1000L).toInt()
+                        liveViseme = if (idx in env.indices) {
+                            when (env[idx]) {
+                                '2' -> 2
+                                '1' -> 1
+                                else -> 0
+                            }
+                        } else {
+                            0
+                        }
+                    } else {
+                        // Gentle syllable-paced fallback ONLY if envelope hasn't loaded yet
+                        val t = animTimeSec
+                        val breathPause = (t % 3.4f) > 2.85f
+                        liveViseme = if (breathPause) 0 else {
+                            val wave = sin(t * 7.8f) * 0.6f + sin(t * 13.1f) * 0.4f
+                            when {
+                                wave > 0.48f -> 2
+                                wave > -0.10f -> 1
+                                else -> 0
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -141,32 +206,30 @@ fun AnimatedStudioHostStage(
     LaunchedEffect(host) {
         val rng = Random(host.ordinal * 997 + System.currentTimeMillis())
         while (true) {
-            delay(3100L + rng.nextLong(1900L))
+            delay(3200L + rng.nextLong(2100L))
             isBlinking = true
-            delay(135L)
+            delay(130L)
             isBlinking = false
         }
     }
 
-    val visemeIdx = if (isActivelySpeaking) {
-        val phrasePause = sin(animTimeSec * 2.4f) < -0.68f
-        if (phrasePause) 0 else {
-            val syll = abs(sin(animTimeSec * 11.2f) * 0.65f + sin(animTimeSec * 6.3f) * 0.35f)
-            when {
-                syll > 0.62f -> 2
-                syll > 0.24f -> 1
-                else -> 0
-            }
+    val usePointSet = pose == StudioHostPose.POINT && frames.pointClosed != null
+    val activeRes = if (usePointSet) {
+        // Stormy STAYS IN HER POINTING POSE while speaking with real lip-sync & blinks!
+        when {
+            isBlinking && liveViseme == 0 && frames.pointBlink != null -> frames.pointBlink
+            liveViseme == 2 && frames.pointOpen != null -> frames.pointOpen
+            liveViseme == 1 && frames.pointMid != null -> frames.pointMid
+            else -> frames.pointClosed!!
         }
-    } else 0
-
-    val activeRes = when {
-        visemeIdx == 2 -> frames.open
-        isBlinking && visemeIdx != 2 -> frames.blink
-        visemeIdx == 1 -> frames.mid
-        pose == StudioHostPose.POINT && frames.point != null -> frames.point
-        pose == StudioHostPose.SMILE && frames.smile != null -> frames.smile
-        else -> frames.closed
+    } else {
+        when {
+            isBlinking && liveViseme == 0 -> frames.blink
+            liveViseme == 2 -> frames.open
+            liveViseme == 1 -> frames.mid
+            pose == StudioHostPose.SMILE && frames.smile != null -> frames.smile
+            else -> frames.closed
+        }
     }
 
     val animatedShift by animateFloatAsState(
@@ -174,7 +237,8 @@ fun AnimatedStudioHostStage(
         animationSpec = tween(durationMillis = 650),
         label = "hostStudioShift"
     )
-    val scale = if (abs(animatedShift) > 1f) 1.04f else 1.0f
+    val scale = if (abs(animatedShift) > 1f) 1.035f else 1.005f
+    val breatheY = sin(animTimeSec * 1.45f) * 1.8f
 
     Box(modifier = modifier.fillMaxSize()) {
         Image(
@@ -185,6 +249,7 @@ fun AnimatedStudioHostStage(
                 .fillMaxSize()
                 .graphicsLayer {
                     translationX = animatedShift
+                    translationY = breatheY
                     scaleX = scale
                     scaleY = scale
                 }

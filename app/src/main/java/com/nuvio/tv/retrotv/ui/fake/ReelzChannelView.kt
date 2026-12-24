@@ -1,26 +1,19 @@
 package com.nuvio.tv.retrotv.ui.fake
 
-import android.annotation.SuppressLint
-import android.view.ViewGroup
-import android.webkit.WebChromeClient
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,73 +27,53 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.AspectRatioFrameLayout
 import com.nuvio.tv.retrotv.weather.RetroReelzFeed
 import kotlinx.coroutines.delay
 
 /**
- * CH 07: 4ReelZ TV — 24/7 Non-Stop Viral Shorts (Handsome Men, Hilarious Comedy, Viral Chaos).
- * Constantly updated via CT 111 backend, auto-advancing seamlessly with the permanent
- * semi-transparent "4ReelZ TV" brand watermark bug anchored bottom-right at all times!
+ * CH 07: 4ReelZ TV — 24/7 Non-Stop Viral Shorts (Handsome Men, Hilarious Comedy, Pets & Chaos).
+ *
+ * Streams direct MP4 reels via CT 111's hardened proxy into native Media3 ExoPlayer —
+ * ZERO YouTube WebView Error 153, ZERO manual input required: auto-plays back-to-back
+ * seamlessly, skips broken items in <300ms, and keeps the semi-transparent "4ReelZ TV"
+ * watermark anchored bottom-right at all times!
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ReelzChannelView(
     feed: RetroReelzFeed?,
+    volume: Float = 0.85f,
     modifier: Modifier = Modifier
 ) {
     val reels = feed?.reels.orEmpty()
     var idx by remember(feed?.updatedAt) {
         mutableIntStateOf((feed?.startIndex ?: 0).coerceAtLeast(0))
     }
+    var isBuffering by remember { mutableStateOf(true) }
     val current = if (reels.isNotEmpty()) reels[idx % reels.size] else null
 
-    // Seamless auto-advance through viral shorts so 4ReelZ never stalls or repeats!
+    // Safety cap: if any reel stalls or runs past 62s, auto-advance cleanly so 4ReelZ never hangs!
     LaunchedEffect(idx, current?.youtubeId, reels.size) {
         if (current == null || reels.isEmpty()) return@LaunchedEffect
-        val waitMs = ((current.durationSec.coerceIn(28, 60)) * 1000L)
-        delay(waitMs)
+        isBuffering = true
+        delay(62_000L)
         idx = (idx + 1) % reels.size
     }
 
-    val webViewHolder = remember { arrayOfNulls<WebView>(1) }
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching {
-                webViewHolder[0]?.stopLoading()
-                webViewHolder[0]?.loadUrl("about:blank")
-                webViewHolder[0]?.destroy()
-                webViewHolder[0] = null
-            }
-        }
-    }
-
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF04060D))) {
-        if (current != null) {
-            val embedUrl = "https://www.youtube.com/embed/${current.youtubeId}?autoplay=1&controls=0&rel=0&modestbranding=1&playsinline=1"
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        webViewClient = WebViewClient()
-                        webChromeClient = WebChromeClient()
-                        webViewHolder[0] = this
-                        loadUrl(embedUrl)
-                    }
+        if (current != null && current.streamUrl.isNotBlank()) {
+            RetroDirectVideoPlayer(
+                url = current.streamUrl,
+                muted = false,
+                volume = volume,
+                loop = false,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                onVideoReady = { isBuffering = false },
+                onEnded = {
+                    if (reels.isNotEmpty()) idx = (idx + 1) % reels.size
                 },
-                update = { wv ->
-                    if (wv.tag != current.youtubeId) {
-                        wv.tag = current.youtubeId
-                        wv.loadUrl(embedUrl)
-                    }
+                onError = {
+                    if (reels.isNotEmpty()) idx = (idx + 1) % reels.size
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -112,6 +85,25 @@ fun ReelzChannelView(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
                     fontSize = 15.sp
+                )
+            }
+        }
+
+        if (isBuffering && current != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xB8090E1E))
+                    .border(1.dp, Color(0x8838BDF8), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "NEXT REEL LOADING  •  ${current.category}",
+                    color = Color(0xFF38BDF8),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 12.sp
                 )
             }
         }
@@ -164,7 +156,7 @@ fun ReelzChannelView(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 18.dp, bottom = 14.dp)
-                .alpha(0.74f)
+                .alpha(0.76f)
                 .clip(RoundedCornerShape(9.dp))
                 .background(Brush.horizontalGradient(listOf(Color(0xCC0F172A), Color(0xBBEC4899))))
                 .border(1.5.dp, Color(0x88FFFFFF), RoundedCornerShape(9.dp))

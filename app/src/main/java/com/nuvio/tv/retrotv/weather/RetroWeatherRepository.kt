@@ -228,7 +228,10 @@ data class RetroLiveWeather(
     val tickerItems: List<String> = emptyList(),
     val hostSegments: List<String> = emptyList(),
     val radarFrederictonUrl: String? = null,
+    val radarFrames: List<String> = emptyList(),
     val radarGuruUrls: List<String> = emptyList(),
+    val lipSyncFrames: String = "",
+    val lipSyncFps: Int = 15,
     val narrationUrl: String? = null,
     val musicUrl: String? = null,
     val musicTitle: String? = null
@@ -411,6 +414,8 @@ data class RetroFinanceSnapshot(
     val hostSegments: List<String> = listOf(
         "Welcome to CFN '94, your 24-hour Cable Financial Network with live portfolio and market tracking."
     ),
+    val lipSyncFrames: String = "",
+    val lipSyncFps: Int = 15,
     val narrationUrl: String? = null,
     val musicUrl: String? = null,
     val musicTitle: String? = null
@@ -669,6 +674,7 @@ class RetroWeatherRepository @Inject constructor() {
                 }
             }
         }
+        val lsObj = root.optJSONObject("lip_sync")
         return RetroFinanceSnapshot(
             live = root.optBoolean("live", false),
             stationName = root.optString("station_name", "MONEY 20 • MICKEY MONEY FINANCIAL LIVE"),
@@ -687,6 +693,8 @@ class RetroWeatherRepository @Inject constructor() {
             hostName = host?.optString("name", "Mickey Money") ?: "Mickey Money",
             hostTitle = host?.optString("title", "Markets & Crypto Host") ?: "Markets & Crypto Host",
             hostSegments = root.optJSONArray("host_segments").toStringList(),
+            lipSyncFrames = lsObj?.optString("frames", "").orEmpty(),
+            lipSyncFps = lsObj?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
             narrationUrl = resolveUrl(root.optString("narration_url")),
             musicUrl = resolveUrl(root.optString("music_url")),
             musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }
@@ -1054,6 +1062,16 @@ class RetroWeatherRepository @Inject constructor() {
             }
         }
 
+        val framesArr = radarObj?.optJSONArray("fredericton_frames")
+        val radarFrames = buildList {
+            if (framesArr != null) {
+                for (i in 0 until framesArr.length()) {
+                    resolveUrl(framesArr.optString(i))?.let { add(it) }
+                }
+            }
+        }
+        val lsObj = root.optJSONObject("lip_sync")
+
         return RetroLiveWeather(
             updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L),
             live = root.optBoolean("live", false),
@@ -1072,7 +1090,10 @@ class RetroWeatherRepository @Inject constructor() {
             tickerItems = root.optJSONArray("ticker_items").toStringList(),
             hostSegments = root.optJSONArray("host_segments").toStringList(),
             radarFrederictonUrl = resolveUrl(radarObj?.optString("fredericton_gif")),
+            radarFrames = radarFrames,
             radarGuruUrls = guruUrls,
+            lipSyncFrames = lsObj?.optString("frames", "").orEmpty(),
+            lipSyncFps = lsObj?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
             narrationUrl = resolveUrl(root.optString("narration_url")),
             musicUrl = resolveUrl(root.optString("music_url")),
             musicTitle = root.optString("music_title").takeIf { it.isNotBlank() }

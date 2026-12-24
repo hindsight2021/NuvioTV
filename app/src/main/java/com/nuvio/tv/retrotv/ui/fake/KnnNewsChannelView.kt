@@ -272,6 +272,9 @@ fun KnnNewsChannelView(
                         host = if (female) StudioHostId.NADINE else StudioHostId.GRAHAM,
                         isActivelySpeaking = anchorSpeaking,
                         pose = anchorPose,
+                        getAudioPositionMs = getNarrationPositionMs,
+                        lipSyncFrames = news?.lipSyncFrames.orEmpty(),
+                        lipSyncFps = news?.lipSyncFps ?: 15,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

@@ -115,11 +115,14 @@ fun MarqueeChannelView(
         ?: "THE MARQUEE • WHAT TO WATCH W/ MAZEL MOVIETON • DAILY TV & MOVIE PREMIERES"
 
     Box(modifier = modifier.fillMaxSize().background(MarqueeVelvet)) {
-        // Full-bleed glamorous animated Mazel Movieton studio
+        // Full-bleed glamorous animated Mazel Movieton studio with real audio-synced lip-sync!
         AnimatedStudioHostStage(
             host = StudioHostId.MAZEL,
             isActivelySpeaking = isActivelySpeaking,
             vignetteBottomColor = Color(0xF0120408),
+            getAudioPositionMs = getNarrationPositionMs,
+            lipSyncFrames = marquee?.lipSyncFrames.orEmpty(),
+            lipSyncFps = marquee?.lipSyncFps ?: 15,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -290,75 +293,167 @@ fun MarqueeChannelView(
                             }
                         } else {
                             if (hero != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    if (hero.posterUrl.isNotBlank()) {
-                                        AsyncImage(
-                                            model = hero.posterUrl,
-                                            contentDescription = hero.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .width(110.dp)
-                                                .height(162.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .border(2.dp, MarqueeGold, RoundedCornerShape(8.dp))
+                                val showSilentTrailer = (activeSlide == "movies" || activeSlide == "picks") && hero.trailerStreamUrl.isNotBlank()
+                                if (showSilentTrailer) {
+                                    // Silent Official Movie/Pick Trailer playing inside Mazel's studio window while she talks!
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(176.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.Black)
+                                            .border(2.dp, MarqueeGold, RoundedCornerShape(8.dp))
+                                    ) {
+                                        if (hero.posterUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = hero.posterUrl,
+                                                contentDescription = hero.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        RetroDirectVideoPlayer(
+                                            url = hero.trailerStreamUrl,
+                                            muted = true,
+                                            loop = true,
+                                            modifier = Modifier.fillMaxSize()
                                         )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .background(if (hero.isTracked) Color(0xFF16A34A) else MarqueeCrimson, RoundedCornerShape(4.dp))
-                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (hero.isTracked) "YOUR SHOW" else hero.episodeCode.ifBlank { hero.mediaType.uppercase(Locale.US) },
-                                                    color = Color.White,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontWeight = FontWeight.Black,
-                                                    fontSize = 10.sp
-                                                )
-                                            }
+                                        // Top-left gold TRAILER badge + rating
+                                        Row(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(6.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(0xD814070D))
+                                                .border(1.dp, MarqueeGold, RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
-                                                text = "★ ${String.format(Locale.US, "%.1f", hero.rating)}/10  ${hero.stars}",
+                                                text = if (hero.isRewatch) "♻️ COZY REWATCH TRAILER" else "🎬 OFFICIAL TRAILER (MUTED)",
                                                 color = MarqueeGold,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Black,
-                                                fontSize = 11.5.sp
+                                                fontSize = 9.sp
+                                            )
+                                            Text(
+                                                text = "★ ${String.format(Locale.US, "%.1f", hero.rating)}",
+                                                color = Color.White,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 9.5.sp
                                             )
                                         }
-                                        Spacer(Modifier.height(5.dp))
-                                        Text(
-                                            text = hero.title,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 17.sp,
-                                            lineHeight = 20.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (hero.episodeTitle.isNotBlank()) {
-                                            Spacer(Modifier.height(2.dp))
+                                        // Bottom title gradient overlay
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .fillMaxWidth()
+                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE80A0308))))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = hero.title,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Black,
+                                                    fontSize = 15.5.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${hero.episodeCode.ifBlank { hero.mediaType.uppercase(Locale.US) }}  •  ${hero.overview}",
+                                                    color = MarqueeGoldLight,
+                                                    fontSize = 10.5.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        if (hero.posterUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = hero.posterUrl,
+                                                contentDescription = hero.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .width(110.dp)
+                                                    .height(162.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .border(2.dp, MarqueeGold, RoundedCornerShape(8.dp))
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .background(
+                                                            when {
+                                                                hero.isRewatch -> Color(0xFF059669)
+                                                                hero.isTracked -> Color(0xFF16A34A)
+                                                                else -> MarqueeCrimson
+                                                            },
+                                                            RoundedCornerShape(4.dp)
+                                                        )
+                                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = when {
+                                                            hero.isRewatch -> "COZY REWATCH"
+                                                            hero.isTracked -> "YOUR SHOW"
+                                                            else -> hero.episodeCode.ifBlank { hero.mediaType.uppercase(Locale.US) }
+                                                        },
+                                                        color = Color.White,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.Black,
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "★ ${String.format(Locale.US, "%.1f", hero.rating)}/10  ${hero.stars}",
+                                                    color = MarqueeGold,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Black,
+                                                    fontSize = 11.5.sp
+                                                )
+                                            }
+                                            Spacer(Modifier.height(5.dp))
                                             Text(
-                                                text = "${hero.episodeCode} • “${hero.episodeTitle}”",
-                                                color = MarqueeGold,
+                                                text = hero.title,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 17.sp,
+                                                lineHeight = 20.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (hero.episodeTitle.isNotBlank()) {
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "${hero.episodeCode} • “${hero.episodeTitle}”",
+                                                    color = MarqueeGold,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(
+                                                text = hero.overview,
+                                                color = Color(0xFFF3ECE4),
                                                 fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
+                                                lineHeight = 15.sp,
+                                                maxLines = 4,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(Modifier.height(5.dp))
-                                        Text(
-                                            text = hero.overview,
-                                            color = Color(0xFFF3ECE4),
-                                            fontSize = 11.5.sp,
-                                            lineHeight = 15.sp,
-                                            maxLines = 4,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
                                 }
                             }

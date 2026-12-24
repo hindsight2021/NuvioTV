@@ -887,9 +887,6 @@ class RetroTvViewModel @Inject constructor(
         weatherLiveJob = viewModelScope.launch {
             val show = extraChannelsRepository.fetchDepartureLounge(force = false)
             _uiState.update { it.copy(departureLoungeShow = show) }
-            if (show != null && show.audioUrl.isNotBlank() && coroutineContextActive()) {
-                startAnchorNarration(show.audioUrl, loop = true, broadcastClockResume = true)
-            }
         }
     }
 

@@ -114,6 +114,9 @@ fun FinanceChannelView(
             host = StudioHostId.MICKEY,
             isActivelySpeaking = isActivelySpeaking,
             vignetteBottomColor = Color(0xF002100E),
+            getAudioPositionMs = getNarrationPositionMs,
+            lipSyncFrames = data.lipSyncFrames,
+            lipSyncFps = data.lipSyncFps,
             modifier = Modifier.fillMaxSize()
         )
 

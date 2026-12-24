@@ -68,6 +68,8 @@ data class RetroKnnBroadcast(
     val rundown: List<RetroKnnRundownTurn> = emptyList(),
     val totalDurationMs: Long = 0L,
     val narrationRevision: String = "",
+    val lipSyncFrames: String = "",
+    val lipSyncFps: Int = 15,
     val updatedAtSec: Long = 0
 )
 
@@ -82,7 +84,9 @@ data class RetroMarqueeItem(
     val episodeCode: String = "",
     val episodeTitle: String = "",
     val overview: String = "",
-    val isTracked: Boolean = false
+    val isTracked: Boolean = false,
+    val isRewatch: Boolean = false,
+    val trailerStreamUrl: String = ""
 )
 
 data class RetroMarqueeCalEntry(
@@ -120,6 +124,8 @@ data class RetroMarqueeBroadcast(
     val totalDurationMs: Long = 0L,
     val hostSegments: List<String> = emptyList(),
     val tickerItems: List<String> = emptyList(),
+    val lipSyncFrames: String = "",
+    val lipSyncFps: Int = 15,
     val narrationUrl: String = "",
     val musicUrl: String = "",
     val musicTitle: String = ""
@@ -171,13 +177,19 @@ data class RetroEclipseTop10Item(
     val title: String,
     val artist: String,
     val album: String,
+    val genre: String = "",
+    val releaseYear: String = "",
+    val artistBio: String = "",
     val artworkUrl: String,
+    val musicVideoStreamUrl: String = "",
     val reason: String,
     val vjHost: String,
     val vjName: String,
     val introAudioUrl: String,
     val introDurationMs: Long,
     val introTurns: List<RetroEclipseIntroTurn>,
+    val lipSyncFrames: String = "",
+    val lipSyncFps: Int = 15,
     val trackStreamUrl: String,
     val trackDurationMs: Long
 )
@@ -226,6 +238,13 @@ data class RetroEllaWeather(
     val condition: String
 )
 
+data class RetroEllaVideo(
+    val youtubeId: String,
+    val title: String,
+    val category: String,
+    val streamUrl: String
+)
+
 data class RetroDepartureLoungeShow(
     val dayKey: String = "",
     val tagline: String = "Departure Lounge with Ella Geeb-Tee: Going places, fabulously.",
@@ -235,8 +254,11 @@ data class RetroDepartureLoungeShow(
     val spotlight: RetroEllaStop? = null,
     val itinerary: List<RetroEllaStop> = emptyList(),
     val weather: List<RetroEllaWeather> = emptyList(),
+    val videos: List<RetroEllaVideo> = emptyList(),
     val audioUrl: String = "",
     val rundown: List<RetroEllaRundownTurn> = emptyList(),
+    val lipSyncFrames: String = "",
+    val lipSyncFps: Int = 15,
     val ticker: List<String> = emptyList()
 )
 
@@ -246,7 +268,8 @@ data class RetroReelzClip(
     val creator: String,
     val category: String,
     val durationSec: Int,
-    val tags: String
+    val tags: String,
+    val streamUrl: String = ""
 )
 
 data class RetroReelzFeed(
@@ -386,6 +409,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         rundown = rundown,
                         totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
                         narrationRevision = root.optString("narration_revision", ""),
+                        lipSyncFrames = root.optJSONObject("lip_sync")?.optString("frames", "").orEmpty(),
+                        lipSyncFps = root.optJSONObject("lip_sync")?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
                         updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L)
                     )
                 }
@@ -495,7 +520,9 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                     episodeCode = o.optString("episode_code", ""),
                                     episodeTitle = o.optString("episode_title", ""),
                                     overview = o.optString("overview", ""),
-                                    isTracked = o.optBoolean("is_tracked", false)
+                                    isTracked = o.optBoolean("is_tracked", false),
+                                    isRewatch = o.optBoolean("is_rewatch", false),
+                                    trailerStreamUrl = resolveUrl(o.optString("trailer_stream_url", ""))
                                 )
                             )
                         }
@@ -556,6 +583,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
                         hostSegments = root.optJSONArray("host_segments").toStrings(),
                         tickerItems = root.optJSONArray("ticker_items").toStrings(),
+                        lipSyncFrames = root.optJSONObject("lip_sync")?.optString("frames", "").orEmpty(),
+                        lipSyncFps = root.optJSONObject("lip_sync")?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
                         narrationUrl = resolveUrl(root.optString("narration_url", "")),
                         musicUrl = resolveUrl(root.optString("music_url", "")),
                         musicTitle = root.optString("music_title", "")
@@ -716,6 +745,7 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                     }
                                 }
                             }
+                            val ls = o.optJSONObject("lip_sync")
                             add(
                                 RetroEclipseTop10Item(
                                     rank = o.optInt("rank", 10 - i),
@@ -724,13 +754,19 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                     title = o.optString("title", "Untitled"),
                                     artist = o.optString("artist", "Unknown"),
                                     album = o.optString("album", ""),
+                                    genre = o.optString("genre", ""),
+                                    releaseYear = o.optString("release_year", ""),
+                                    artistBio = o.optString("artist_bio", ""),
                                     artworkUrl = o.optString("artwork_url", ""),
+                                    musicVideoStreamUrl = resolveUrl(o.optString("music_video_stream_url", "")),
                                     reason = o.optString("reason", ""),
                                     vjHost = o.optString("vj_host", "jax"),
                                     vjName = o.optString("vj_name", "VJ Jax"),
                                     introAudioUrl = resolveUrl(o.optString("intro_audio_url", "")),
                                     introDurationMs = o.optLong("intro_duration_ms", 18000L),
                                     introTurns = turns,
+                                    lipSyncFrames = ls?.optString("frames", "").orEmpty(),
+                                    lipSyncFps = ls?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
                                     trackStreamUrl = resolveUrl(o.optString("track_stream_url", "")),
                                     trackDurationMs = o.optLong("track_duration_ms", 220000L)
                                 )
@@ -821,6 +857,27 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         }
                     }
                 }
+                val vidArr = root.optJSONArray("videos")
+                val videos = buildList {
+                    if (vidArr != null) {
+                        for (i in 0 until vidArr.length()) {
+                            val v = vidArr.optJSONObject(i) ?: continue
+                            val yid = v.optString("youtube_id", "").trim()
+                            val su = resolveUrl(v.optString("stream_url", ""))
+                            if (yid.length == 11 && su.isNotBlank()) {
+                                add(
+                                    RetroEllaVideo(
+                                        youtubeId = yid,
+                                        title = v.optString("title", "Mediterranean Travel Feature"),
+                                        category = v.optString("category", "DESTINATION"),
+                                        streamUrl = su
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                val lsObj = root.optJSONObject("lip_sync")
                 return@withContext RetroDepartureLoungeShow(
                     dayKey = root.optString("day_key", ""),
                     tagline = root.optString("tagline", "Departure Lounge with Ella Geeb-Tee: Going places, fabulously."),
@@ -830,8 +887,11 @@ class RetroExtraChannelsRepository @Inject constructor() {
                     spotlight = parseStop(cd?.optJSONObject("spotlight")),
                     itinerary = itin,
                     weather = wx,
+                    videos = videos,
                     audioUrl = resolveUrl(root.optString("audio_url", "")),
                     rundown = rd,
+                    lipSyncFrames = lsObj?.optString("frames", "").orEmpty(),
+                    lipSyncFps = lsObj?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
                     ticker = root.optJSONArray("ticker").toStrings()
                 )
             }
@@ -864,7 +924,8 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                         creator = r.optString("creator", "4ReelZ"),
                                         category = r.optString("category", "VIRAL NOW"),
                                         durationSec = r.optInt("duration_sec", 42),
-                                        tags = r.optString("tags", "#4ReelZ")
+                                        tags = r.optString("tags", "#4ReelZ"),
+                                        streamUrl = resolveUrl(r.optString("stream_url", "/api/lan/retrotv/yt/stream/$yid"))
                                     )
                                 )
                             }

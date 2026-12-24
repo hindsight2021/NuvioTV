@@ -145,12 +145,12 @@ fun FakeChannelView(
             )
             RetroChannelKind.DEPARTURE_LOUNGE -> DepartureLoungeChannelView(
                 show = departureLoungeShow,
-                isHostSpeaking = isWeatherHostSpeaking,
-                getNarrationPositionMs = getNarrationPositionMs,
+                volume = retroVolume,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.REELZ_TV -> ReelzChannelView(
                 feed = reelzFeed,
+                volume = retroVolume,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.PREVUE_GUIDE -> KingsclearTvGuideView(
