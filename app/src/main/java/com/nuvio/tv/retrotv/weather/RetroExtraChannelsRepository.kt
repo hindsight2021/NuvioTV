@@ -70,6 +70,7 @@ data class RetroKnnBroadcast(
     val narrationRevision: String = "",
     val lipSyncFrames: String = "",
     val lipSyncFps: Int = 15,
+    val lipSyncChoreo: String = "",
     val updatedAtSec: Long = 0
 )
 
@@ -126,6 +127,7 @@ data class RetroMarqueeBroadcast(
     val tickerItems: List<String> = emptyList(),
     val lipSyncFrames: String = "",
     val lipSyncFps: Int = 15,
+    val lipSyncChoreo: String = "",
     val narrationUrl: String = "",
     val musicUrl: String = "",
     val musicTitle: String = ""
@@ -154,6 +156,27 @@ data class RetroVacuumStatus(
     val stationName: String = "ROBO-TV • ROBOT VACUUM COMMAND",
     val robots: List<RetroRobotInfo> = emptyList(),
     val tickerItems: List<String> = emptyList()
+)
+
+data class RetroGuideV2Ad(
+    val id: String,
+    val badge: String,
+    val channelNum: Int?,
+    val headline: String,
+    val subline: String,
+    val footer: String,
+    val artKey: String,
+    val artUrl: String,
+    val bgTopHex: String,
+    val bgBottomHex: String,
+    val accentHex: String,
+    val tag: String
+)
+
+data class RetroGuideV2Payload(
+    val ticker: String = "",
+    val announcerAudioUrl: String = "",
+    val ads: List<RetroGuideV2Ad> = emptyList()
 )
 
 data class RetroCherIntro(
@@ -190,6 +213,7 @@ data class RetroEclipseTop10Item(
     val introTurns: List<RetroEclipseIntroTurn>,
     val lipSyncFrames: String = "",
     val lipSyncFps: Int = 15,
+    val lipSyncChoreo: String = "",
     val trackStreamUrl: String,
     val trackDurationMs: Long
 )
@@ -259,6 +283,7 @@ data class RetroDepartureLoungeShow(
     val rundown: List<RetroEllaRundownTurn> = emptyList(),
     val lipSyncFrames: String = "",
     val lipSyncFps: Int = 15,
+    val lipSyncChoreo: String = "",
     val ticker: List<String> = emptyList()
 )
 
@@ -409,8 +434,9 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         rundown = rundown,
                         totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
                         narrationRevision = root.optString("narration_revision", ""),
-                        lipSyncFrames = root.optJSONObject("lip_sync")?.optString("frames", "").orEmpty(),
-                        lipSyncFps = root.optJSONObject("lip_sync")?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
+                        lipSyncFrames = root.optJSONObject("lip_sync")?.let { it.optString("v2_frames", "").ifEmpty { it.optString("frames", "") } }.orEmpty(),
+                        lipSyncFps = root.optJSONObject("lip_sync")?.let { if (it.optString("v2_frames", "").isNotEmpty()) it.optInt("v2_fps", 20) else it.optInt("fps", 15) }?.coerceIn(5, 30) ?: 15,
+                        lipSyncChoreo = root.optJSONObject("lip_sync")?.optString("choreo", "").orEmpty(),
                         updatedAtSec = root.optLong("updated_at", System.currentTimeMillis() / 1000L)
                     )
                 }
@@ -583,8 +609,9 @@ class RetroExtraChannelsRepository @Inject constructor() {
                         totalDurationMs = root.optLong("total_duration_ms", rundown.lastOrNull()?.endMs ?: 0L),
                         hostSegments = root.optJSONArray("host_segments").toStrings(),
                         tickerItems = root.optJSONArray("ticker_items").toStrings(),
-                        lipSyncFrames = root.optJSONObject("lip_sync")?.optString("frames", "").orEmpty(),
-                        lipSyncFps = root.optJSONObject("lip_sync")?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
+                        lipSyncFrames = root.optJSONObject("lip_sync")?.let { it.optString("v2_frames", "").ifEmpty { it.optString("frames", "") } }.orEmpty(),
+                        lipSyncFps = root.optJSONObject("lip_sync")?.let { if (it.optString("v2_frames", "").isNotEmpty()) it.optInt("v2_fps", 20) else it.optInt("fps", 15) }?.coerceIn(5, 30) ?: 15,
+                        lipSyncChoreo = root.optJSONObject("lip_sync")?.optString("choreo", "").orEmpty(),
                         narrationUrl = resolveUrl(root.optString("narration_url", "")),
                         musicUrl = resolveUrl(root.optString("music_url", "")),
                         musicTitle = root.optString("music_title", "")
@@ -765,8 +792,9 @@ class RetroExtraChannelsRepository @Inject constructor() {
                                     introAudioUrl = resolveUrl(o.optString("intro_audio_url", "")),
                                     introDurationMs = o.optLong("intro_duration_ms", 18000L),
                                     introTurns = turns,
-                                    lipSyncFrames = ls?.optString("frames", "").orEmpty(),
-                                    lipSyncFps = ls?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
+                                    lipSyncFrames = ls?.let { it.optString("v2_frames", "").ifEmpty { it.optString("frames", "") } }.orEmpty(),
+                                    lipSyncFps = ls?.let { if (it.optString("v2_frames", "").isNotEmpty()) it.optInt("v2_fps", 20) else it.optInt("fps", 15) }?.coerceIn(5, 30) ?: 15,
+                                    lipSyncChoreo = ls?.optString("choreo", "").orEmpty(),
                                     trackStreamUrl = resolveUrl(o.optString("track_stream_url", "")),
                                     trackDurationMs = o.optLong("track_duration_ms", 220000L)
                                 )
@@ -890,8 +918,9 @@ class RetroExtraChannelsRepository @Inject constructor() {
                     videos = videos,
                     audioUrl = resolveUrl(root.optString("audio_url", "")),
                     rundown = rd,
-                    lipSyncFrames = lsObj?.optString("frames", "").orEmpty(),
-                    lipSyncFps = lsObj?.optInt("fps", 15)?.coerceIn(5, 30) ?: 15,
+                    lipSyncFrames = lsObj?.let { it.optString("v2_frames", "").ifEmpty { it.optString("frames", "") } }.orEmpty(),
+                    lipSyncFps = lsObj?.let { if (it.optString("v2_frames", "").isNotEmpty()) it.optInt("v2_fps", 20) else it.optInt("fps", 15) }?.coerceIn(5, 30) ?: 15,
+                    lipSyncChoreo = lsObj?.optString("choreo", "").orEmpty(),
                     ticker = root.optJSONArray("ticker").toStrings()
                 )
             }
@@ -942,6 +971,51 @@ class RetroExtraChannelsRepository @Inject constructor() {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "4ReelZ fetch failed: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchGuideV2Ads(): RetroGuideV2Payload? = withContext(Dispatchers.IO) {
+        val url = "$LAN_BRIDGE_BASE/api/lan/retrotv/guide/ads"
+        try {
+            val req = Request.Builder().url(url).get().lanToken().build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val root = JSONObject(resp.body.string())
+                val arr = root.optJSONArray("ads")
+                val ads = buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            add(
+                                RetroGuideV2Ad(
+                                    id = o.optString("id", "ad_$i"),
+                                    badge = o.optString("badge", "KINGSCLEAR"),
+                                    channelNum = if (o.isNull("channel_num")) null else o.optInt("channel_num"),
+                                    headline = o.optString("headline", ""),
+                                    subline = o.optString("subline", ""),
+                                    footer = o.optString("footer", ""),
+                                    artKey = o.optString("art_key", ""),
+                                    artUrl = resolveUrl(o.optString("art_url", "")),
+                                    bgTopHex = o.optString("bg_top", "#0C2D94"),
+                                    bgBottomHex = o.optString("bg_bottom", "#061242"),
+                                    accentHex = o.optString("accent", "#FFE047"),
+                                    tag = o.optString("tag", "LOCAL 95 AD")
+                                )
+                            )
+                        }
+                    }
+                }
+                return@withContext RetroGuideV2Payload(
+                    ticker = root.optString("ticker", ""),
+                    announcerAudioUrl = resolveUrl(root.optString("announcer_audio_url", "")),
+                    ads = ads
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "Guide V2 ads fetch skipped: ${e.message}")
             null
         }
     }

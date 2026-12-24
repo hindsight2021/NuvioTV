@@ -306,6 +306,7 @@ fun LiveWeatherNetworkView(
                 getAudioPositionMs = getNarrationPositionMs,
                 lipSyncFrames = data.lipSyncFrames,
                 lipSyncFps = data.lipSyncFps,
+                lipSyncChoreo = data.lipSyncChoreo,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(bottom = 78.dp)
@@ -337,6 +338,7 @@ fun LiveWeatherNetworkView(
                 getAudioPositionMs = getNarrationPositionMs,
                 lipSyncFrames = data.lipSyncFrames,
                 lipSyncFps = data.lipSyncFps,
+                lipSyncChoreo = data.lipSyncChoreo,
                 modifier = Modifier.fillMaxSize()
             )
         }

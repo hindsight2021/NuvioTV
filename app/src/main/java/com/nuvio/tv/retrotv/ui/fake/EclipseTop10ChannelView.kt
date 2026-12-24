@@ -381,6 +381,7 @@ fun EclipseTop10ChannelView(
                 getAudioPositionMs = { runCatching { playerHolder[0]?.currentPosition?.toLong() }.getOrNull() },
                 lipSyncFrames = activeItem?.lipSyncFrames.orEmpty(),
                 lipSyncFps = activeItem?.lipSyncFps ?: 15,
+                lipSyncChoreo = activeItem?.lipSyncChoreo.orEmpty(),
                 modifier = Modifier.fillMaxSize()
             )
         } else {

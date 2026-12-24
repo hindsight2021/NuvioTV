@@ -275,6 +275,7 @@ fun KnnNewsChannelView(
                         getAudioPositionMs = getNarrationPositionMs,
                         lipSyncFrames = news?.lipSyncFrames.orEmpty(),
                         lipSyncFps = news?.lipSyncFps ?: 15,
+                        lipSyncChoreo = news?.lipSyncChoreo.orEmpty(),
                         modifier = Modifier.fillMaxSize()
                     )
                 }

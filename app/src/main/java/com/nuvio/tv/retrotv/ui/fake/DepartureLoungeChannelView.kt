@@ -301,6 +301,7 @@ fun DepartureLoungeChannelView(
                 getAudioPositionMs = { runCatching { playerHolder[0]?.currentPosition?.toLong() }.getOrNull() },
                 lipSyncFrames = show?.lipSyncFrames.orEmpty(),
                 lipSyncFps = show?.lipSyncFps ?: 15,
+                lipSyncChoreo = show?.lipSyncChoreo.orEmpty(),
                 modifier = Modifier.fillMaxSize()
             )
 

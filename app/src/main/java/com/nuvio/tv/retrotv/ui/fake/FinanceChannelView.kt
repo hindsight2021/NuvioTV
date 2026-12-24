@@ -117,6 +117,7 @@ fun FinanceChannelView(
             getAudioPositionMs = getNarrationPositionMs,
             lipSyncFrames = data.lipSyncFrames,
             lipSyncFps = data.lipSyncFps,
+            lipSyncChoreo = data.lipSyncChoreo,
             modifier = Modifier.fillMaxSize()
         )
 

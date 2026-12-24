@@ -123,6 +123,7 @@ fun MarqueeChannelView(
             getAudioPositionMs = getNarrationPositionMs,
             lipSyncFrames = marquee?.lipSyncFrames.orEmpty(),
             lipSyncFps = marquee?.lipSyncFps ?: 15,
+            lipSyncChoreo = marquee?.lipSyncChoreo.orEmpty(),
             modifier = Modifier.fillMaxSize()
         )
 
