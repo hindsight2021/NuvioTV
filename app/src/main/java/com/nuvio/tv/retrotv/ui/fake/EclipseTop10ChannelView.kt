@@ -104,7 +104,18 @@ fun EclipseTop10ChannelView(
 
     val activeItem = items.getOrNull(activeIdx)
     val playerHolder = remember { arrayOfNulls<MediaPlayer>(1) }
+    val preloadedTrackHolder = remember { arrayOfNulls<MediaPlayer>(1) }
+    var preloadedTrackReadyForRank by remember { mutableIntStateOf(-1) }
+    var preloadedTrackRank by remember { mutableIntStateOf(-1) }
     val vizHolder = remember { arrayOfNulls<Visualizer>(1) }
+
+    fun releasePreloadedTrack() {
+        runCatching { preloadedTrackHolder[0]?.stop() }
+        runCatching { preloadedTrackHolder[0]?.release() }
+        preloadedTrackHolder[0] = null
+        preloadedTrackReadyForRank = -1
+        preloadedTrackRank = -1
+    }
 
     fun releaseVisualizer() {
         runCatching { vizHolder[0]?.enabled = false }
@@ -179,7 +190,45 @@ fun EclipseTop10ChannelView(
         }
     }
 
-    // Play active rank's VJ intro MP3 -> seamlessly chain to full real Eclipse track -> next rank!
+    // PRELOAD the active rank's lossless Eclipse track silently while VJ Jax & Zara speak (~20s runway!)
+    // so the EXACT millisecond they say "Spin it!", the music drops in 0.0 seconds with ZERO silence!
+    LaunchedEffect(show?.weekKey, activeIdx, phase) {
+        val item = items.getOrNull(activeIdx) ?: return@LaunchedEffect
+        if (phase != "intro" || item.trackStreamUrl.isBlank()) return@LaunchedEffect
+        if (preloadedTrackRank == item.rank && preloadedTrackHolder[0] != null) return@LaunchedEffect
+
+        releasePreloadedTrack()
+        preloadedTrackRank = item.rank
+        val preloadMp = MediaPlayer()
+        preloadedTrackHolder[0] = preloadMp
+        try {
+            preloadMp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            preloadMp.setOnPreparedListener { p ->
+                if (preloadedTrackHolder[0] === p) {
+                    preloadedTrackReadyForRank = item.rank
+                } else {
+                    runCatching { p.release() }
+                }
+            }
+            preloadMp.setOnErrorListener { p, _, _ ->
+                if (preloadedTrackHolder[0] === p) {
+                    releasePreloadedTrack()
+                }
+                true
+            }
+            preloadMp.setDataSource(item.trackStreamUrl)
+            preloadMp.prepareAsync()
+        } catch (_: Throwable) {
+            releasePreloadedTrack()
+        }
+    }
+
+    // Play active rank's VJ intro MP3 -> INSTANT handoff to preloaded Eclipse track -> next rank!
     LaunchedEffect(show?.weekKey, activeIdx, phase) {
         val item = items.getOrNull(activeIdx) ?: return@LaunchedEffect
         mvReady = false
@@ -198,6 +247,50 @@ fun EclipseTop10ChannelView(
         playerHolder[0] = null
         isAudioPlaying = false
         playPosMs = 0L
+
+        // FAST PATH: If track was already preloaded during VJ intro, promote it & hit start() IMMEDIATELY!
+        if (phase == "track" && preloadedTrackRank == item.rank && preloadedTrackHolder[0] != null) {
+            val readyMp = preloadedTrackHolder[0]!!
+            val alreadyPrepared = (preloadedTrackReadyForRank == item.rank)
+            preloadedTrackHolder[0] = null
+            preloadedTrackReadyForRank = -1
+            preloadedTrackRank = -1
+            playerHolder[0] = readyMp
+            readyMp.setOnCompletionListener {
+                if (playerHolder[0] === readyMp && items.isNotEmpty()) {
+                    activeIdx = (activeIdx + 1) % items.size
+                    phase = "intro"
+                }
+            }
+            readyMp.setOnErrorListener { _, _, _ ->
+                if (playerHolder[0] === readyMp && items.isNotEmpty()) {
+                    activeIdx = (activeIdx + 1) % items.size
+                    phase = "intro"
+                }
+                true
+            }
+            val startTrackNow: (MediaPlayer) -> Unit = { player ->
+                if (playerHolder[0] === player) {
+                    val v = volume.coerceIn(0f, 1f)
+                    runCatching { player.setVolume(v, v) }
+                    val dur = runCatching { player.duration }.getOrDefault(0)
+                    if (seekMs > 1200L && dur > 5000 && seekMs < dur - 2000L) {
+                        runCatching { player.seekTo(seekMs.toInt()) }
+                    }
+                    runCatching { player.start() }
+                    isAudioPlaying = true
+                    attachVisualizer(runCatching { player.audioSessionId }.getOrDefault(0))
+                } else {
+                    runCatching { player.release() }
+                }
+            }
+            if (alreadyPrepared) {
+                startTrackNow(readyMp)
+            } else {
+                readyMp.setOnPreparedListener { p -> startTrackNow(p) }
+            }
+            return@LaunchedEffect
+        }
 
         val mp = MediaPlayer()
         playerHolder[0] = mp
@@ -261,6 +354,7 @@ fun EclipseTop10ChannelView(
     DisposableEffect(Unit) {
         onDispose {
             releaseVisualizer()
+            releasePreloadedTrack()
             runCatching { playerHolder[0]?.stop() }
             runCatching { playerHolder[0]?.release() }
             playerHolder[0] = null

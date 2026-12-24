@@ -18,9 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -267,4 +269,107 @@ fun AnimatedStudioHostStage(
                 )
         )
     }
+}
+
+/**
+ * Transparent chroma-keyed standing full-length Stormy McDaniels cutout
+ * composited IN FRONT of the full-screen live Doppler radar & Maritimes temperature map!
+ * Uses the exact same 15 Hz server-locked `lipSyncFrames` sampler + natural blinking + gentle presenter sway.
+ */
+@Composable
+fun StandingStormyChromaOverlay(
+    isActivelySpeaking: Boolean,
+    getAudioPositionMs: (() -> Long?)? = null,
+    lipSyncFrames: String = "",
+    lipSyncFps: Int = 15,
+    modifier: Modifier = Modifier
+) {
+    val latestGetPos by rememberUpdatedState(getAudioPositionMs)
+    val latestLipFrames by rememberUpdatedState(lipSyncFrames)
+    val latestLipFps by rememberUpdatedState(lipSyncFps)
+    val latestSpeaking by rememberUpdatedState(isActivelySpeaking)
+
+    var animTimeSec by remember { mutableFloatStateOf(0f) }
+    var isBlinking by remember { mutableStateOf(false) }
+    var liveViseme by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        val startNs = System.nanoTime()
+        var lastRealPosMs = -1L
+        var lastRealSampleNs = startNs
+        while (true) {
+            withFrameNanos { nowNs ->
+                animTimeSec = (nowNs - startNs) / 1_000_000_000f
+                val env = latestLipFrames
+                if (!latestSpeaking) {
+                    liveViseme = 0
+                } else {
+                    val queriedPos = latestGetPos?.invoke()
+                    if (env.isNotEmpty() && queriedPos != null && queriedPos >= 0L) {
+                        if (queriedPos != lastRealPosMs) {
+                            lastRealPosMs = queriedPos
+                            lastRealSampleNs = nowNs
+                        }
+                        val extraMs = ((nowNs - lastRealSampleNs) / 1_000_000L).coerceIn(0L, 180L)
+                        val exactMs = queriedPos + extraMs
+                        val fps = latestLipFps.coerceIn(5, 30)
+                        val idx = ((exactMs * fps) / 1000L).toInt()
+                        liveViseme = if (idx in env.indices) {
+                            when (env[idx]) {
+                                '2' -> 2
+                                '1' -> 1
+                                else -> 0
+                            }
+                        } else 0
+                    } else {
+                        val t = animTimeSec
+                        val breathPause = (t % 3.4f) > 2.85f
+                        liveViseme = if (breathPause) 0 else {
+                            val wave = sin(t * 7.8f) * 0.6f + sin(t * 13.1f) * 0.4f
+                            when {
+                                wave > 0.48f -> 2
+                                wave > -0.10f -> 1
+                                else -> 0
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val rng = Random(31337 + System.currentTimeMillis())
+        while (true) {
+            delay(3100L + rng.nextLong(2200L))
+            isBlinking = true
+            delay(130L)
+            isBlinking = false
+        }
+    }
+
+    val activeRes = when {
+        isBlinking && liveViseme == 0 -> R.drawable.retro_host_stormy_standing_blink
+        liveViseme == 2 -> R.drawable.retro_host_stormy_standing_open
+        liveViseme == 1 -> R.drawable.retro_host_stormy_standing_mid
+        else -> R.drawable.retro_host_stormy_standing_closed
+    }
+
+    // Subtle live TV meteorologist body sway, breath & gesturing tilt
+    val swayX = sin(animTimeSec * 0.72f) * if (isActivelySpeaking) 7.5f else 3.0f
+    val breatheY = sin(animTimeSec * 1.45f) * 2.2f
+    val tiltDeg = sin(animTimeSec * 0.65f) * if (isActivelySpeaking) 0.65f else 0.25f
+
+    Image(
+        painter = painterResource(activeRes),
+        contentDescription = "Stormy McDaniels at Full-Screen Weather Map",
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.BottomStart,
+        modifier = modifier.graphicsLayer {
+            translationX = swayX
+            translationY = breatheY
+            rotationZ = tiltDeg
+            transformOrigin = TransformOrigin(0.28f, 1.0f)
+        }
+    )
 }

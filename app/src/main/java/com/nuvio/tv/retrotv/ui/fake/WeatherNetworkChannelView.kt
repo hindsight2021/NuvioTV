@@ -161,19 +161,185 @@ fun LiveWeatherNetworkView(
     val ticker = data.tickerItems.takeIf { it.isNotEmpty() }?.joinToString("   ◆   ")
         ?: "THE WEATHER NETWORK • STORMY MCDANIELS LIVE • FREDERICTON, NB"
 
+    val isFullScreenMapMode = activeSlide == "radar" || activeSlide == "map"
+
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF021638))) {
-        // Full-Bleed Animated Stormy McDaniels Scottish Weather Studio (stays pointing & lip-syncing at the live radar wall!)
-        AnimatedStudioHostStage(
-            host = StudioHostId.STORMY,
-            isActivelySpeaking = isActivelySpeaking,
-            pose = if (isPointing) StudioHostPose.POINT else StudioHostPose.NEUTRAL,
-            shiftXPx = if (isPointing) -24f else 0f,
-            vignetteBottomColor = Color(0xEC02102C),
-            getAudioPositionMs = getNarrationPositionMs,
-            lipSyncFrames = data.lipSyncFrames,
-            lipSyncFps = data.lipSyncFps,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (isFullScreenMapMode) {
+            // LAYER 1: FULL-SCREEN LIVE DOPPLER RADAR OR MARITIMES LIVE TEMPERATURE MAP
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF001433))) {
+                if (activeSlide == "radar") {
+                    if (!activeRadarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = activeRadarUrl,
+                            contentDescription = "Full-Screen Fredericton Live Doppler Radar",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    // Subtle left-side scrim so Stormy pops crisply against bright radar tiles
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0f to Color(0x7802102C),
+                                    0.38f to Color(0x1402102C),
+                                    1f to Color(0x1802102C)
+                                )
+                            )
+                    )
+                    // Storm cell tracking vector arrow positioned cleanly to the RIGHT of Stormy's pointing hand!
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 150.dp, bottom = 36.dp)
+                            .size(92.dp)
+                    ) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        drawCircle(Color(0x2A38BDF8), radius = size.minDimension * 0.44f, center = Offset(cx, cy))
+                        drawCircle(TwnGold, radius = size.minDimension * 0.44f, center = Offset(cx, cy), style = Stroke(3f))
+                        rotate(windAngleDeg(o.windDir), pivot = Offset(cx, cy)) {
+                            val arrow = Path().apply {
+                                moveTo(cx, cy - 28f)
+                                lineTo(cx + 15f, cy - 3f)
+                                lineTo(cx + 6f, cy - 3f)
+                                lineTo(cx + 6f, cy + 28f)
+                                lineTo(cx - 6f, cy + 28f)
+                                lineTo(cx - 6f, cy - 3f)
+                                lineTo(cx - 15f, cy - 3f)
+                                close()
+                            }
+                            drawPath(arrow, TwnGold)
+                        }
+                    }
+                    // Compact radar telemetry legend pill above the lower-third chyron on the right
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 18.dp, bottom = 114.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xDE02102E))
+                            .border(1.5.dp, TwnCyan, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "📡 DOPPLER LOOP ${(radarFrameIdx % radarLoopUrls.size.coerceAtLeast(1)) + 1}/${radarLoopUrls.size.coerceAtLeast(1)}  •  CELLS → ${o.windDir} ${o.windKmh.roundToInt()} KM/H  •  24H STORM: ${brain.storm24hPct}%  •  72H SNOW: ${String.format(Locale.US, "%.1f", sf.snow72hCm)} cm",
+                            color = TwnGreen,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 10.5.sp
+                        )
+                    }
+                } else {
+                    // FULL-SCREEN MARITIMES LIVE TEMPERATURE MAP shifted right so Stormy points straight at NB/PE/NS!
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.radialGradient(listOf(Color(0xFF0C4A6E), Color(0xFF03224A), Color(0xFF021638))))
+                    ) {
+                        val bw = maxWidth
+                        val bh = maxHeight
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            // Subtle broadcast lat/lon grid
+                            for (i in 1..7) {
+                                drawLine(Color(0x1E7DD3FC), Offset(w * i / 8f, 0f), Offset(w * i / 8f, h), strokeWidth = 1f)
+                            }
+                            for (j in 1..5) {
+                                drawLine(Color(0x1E7DD3FC), Offset(0f, h * j / 6f), Offset(w, h * j / 6f), strokeWidth = 1f)
+                            }
+                            val nb = Path().apply {
+                                moveTo(w * 0.36f, h * 0.22f); lineTo(w * 0.64f, h * 0.17f)
+                                lineTo(w * 0.72f, h * 0.44f); lineTo(w * 0.64f, h * 0.76f)
+                                lineTo(w * 0.44f, h * 0.70f); close()
+                            }
+                            val pe = Path().apply {
+                                moveTo(w * 0.75f, h * 0.36f); lineTo(w * 0.93f, h * 0.34f)
+                                lineTo(w * 0.95f, h * 0.46f); lineTo(w * 0.77f, h * 0.48f); close()
+                            }
+                            val ns = Path().apply {
+                                moveTo(w * 0.69f, h * 0.54f); lineTo(w * 0.96f, h * 0.60f)
+                                lineTo(w * 0.88f, h * 0.86f); lineTo(w * 0.64f, h * 0.78f); close()
+                            }
+                            drawPath(nb, Color(0x88166534))
+                            drawPath(nb, TwnCyan.copy(alpha = 0.75f), style = Stroke(2.5f))
+                            drawPath(pe, Color(0x8815803D))
+                            drawPath(pe, TwnCyan.copy(alpha = 0.75f), style = Stroke(2.2f))
+                            drawPath(ns, Color(0x88166534))
+                            drawPath(ns, TwnCyan.copy(alpha = 0.75f), style = Stroke(2.5f))
+                        }
+                        val cities = data.maritimesTemps.ifEmpty {
+                            listOf(com.nuvio.tv.retrotv.weather.RetroMaritimesCityTemp("Fredericton", "NB", o.tempC, o.condition, "cloudy", 32f, 55f))
+                        }
+                        cities.forEach { c ->
+                            val isHome = c.city.equals("Fredericton", ignoreCase = true)
+                            val shiftedX = (34f + c.xPct * 0.62f) / 100f
+                            val shiftedY = (17f + c.yPct * 0.62f) / 100f
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .offset(x = bw * shiftedX - 52.dp, y = bh * shiftedY - 26.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isHome) Color(0xF0B91C1C) else Color(0xE8021638))
+                                    .border(1.5.dp, if (isHome) TwnGold else TwnCyan, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(c.city.uppercase(Locale.US), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 10.sp)
+                                Text(
+                                    "${wxGlyph(c.conditionCode)} ${c.tempC?.let { "${it.roundToInt()}°C" } ?: "--"}",
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 15.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // LAYER 2: STANDING CHROMA-KEY STORMY MCDANIELS IN FRONT OF THE FULL-SCREEN MAP, POINTING RIGHT AT IT!
+            StandingStormyChromaOverlay(
+                isActivelySpeaking = isActivelySpeaking,
+                getAudioPositionMs = getNarrationPositionMs,
+                lipSyncFrames = data.lipSyncFrames,
+                lipSyncFps = data.lipSyncFps,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 78.dp)
+                    .offset(x = (-10).dp)
+                    .fillMaxHeight(0.84f)
+            )
+
+            // Soft bottom gradient for lower-third chyron crispness
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0x3602102C),
+                            0.22f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            1f to Color(0xEE02102C)
+                        )
+                    )
+            )
+        } else {
+            // Classic Studio Desk Mode (LIVE / 5-DAY / NEWS / HOME)
+            AnimatedStudioHostStage(
+                host = StudioHostId.STORMY,
+                isActivelySpeaking = isActivelySpeaking,
+                pose = StudioHostPose.NEUTRAL,
+                shiftXPx = 0f,
+                vignetteBottomColor = Color(0xEC02102C),
+                getAudioPositionMs = getNarrationPositionMs,
+                lipSyncFrames = data.lipSyncFrames,
+                lipSyncFps = data.lipSyncFps,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Top Weather Network Header
@@ -276,13 +442,40 @@ fun LiveWeatherNetworkView(
                 }
             }
 
-            // Right-Side Giant Weather Studio Display Wall (Stormy points right at it!)
+            // Middle Stage: Compact Floating Tabs Pill over Full-Screen Map, OR Right-Side Studio Wall for Desk Slides
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
+                if (isFullScreenMapMode) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xE000143C))
+                            .border(1.5.dp, TwnCyan, RoundedCornerShape(6.dp))
+                    ) {
+                        listOf("current" to "LIVE", "radar" to "RADAR", "map" to "MAP", "forecast" to "5-DAY", "news" to "NEWS", "indoor" to "HOME").forEach { (key, lbl) ->
+                            val sel = activeSlide == key
+                            Box(
+                                modifier = Modifier
+                                    .background(if (sel) TwnGold else Color.Transparent)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    color = if (sel) Color(0xFF001B4D) else Color(0xFFBAE6FD),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 9.5.sp
+                                )
+                            }
+                        }
+                    }
+                } else {
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -290,7 +483,7 @@ fun LiveWeatherNetworkView(
                         .fillMaxHeight(0.86f)
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xE6031844))
-                        .border(2.dp, if (isPointing) TwnCyan else TwnGold.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .border(2.dp, TwnGold.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
                 ) {
                     // Board Tabs
                     Row(modifier = Modifier.fillMaxWidth().background(Color(0xFF00143C))) {
@@ -552,6 +745,7 @@ fun LiveWeatherNetworkView(
                             }
                         }
                     }
+                }
                 }
             }
 
