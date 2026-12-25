@@ -36,7 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Hard ceiling for next-episode stream search to prevent hanging forever. */
 private const val NEXT_EPISODE_HARD_TIMEOUT_MS = 120_000L
 private const val CLOUD_LIBRARY_AUTO_NEXT_TIMEOUT_MS = 65_000L
-private const val AUTO_PLAY_COUNTDOWN_SECONDS = 8
+private const val AUTO_PLAY_COUNTDOWN_SECONDS = 20
 
 /**
  * Schedules incremental badge matching for source streams in the background.

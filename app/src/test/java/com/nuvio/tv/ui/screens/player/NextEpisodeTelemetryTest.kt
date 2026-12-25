@@ -176,8 +176,8 @@ class NextEpisodeTelemetryTest {
         val initial = PostPlayMode.AutoPlay(
             nextEpisode = nextInfo(),
             sourceName = "Torrentio",
-            countdownSec = 6,
-            countdownTotalSec = 8,
+            countdownSec = 16,
+            countdownTotalSec = 20,
             countdownPaused = true,
             streamQualityTags = listOf("4K", "DV", "ATMOS"),
             isEndCreditsPrompt = true
@@ -194,7 +194,7 @@ class NextEpisodeTelemetryTest {
         val enriched = nextInfo(title = "Updated Title")
         val copied = initial.copyWithNextEpisode(enriched) as PostPlayMode.AutoPlay
         assertEquals("Updated Title", copied.nextEpisode.title)
-        assertEquals(8, copied.countdownTotalSec)
+        assertEquals(20, copied.countdownTotalSec)
         assertTrue(copied.countdownPaused)
         assertEquals(listOf("4K", "DV", "ATMOS"), copied.streamQualityTags)
         assertTrue(copied.isEndCreditsPrompt)
