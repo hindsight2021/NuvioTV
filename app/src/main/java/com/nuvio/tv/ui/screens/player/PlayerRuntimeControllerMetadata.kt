@@ -141,16 +141,50 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
     val season = currentSeason
     val episode = currentEpisode
 
-    // For series, try to get episode-level overview and title from TMDB.
-    val episodeEnrichment = if (isSeries && season != null && episode != null) {
+    // For series, try to get episode-level overview, title, thumbnail, runtime, and rating from TMDB.
+    val nextSeasonForTmdb = _uiState.value.nextEpisode?.season
+    val seasonNumbersToFetch = buildList {
+        if (season != null) add(season)
+        if (nextSeasonForTmdb != null && nextSeasonForTmdb != season) add(nextSeasonForTmdb)
+    }
+    val seasonEpisodeEnrichments = if (isSeries && seasonNumbersToFetch.isNotEmpty()) {
         runCatching {
             tmdbMetadataService.fetchEpisodeEnrichment(
                 tmdbId = tmdbId,
-                seasonNumbers = listOf(season),
+                seasonNumbers = seasonNumbersToFetch,
                 language = settings.language
-            )[season to episode]
-        }.getOrNull()
+            )
+        }.getOrNull().orEmpty()
+    } else emptyMap()
+    val episodeEnrichment = if (season != null && episode != null) {
+        seasonEpisodeEnrichments[season to episode]
     } else null
+
+    // Also enrich next episode card metadata (HD thumbnail, overview, runtime, rating) from the already-fetched TMDB season map.
+    val currentNext = _uiState.value.nextEpisode
+    if (isSeries && currentNext != null) {
+        val nextEnrichment = seasonEpisodeEnrichments[currentNext.season to currentNext.episode]
+        if (nextEnrichment != null) {
+            val enrichedNext = currentNext.copy(
+                title = if (settings.useBasicInfo && !nextEnrichment.title.isNullOrBlank()) nextEnrichment.title else currentNext.title,
+                overview = if (settings.useBasicInfo && !nextEnrichment.overview.isNullOrBlank()) {
+                    nextEnrichment.overview
+                } else {
+                    currentNext.overview
+                },
+                thumbnail = if (settings.useArtwork && !nextEnrichment.thumbnail.isNullOrBlank()) {
+                    nextEnrichment.thumbnail
+                } else {
+                    currentNext.thumbnail ?: nextEnrichment.thumbnail
+                },
+                runtimeMinutes = currentNext.runtimeMinutes ?: nextEnrichment.runtimeMinutes,
+                rating = currentNext.rating ?: nextEnrichment.rating
+            )
+            if (enrichedNext != currentNext) {
+                applyRecomputedNextEpisode(enrichedNext, resetVisibility = false)
+            }
+        }
+    }
 
     val tmdbDescription = episodeEnrichment?.overview ?: enrichment.description
     if (settings.useBasicInfo && !tmdbDescription.isNullOrBlank()) {
@@ -373,20 +407,35 @@ internal fun PlayerRuntimeController.recomputeNextEpisode(resetVisibility: Boole
     }
 
     val hasAired = PlayerNextEpisodeRules.hasEpisodeAired(resolvedNext.released)
+    val resolvedSeason = resolvedNext.season ?: return
+    val resolvedEpisode = resolvedNext.episode ?: return
+    val seasonArc = computeSeasonArc(
+        videos = metaVideos,
+        currentSeason = season,
+        nextSeason = resolvedSeason,
+        nextEpisode = resolvedEpisode
+    )
+    val existingNext = _uiState.value.nextEpisode?.takeIf { it.videoId == resolvedNext.id }
     val nextInfo = NextEpisodeInfo(
         videoId = resolvedNext.id,
-        season = resolvedNext.season ?: return,
-        episode = resolvedNext.episode ?: return,
-        title = resolvedNext.title,
-        thumbnail = resolvedNext.thumbnail,
-        overview = resolvedNext.overview,
+        season = resolvedSeason,
+        episode = resolvedEpisode,
+        title = resolvedNext.title.takeIf { it.isNotBlank() } ?: existingNext?.title.orEmpty(),
+        thumbnail = resolvedNext.thumbnail ?: existingNext?.thumbnail,
+        overview = resolvedNext.overview?.takeIf { it.isNotBlank() } ?: existingNext?.overview,
         released = resolvedNext.released,
         hasAired = hasAired,
         unairedMessage = if (hasAired) {
             null
         } else {
             context.getString(com.nuvio.tv.R.string.next_episode_not_aired_yet)
-        }
+        },
+        runtimeMinutes = resolvedNext.runtime ?: existingNext?.runtimeMinutes,
+        rating = resolvedNext.rating ?: existingNext?.rating,
+        seasonTotalEpisodes = seasonArc?.seasonTotalEpisodes,
+        remainingInSeason = seasonArc?.remainingInSeason,
+        isSeasonFinale = seasonArc?.isSeasonFinale == true,
+        isNewSeasonPremiere = seasonArc?.isNewSeasonPremiere == true
     )
     applyRecomputedNextEpisode(nextInfo, resetVisibility)
 }
@@ -440,6 +489,10 @@ private fun PlayerRuntimeController.applyRecomputedNextEpisode(
 internal fun PlayerRuntimeController.resetPostPlayOverlayState(clearEpisode: Boolean = false) {
     nextEpisodeAutoPlayJob?.cancel()
     nextEpisodeAutoPlayJob = null
+    nextEpisodeAutoPlaySkipWait?.cancel()
+    nextEpisodeAutoPlaySkipWait = null
+    nextEpisodeCountdownPaused.value = false
+    nextEpisodePlayImmediatelyOnResolve = false
     stillWatchingPromptJob?.cancel()
     stillWatchingPromptJob = null
     _uiState.update { state ->
@@ -447,6 +500,8 @@ internal fun PlayerRuntimeController.resetPostPlayOverlayState(clearEpisode: Boo
             nextEpisode = if (clearEpisode) null else state.nextEpisode,
             postPlayMode = null,
             postPlayDismissedForCurrentEpisode = false,
+            endCreditsNextEpisodeHeld = false,
+            nextEpisodeStreamTelemetry = if (clearEpisode) null else state.nextEpisodeStreamTelemetry,
         )
     }
     if (clearEpisode) {
@@ -543,7 +598,14 @@ internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionM
         enterStillWatchingPromptMode()
     } else {
         _uiState.update {
-            it.copy(postPlayMode = PostPlayMode.AutoPlay(nextEpisode = state.nextEpisode))
+            val telemetry = it.nextEpisodeStreamTelemetry
+            it.copy(
+                postPlayMode = PostPlayMode.AutoPlay(
+                    nextEpisode = state.nextEpisode,
+                    sourceName = telemetry?.sourceName,
+                    streamQualityTags = telemetry?.qualityTags.orEmpty(),
+                )
+            )
         }
         if (state.nextEpisode.hasAired && streamAutoPlayNextEpisodeEnabledSetting) {
             playNextEpisode()

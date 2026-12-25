@@ -36,6 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Hard ceiling for next-episode stream search to prevent hanging forever. */
 private const val NEXT_EPISODE_HARD_TIMEOUT_MS = 120_000L
 private const val CLOUD_LIBRARY_AUTO_NEXT_TIMEOUT_MS = 65_000L
+private const val AUTO_PLAY_COUNTDOWN_SECONDS = 8
 
 /**
  * Schedules incremental badge matching for source streams in the background.
@@ -1704,8 +1705,13 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
     }
     val activeAutoPlay = state.postPlayMode as? PostPlayMode.AutoPlay
     if (activeAutoPlay != null &&
-        (activeAutoPlay.searching || activeAutoPlay.countdownSec != null)
+        (activeAutoPlay.searching || activeAutoPlay.countdownSec != null || activeAutoPlay.countdownPaused)
     ) {
+        if (userInitiated) {
+            nextEpisodePlayImmediatelyOnResolve = true
+            nextEpisodeCountdownPaused.value = false
+            nextEpisodeAutoPlaySkipWait?.complete(Unit)
+        }
         return
     }
 
@@ -1716,12 +1722,20 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
 
     val episodeForMode = state.nextEpisode ?: nextInfo
     val preResolvedAvailable = preResolvedNextStream != null && preResolvedNextVideoId == nextVideo.id
+    val preResolvedTelemetry = if (preResolvedAvailable) extractStreamTelemetry(preResolvedNextStream) else state.nextEpisodeStreamTelemetry
+    nextEpisodeCountdownPaused.value = false
+    nextEpisodePlayImmediatelyOnResolve = userInitiated
+    nextEpisodeAutoPlaySkipWait?.cancel()
+    nextEpisodeAutoPlaySkipWait = null
     _uiState.update {
         it.copy(
             postPlayMode = PostPlayMode.AutoPlay(
                 nextEpisode = episodeForMode,
                 searching = !preResolvedAvailable,
+                sourceName = preResolvedTelemetry?.sourceName,
+                streamQualityTags = preResolvedTelemetry?.qualityTags.orEmpty(),
             ),
+            endCreditsNextEpisodeHeld = false,
             playbackEnded = false,
         )
     }
@@ -1919,27 +1933,83 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 }
             }
             if (streamToPlay != null) {
-                val sourceName = (streamToPlay.name?.takeIf { it.isNotBlank() } ?: streamToPlay.addonName).trim()
-                if (!userInitiated) {
-                    for (remaining in 3 downTo 1) {
-                        _uiState.update { current ->
-                            val episodeForMode = current.nextEpisode ?: nextInfo
-                            current.copy(
-                                postPlayMode = PostPlayMode.AutoPlay(
-                                    nextEpisode = episodeForMode,
-                                    searching = false,
-                                    sourceName = sourceName,
-                                    countdownSec = remaining,
-                                ),
-                            )
+                val telemetry = extractStreamTelemetry(streamToPlay)
+                val sourceName = telemetry?.sourceName
+                    ?: (streamToPlay.name?.takeIf { it.isNotBlank() } ?: streamToPlay.addonName).trim()
+                val qualityTags = telemetry?.qualityTags.orEmpty()
+                _uiState.update { it.copy(nextEpisodeStreamTelemetry = telemetry) }
+                if (!nextEpisodePlayImmediatelyOnResolve) {
+                    val totalSeconds = AUTO_PLAY_COUNTDOWN_SECONDS
+                    val skipSignal = CompletableDeferred<Unit>()
+                    nextEpisodeAutoPlaySkipWait = skipSignal
+                    try {
+                        var remaining = totalSeconds
+                        while (remaining >= 1 && !skipSignal.isCompleted) {
+                            val pausedNow = nextEpisodeCountdownPaused.value
+                            _uiState.update { current ->
+                                val episodeForMode = current.nextEpisode ?: nextInfo
+                                current.copy(
+                                    postPlayMode = PostPlayMode.AutoPlay(
+                                        nextEpisode = episodeForMode,
+                                        searching = false,
+                                        sourceName = sourceName,
+                                        countdownSec = remaining,
+                                        countdownTotalSec = totalSeconds,
+                                        countdownPaused = pausedNow,
+                                        streamQualityTags = qualityTags,
+                                    ),
+                                )
+                            }
+                            if (pausedNow) {
+                                // Suspend cleanly while held; wake immediately on Resume or Play Now.
+                                val resumed = CompletableDeferred<Unit>()
+                                val resumeWatcher = launch {
+                                    nextEpisodeCountdownPaused.first { !it }
+                                    resumed.complete(Unit)
+                                }
+                                try {
+                                    kotlinx.coroutines.selects.select<Unit> {
+                                        skipSignal.onAwait { }
+                                        resumed.onAwait { }
+                                    }
+                                } finally {
+                                    resumeWatcher.cancel()
+                                }
+                                continue
+                            }
+                            // Wait up to 1s, waking immediately on Play Now or Hold.
+                            val pausedSignal = CompletableDeferred<Unit>()
+                            val pauseWatcher = launch {
+                                nextEpisodeCountdownPaused.first { it }
+                                pausedSignal.complete(Unit)
+                            }
+                            var interruptedByPause = false
+                            try {
+                                withTimeoutOrNull(1000L) {
+                                    kotlinx.coroutines.selects.select<Unit> {
+                                        skipSignal.onAwait { }
+                                        pausedSignal.onAwait { interruptedByPause = true }
+                                    }
+                                }
+                            } finally {
+                                pauseWatcher.cancel()
+                            }
+                            if (skipSignal.isCompleted) break
+                            if (!interruptedByPause && !nextEpisodeCountdownPaused.value) {
+                                remaining--
+                            }
                         }
-                        delay(1000)
+                    } finally {
+                        if (nextEpisodeAutoPlaySkipWait === skipSignal) {
+                            nextEpisodeAutoPlaySkipWait = null
+                        }
                     }
                 }
                 _uiState.update {
                     it.copy(
                         postPlayMode = null,
                         postPlayDismissedForCurrentEpisode = true,
+                        endCreditsNextEpisodeHeld = false,
                         playbackEnded = false,
                     )
                 }
@@ -2089,6 +2159,22 @@ internal fun PlayerRuntimeController.preResolveNextEpisodeStreamIfNeeded(nextVid
                         val resolved = resolveDirectDebridStreamIfNeeded(candidate, nextVideo.season, nextVideo.episode)
                         if (resolved != null && preResolvedNextVideoId == nextVideoId) {
                             preResolvedNextStream = resolved
+                            val telemetry = extractStreamTelemetry(resolved)
+                            _uiState.update { state ->
+                                val currentMode = state.postPlayMode
+                                val updatedMode = if (currentMode is PostPlayMode.AutoPlay && currentMode.streamQualityTags.isEmpty()) {
+                                    currentMode.copy(
+                                        sourceName = currentMode.sourceName ?: telemetry?.sourceName,
+                                        streamQualityTags = telemetry?.qualityTags.orEmpty()
+                                    )
+                                } else {
+                                    currentMode
+                                }
+                                state.copy(
+                                    nextEpisodeStreamTelemetry = telemetry,
+                                    postPlayMode = updatedMode
+                                )
+                            }
                             Log.i(
                                 PlayerRuntimeController.TAG,
                                 "PRE_RESOLVE: Next episode (${nextVideo.id}) pre-resolved successfully: ${resolved.name ?: resolved.addonName}"

@@ -147,6 +147,8 @@ import java.util.concurrent.TimeUnit
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.media3.exoplayer.ExoPlayer
@@ -243,10 +245,54 @@ fun PlayerScreen(
             viewModel.controller.onAutopilotPlayCallback = null
         }
     }
+    val endCreditsRemainingSec by remember(viewModel) {
+        viewModel.playbackTimeline
+            .map { timeline ->
+                if (!timeline.isLive && timeline.duration > 0L) {
+                    val remMs = (timeline.duration - timeline.currentPosition).coerceAtLeast(0L)
+                    if (remMs in 1..20_000L) {
+                        (remMs / 1000L).toInt().coerceAtLeast(1)
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            }
+            .distinctUntilChanged()
+    }.collectAsState(initial = null)
+
+    val endCreditsAutoPlayMode: PostPlayMode.AutoPlay? = if (
+        uiState.enableEndCreditsNextEpisodePrompt &&
+        uiState.currentSeason != null &&
+        uiState.currentEpisode != null &&
+        uiState.nextEpisode?.hasAired == true &&
+        uiState.postPlayMode == null &&
+        !uiState.postPlayDismissedForCurrentEpisode &&
+        (endCreditsRemainingSec != null || uiState.endCreditsNextEpisodeHeld)
+    ) {
+        PostPlayMode.AutoPlay(
+            nextEpisode = uiState.nextEpisode!!,
+            searching = false,
+            sourceName = uiState.nextEpisodeStreamTelemetry?.sourceName,
+            countdownSec = endCreditsRemainingSec ?: 1,
+            countdownTotalSec = 20,
+            countdownPaused = uiState.endCreditsNextEpisodeHeld,
+            streamQualityTags = uiState.nextEpisodeStreamTelemetry?.qualityTags.orEmpty(),
+            isEndCreditsPrompt = true,
+        )
+    } else {
+        null
+    }
+
+    val activePostPlayMode: PostPlayMode? = uiState.postPlayMode ?: endCreditsAutoPlayMode
+
     val nextEpisodeForEndPrompt = uiState.nextEpisode?.takeIf { it.hasAired }
     val shouldConfirmNextEpisodeOnEnd =
         uiState.playbackEnded &&
             uiState.error == null &&
+            !uiState.postPlayDismissedForCurrentEpisode &&
+            !uiState.endCreditsNextEpisodeHeld &&
             (uiState.streamAutoPlayMode != StreamAutoPlayMode.MANUAL ||
                 uiState.streamAutoPlayPreferBingeGroupForNextEpisode) &&
             !uiState.streamAutoPlayNextEpisodeEnabled &&
@@ -334,7 +380,7 @@ fun PlayerScreen(
             } else {
                 viewModel.onEvent(PlayerEvent.OnDismissEpisodesPanel)
             }
-        } else if (uiState.postPlayMode is PostPlayMode.AutoPlay &&
+        } else if (activePostPlayMode is PostPlayMode.AutoPlay &&
             postPlayRecommendationState.recommendation == null
         ) {
             viewModel.onEvent(PlayerEvent.OnDismissNextEpisodeCard)
@@ -363,6 +409,7 @@ fun PlayerScreen(
         uiState.playbackEnded,
         uiState.error,
         uiState.pendingExitReason,
+        uiState.endCreditsNextEpisodeHeld,
         shouldConfirmNextEpisodeOnEnd,
         postPlayRecommendationState.blocksNaturalCompletion
     ) {
@@ -370,6 +417,7 @@ fun PlayerScreen(
         val shouldDispatchNatural = uiState.playbackEnded &&
             uiState.error == null &&
             uiState.postPlayMode?.blocksNaturalCompletion() != true &&
+            !uiState.endCreditsNextEpisodeHeld &&
             !postPlayRecommendationState.blocksNaturalCompletion &&
             !shouldConfirmNextEpisodeOnEnd &&
             !isAutopilotNavigating &&
@@ -394,7 +442,9 @@ fun PlayerScreen(
             shouldDispatchNatural -> {
                 viewModel.markCurrentPlaybackCompleted()
                 viewModel.stopAndRelease()
-                val next = uiState.nextEpisode?.takeIf { it.hasAired }
+                val next = uiState.nextEpisode?.takeIf {
+                    it.hasAired && !uiState.postPlayDismissedForCurrentEpisode
+                }
                 val cb = currentOnPlaybackEnded
                 if (cb != null) {
                     cb(next?.videoId, next?.season, next?.episode, null)
@@ -499,6 +549,7 @@ fun PlayerScreen(
     }
 
     // Request focus for key events when controls visibility or panel state changes
+    val hasActivePostPlayOverlay = activePostPlayMode != null
     LaunchedEffect(
         uiState.showControls,
         uiState.showEpisodesPanel,
@@ -511,6 +562,7 @@ fun PlayerScreen(
         uiState.showSpeedDialog,
         shouldConfirmNextEpisodeOnEnd,
         postPlayRecommendationState.isVisible,
+        hasActivePostPlayOverlay,
     ) {
         if (shouldConfirmNextEpisodeOnEnd || postPlayRecommendationState.isVisible) return@LaunchedEffect
         if (uiState.error != null) return@LaunchedEffect
@@ -528,9 +580,9 @@ fun PlayerScreen(
                 // Focus requester may not be ready yet
             }
         } else if (!uiState.showControls) {
-            // When controls are hidden, let skip intro button take focus if visible
+            // When controls are hidden, let skip intro button or next-episode deck keep focus if visible
             val skipVisible = uiState.activeSkipInterval != null && !uiState.skipIntervalDismissed
-            val nextEpisodeVisible = uiState.postPlayMode != null
+            val nextEpisodeVisible = activePostPlayMode != null
             if (!skipVisible && !nextEpisodeVisible) {
                 try {
                     containerFocusRequester.requestFocus()
@@ -765,16 +817,47 @@ fun PlayerScreen(
                 }
 
                 // When a side panel or dialog is open, let it handle all keys
-                val panelOrDialogOpen = uiState.showEpisodesPanel || uiState.showSourcesPanel ||
+                val modalPanelOrDialogOpen = uiState.showEpisodesPanel || uiState.showSourcesPanel ||
                         uiState.showAudioOverlay || uiState.showSubtitleOverlay ||
                         uiState.showSubtitleStylePanel || uiState.showSpeedDialog ||
                         uiState.showSubtitleDelayOverlay || uiState.showSubtitleTimingDialog ||
                         uiState.showMoreDialog ||
                         shouldConfirmNextEpisodeOnEnd ||
-                        uiState.postPlayMode != null ||
                         postPlayRecommendationState.isVisible ||
                         uiState.error != null
-                if (panelOrDialogOpen) return@onKeyEvent false
+                if (modalPanelOrDialogOpen) return@onKeyEvent false
+
+                // While the interactive Next Episode / PostPlay deck is visible, let its buttons
+                // own D-pad Left/Right/OK while still supporting media playback keys and Down-to-controls.
+                if (activePostPlayMode != null) {
+                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                        when (keyEvent.nativeKeyEvent.keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                                viewModel.onEvent(PlayerEvent.OnPlayPause)
+                                return@onKeyEvent true
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                                if (!uiState.isPlaying) {
+                                    viewModel.onEvent(PlayerEvent.OnPlayPause)
+                                }
+                                return@onKeyEvent true
+                            }
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                if (uiState.isPlaying) {
+                                    viewModel.onEvent(PlayerEvent.OnPlayPause)
+                                }
+                                return@onKeyEvent true
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                if (!uiState.showControls && activePostPlayMode is PostPlayMode.AutoPlay) {
+                                    viewModel.onEvent(PlayerEvent.OnToggleControls)
+                                    return@onKeyEvent true
+                                }
+                            }
+                        }
+                    }
+                    return@onKeyEvent false
+                }
 
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
                     if (uiState.showPauseTriviaSlideshow) {
@@ -1269,8 +1352,8 @@ fun PlayerScreen(
             dismissed = uiState.skipIntervalDismissed,
             targetsPostCredits = uiState.activeSkipTargetsPostCredits,
             controlsVisible = uiState.showControls,
-            // Autoplay next-episode card owns focus; subtitle menu must keep D-pad focus (#2874).
-            suppressFocus = (uiState.postPlayMode != null &&
+            // Autoplay next-episode deck owns focus; subtitle menu must keep D-pad focus (#2874).
+            suppressFocus = (activePostPlayMode != null &&
                 postPlayRecommendationState.recommendation == null) || !skipIntroCanFocus,
             canFocus = skipIntroCanFocus,
             onSkip = {
@@ -1293,7 +1376,7 @@ fun PlayerScreen(
             } else {
                 null
             },
-            rightFocusRequester = if (uiState.postPlayMode != null) nextEpisodeFocusRequester else null,
+            rightFocusRequester = if (activePostPlayMode != null) nextEpisodeFocusRequester else null,
             onHideControls = {
                 if (uiState.showControls) viewModel.hideControls()
                 else viewModel.onEvent(PlayerEvent.OnToggleControls)
@@ -1304,7 +1387,7 @@ fun PlayerScreen(
                 .zIndex(2.1f)
         )
         PostPlayOverlay(
-            mode = uiState.postPlayMode.takeIf {
+            mode = activePostPlayMode.takeIf {
                 uiState.error == null &&
                     !postPlayRecommendationState.isVisible &&
                     postPlayRecommendationState.recommendation == null &&
@@ -1329,7 +1412,7 @@ fun PlayerScreen(
             progressBarFocusRequester = if (uiState.showControls) progressBarFocusRequester else null,
             leftFocusRequester = if (skipButtonActuallyVisible) skipIntroFocusRequester else null,
             onPlayNext = {
-                if (uiState.postPlayMode is PostPlayMode.Autopilot) {
+                if (activePostPlayMode is PostPlayMode.Autopilot) {
                     viewModel.onEvent(PlayerEvent.OnAutopilotPlayNow)
                 } else {
                     viewModel.onEvent(PlayerEvent.OnPlayNextEpisode)
@@ -1338,61 +1421,23 @@ fun PlayerScreen(
             onContinueStillWatching = { viewModel.onEvent(PlayerEvent.OnStillWatchingContinue) },
             onDismissStillWatching = { viewModel.onEvent(PlayerEvent.OnDismissStillWatchingPrompt) },
             onDismissAutopilot = { viewModel.onEvent(PlayerEvent.OnDismissAutopilot) },
+            onDismissAutoPlay = { viewModel.onEvent(PlayerEvent.OnDismissNextEpisodeCard) },
+            onToggleCountdownHold = {
+                val autoMode = activePostPlayMode as? PostPlayMode.AutoPlay
+                if (autoMode?.isEndCreditsPrompt == true) {
+                    viewModel.onEvent(PlayerEvent.OnToggleEndCreditsHold)
+                } else {
+                    viewModel.onEvent(PlayerEvent.OnToggleNextEpisodeCountdownPause)
+                }
+            },
+            onOpenEpisodes = { viewModel.onEvent(PlayerEvent.OnShowEpisodesPanel) },
+            seriesTitle = uiState.contentName?.takeIf { it.isNotBlank() } ?: uiState.title.takeIf { it.isNotBlank() },
+            fallbackArtworkUrl = uiState.backdrop,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 26.dp, bottom = if (uiState.showControls) 122.dp else 30.dp)
-                .zIndex(2.1f),
+                .zIndex(2.2f),
         )
-
-        val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-        val remainingMediaMs = if (!playbackTimeline.isLive && playbackTimeline.duration > 0L) {
-            (playbackTimeline.duration - playbackTimeline.currentPosition).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-
-        val showEndCreditsPrompt = uiState.enableEndCreditsNextEpisodePrompt &&
-            uiState.currentSeason != null &&
-            uiState.currentEpisode != null &&
-            uiState.nextEpisode?.hasAired == true &&
-            uiState.postPlayMode == null &&
-            !postPlayRecommendationState.isVisible &&
-            !uiState.showLoadingOverlay &&
-            !uiState.showPauseOverlay &&
-            !uiState.showPauseTriviaSlideshow &&
-            !uiState.showStreamInfoOverlay &&
-            !uiState.showEpisodesPanel &&
-            !uiState.showSourcesPanel &&
-            !uiState.showAudioOverlay &&
-            !uiState.showSubtitleOverlay &&
-            !uiState.showSubtitleStylePanel &&
-            !uiState.showSubtitleDelayOverlay &&
-            !uiState.showSubtitleTimingDialog &&
-            !uiState.showSpeedDialog &&
-            !uiState.showMoreDialog &&
-            remainingMediaMs in 1..20_000L
-
-        AnimatedVisibility(
-            visible = showEndCreditsPrompt,
-            enter = fadeIn(tween(NuvioMotion.tokens.durations.fast)) + slideInVertically(
-                initialOffsetY = { it / 2 },
-                animationSpec = tween(NuvioMotion.tokens.durations.fast)
-            ),
-            exit = fadeOut(tween(NuvioMotion.tokens.durations.fast)) + slideOutVertically(
-                targetOffsetY = { it / 2 },
-                animationSpec = tween(NuvioMotion.tokens.durations.fast)
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 26.dp, bottom = if (uiState.showControls) 122.dp else 30.dp)
-                .zIndex(2.2f)
-        ) {
-            val remainingSec = (remainingMediaMs / 1000L).coerceAtLeast(1L)
-            EndCreditsNextEpisodePill(
-                remainingSec = remainingSec,
-                onClick = { viewModel.onEvent(PlayerEvent.OnPlayNextEpisode) }
-            )
-        }
 
         // Parental guide overlay (shows when video first starts playing)
         ParentalGuideOverlay(
@@ -1474,7 +1519,7 @@ fun PlayerScreen(
                 reportCodeVisible = reportCodeVisible,
                 progressBarUpFocusRequester = when {
                     skipButtonActuallyVisible -> skipIntroFocusRequester
-                    uiState.postPlayMode != null -> nextEpisodeFocusRequester
+                    activePostPlayMode != null -> nextEpisodeFocusRequester
                     else -> null
                 },
                 onPlayPause = { viewModel.onEvent(PlayerEvent.OnPlayPause) },
@@ -4030,64 +4075,6 @@ private fun PlayerBufferingIndicator(
             }
         } else {
             LoadingIndicator()
-        }
-    }
-}
-
-@Composable
-private fun EndCreditsNextEpisodePill(
-    remainingSec: Long,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val focusRequester = remember { FocusRequester() }
-    var isFocused by remember { mutableStateOf(false) }
-
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .focusRequester(focusRequester)
-            .onFocusChanged { isFocused = it.isFocused },
-        colors = CardDefaults.colors(
-            containerColor = Color(0xFF1E1E1E).copy(alpha = 0.85f),
-            focusedContainerColor = NuvioTheme.colors.Secondary
-        ),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(999.dp)),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, Color.White),
-                shape = RoundedCornerShape(999.dp)
-            )
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.SkipNext,
-                contentDescription = null,
-                tint = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.Primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = stringResource(R.string.end_credits_next_episode_pill, remainingSec.toInt()),
-                color = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = "•",
-                color = if (isFocused) NuvioTheme.colors.OnSecondary.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.5f),
-                fontSize = 14.sp
-            )
-            Text(
-                text = stringResource(R.string.end_credits_next_episode_play_now),
-                color = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.Primary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }

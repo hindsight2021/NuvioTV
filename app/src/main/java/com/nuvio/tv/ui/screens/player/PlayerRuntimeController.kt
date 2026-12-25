@@ -384,6 +384,10 @@ class PlayerRuntimeController(
     /** Cancels previous TEXT-track bounce jobs when subtitle delay is adjusted repeatedly. */
     internal var subtitleTimingRefreshJob: Job? = null
     internal var nextEpisodeAutoPlayJob: Job? = null
+    internal val nextEpisodeCountdownPaused = MutableStateFlow(false)
+    internal var nextEpisodeAutoPlaySkipWait: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    @Volatile
+    internal var nextEpisodePlayImmediatelyOnResolve: Boolean = false
     internal var preResolveNextEpisodeJob: Job? = null
     internal var preResolvedNextStream: Stream? = null
     internal var preResolvedNextVideoId: String? = null

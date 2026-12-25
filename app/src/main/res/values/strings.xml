@@ -3445,9 +3445,25 @@
     <string name="hide_uncached_streams_title">Hide Uncached Streams</string>
     <string name="hide_uncached_streams_sub">Filter out un-cached debrid torrents from the stream selection list.</string>
     <string name="end_credits_next_episode_prompt_title">End-Credits Next Episode Prompt</string>
-    <string name="end_credits_next_episode_prompt_sub">Show an interactive countdown pill during the final 20 seconds of TV episodes.</string>
+    <string name="end_credits_next_episode_prompt_sub">Show an interactive countdown deck during the final 20 seconds of TV episodes.</string>
     <string name="end_credits_next_episode_pill">Next episode in %1$ds</string>
     <string name="end_credits_next_episode_play_now">Play Now</string>
+    <string name="next_episode_up_next">UP NEXT</string>
+    <string name="next_episode_hold">Hold</string>
+    <string name="next_episode_resume">Resume</string>
+    <string name="next_episode_stop">Stop</string>
+    <string name="next_episode_episodes">Episodes</string>
+    <string name="next_episode_peek">Reveal</string>
+    <string name="next_episode_hide_spoilers">Blur</string>
+    <string name="next_episode_holding_credits">Holding · Watch credits</string>
+    <string name="next_episode_instant_ready">INSTANT READY</string>
+    <string name="next_episode_prebuffering">WARMING %1$d%%</string>
+    <string name="next_episode_stream_ready">STREAM READY</string>
+    <string name="next_episode_season_finale">SEASON FINALE</string>
+    <string name="next_episode_new_season">NEW SEASON</string>
+    <string name="next_episode_ends_at">Ends %1$s</string>
+    <string name="next_episode_remaining_in_season">%1$d left in S%2$d</string>
+    <string name="next_episode_spoiler_shield">Spoiler shield active · Press Reveal to peek</string>
 
     <!-- Remote Control & API -->
     <string name="settings_remote_control_title">Remote Control &amp; API</string>

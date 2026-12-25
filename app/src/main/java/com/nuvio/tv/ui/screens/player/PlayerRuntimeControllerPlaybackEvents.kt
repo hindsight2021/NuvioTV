@@ -2184,11 +2184,33 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
         PlayerEvent.OnDismissNextEpisodeCard -> {
             nextEpisodeAutoPlayJob?.cancel()
             nextEpisodeAutoPlayJob = null
+            nextEpisodeAutoPlaySkipWait?.cancel()
+            nextEpisodeAutoPlaySkipWait = null
+            nextEpisodeCountdownPaused.value = false
+            nextEpisodePlayImmediatelyOnResolve = false
             _uiState.update {
                 it.copy(
                     postPlayMode = null,
                     postPlayDismissedForCurrentEpisode = true,
+                    endCreditsNextEpisodeHeld = false,
                 )
+            }
+        }
+        PlayerEvent.OnToggleNextEpisodeCountdownPause -> {
+            val newPaused = !nextEpisodeCountdownPaused.value
+            nextEpisodeCountdownPaused.value = newPaused
+            _uiState.update { state ->
+                val active = state.postPlayMode as? PostPlayMode.AutoPlay
+                if (active != null) {
+                    state.copy(postPlayMode = active.copy(countdownPaused = newPaused))
+                } else {
+                    state
+                }
+            }
+        }
+        PlayerEvent.OnToggleEndCreditsHold -> {
+            _uiState.update { state ->
+                state.copy(endCreditsNextEpisodeHeld = !state.endCreditsNextEpisodeHeld)
             }
         }
         PlayerEvent.OnStillWatchingContinue -> onStillWatchingContinue()

@@ -38,6 +38,10 @@ sealed interface PostPlayMode {
         val searching: Boolean = false,
         val sourceName: String? = null,
         val countdownSec: Int? = null,
+        val countdownTotalSec: Int? = null,
+        val countdownPaused: Boolean = false,
+        val streamQualityTags: List<String> = emptyList(),
+        val isEndCreditsPrompt: Boolean = false,
     ) : PostPlayMode
 
     data class StillWatching(
@@ -66,7 +70,7 @@ sealed interface PostPlayMode {
 
     fun blocksNaturalCompletion(): Boolean = when (this) {
         is StillWatching -> true
-        is AutoPlay -> searching || countdownSec != null
+        is AutoPlay -> searching || countdownSec != null || countdownPaused
         is Autopilot -> searching || countdownSec != null
     }
 }
@@ -204,6 +208,8 @@ data class PlayerUiState(
     val isNextEpisodeMetadataResolved: Boolean = false,
     val postPlayMode: PostPlayMode? = null,
     val postPlayDismissedForCurrentEpisode: Boolean = false,
+    val nextEpisodeStreamTelemetry: NextEpisodeStreamTelemetry? = null,
+    val endCreditsNextEpisodeHeld: Boolean = false,
     val streamAutoPlayMode: StreamAutoPlayMode = StreamAutoPlayMode.MANUAL,
     val streamAutoPlayNextEpisodeEnabled: Boolean = false,
     val autopilotEnabled: Boolean = false,
@@ -297,7 +303,13 @@ data class NextEpisodeInfo(
     val released: String?,
     val hasAired: Boolean,
     val unairedMessage: String?,
-    val isOtherType: Boolean = false
+    val isOtherType: Boolean = false,
+    val runtimeMinutes: Int? = null,
+    val rating: Double? = null,
+    val seasonTotalEpisodes: Int? = null,
+    val remainingInSeason: Int? = null,
+    val isSeasonFinale: Boolean = false,
+    val isNewSeasonPremiere: Boolean = false
 )
 
 data class SubtitleSyncCue(
@@ -369,6 +381,8 @@ sealed class PlayerEvent {
     data object OnDismissSkipIntro : PlayerEvent()
     data object OnPlayNextEpisode : PlayerEvent()
     data object OnDismissNextEpisodeCard : PlayerEvent()
+    data object OnToggleNextEpisodeCountdownPause : PlayerEvent()
+    data object OnToggleEndCreditsHold : PlayerEvent()
     data object OnStillWatchingContinue : PlayerEvent()
     data object OnDismissStillWatchingPrompt : PlayerEvent()
     data object OnToggleAutopilot : PlayerEvent()
