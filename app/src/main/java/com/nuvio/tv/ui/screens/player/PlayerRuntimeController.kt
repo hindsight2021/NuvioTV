@@ -241,8 +241,12 @@ class PlayerRuntimeController(
         releasePlayer()
     }
 
+    @Volatile internal var ephemeralQueueSkipTracking: Boolean = false
+
     val isRandomEpisodePlayback: Boolean
-        get() = navigationArgs.isRandomEpisode || com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
+        get() = navigationArgs.isRandomEpisode ||
+            ephemeralQueueSkipTracking ||
+            com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
 
     internal var currentVideoId: String? = videoId
     internal var currentSeason: Int? = initialSeason

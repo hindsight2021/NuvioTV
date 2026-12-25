@@ -88,6 +88,7 @@ sealed interface AppCommand {
         val season: Int? = null,
         val episode: Int? = null,
         val title: String? = null,
+        val skipTracking: Boolean = false,
     ) : AppCommand
 
     /**

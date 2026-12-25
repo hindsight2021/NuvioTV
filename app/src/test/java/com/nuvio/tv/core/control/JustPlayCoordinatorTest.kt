@@ -309,4 +309,36 @@ class JustPlayCoordinatorTest {
         assertNotNull(req)
         assertEquals(JustPlayCoordinator.Status.FAILED, req!!.status)
     }
+
+    @Test
+    fun skipTrackingRoutesDetailWithRandomEpisodeFlag() = runTest(testDispatcher) {
+        runCurrent()
+        val result = coordinator.request(
+            AppCommand.PlayMedia(
+                contentId = "tt0092455",
+                contentType = "series",
+                season = 3,
+                episode = 26,
+                skipTracking = true,
+            )
+        )
+        runCurrent()
+
+        assertTrue(result is CommandResult.Success)
+        val id = requestId(result)
+        verify {
+            navigation.tryNavigateTo(
+                Screen.Detail.createRoute(
+                    itemId = "tt0092455",
+                    itemType = "series",
+                    returnFocusSeason = 3,
+                    returnFocusEpisode = 26,
+                    playOnLoad = true,
+                    isRandomEpisode = true,
+                    justPlayRequestId = id,
+                    justPlayProfileId = 1,
+                )
+            )
+        }
+    }
 }

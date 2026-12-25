@@ -168,7 +168,10 @@ data class QueueItemSnapshot(
     val thumbnail: String? = null,
 
     @SerializedName("mediaType")
-    val mediaType: String = "series"
+    val mediaType: String = "series",
+
+    @SerializedName("skipTracking")
+    val skipTracking: Boolean = false
 )
 
 data class PreWarmTelemetrySnapshot(

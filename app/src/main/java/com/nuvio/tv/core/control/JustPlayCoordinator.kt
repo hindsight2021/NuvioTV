@@ -170,6 +170,7 @@ class JustPlayCoordinator @Inject constructor(
                         returnFocusSeason = cmd.season,
                         returnFocusEpisode = cmd.episode,
                         playOnLoad = true,
+                        isRandomEpisode = cmd.skipTracking,
                         justPlayRequestId = id,
                         justPlayProfileId = pid,
                     )

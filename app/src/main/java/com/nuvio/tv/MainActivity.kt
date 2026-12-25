@@ -1001,8 +1001,10 @@ open class MainActivity : ComponentActivity() {
                                 is com.nuvio.tv.core.control.NavigationRequest.NavigateTo -> {
                                     ambientCoordinator.stopAmbient()
                                     ambientIdleController.notifyUserActivity()
+                                    val isDetailJustPlay = request.route.startsWith("detail/") &&
+                                        request.route.contains("playOnLoad=true")
                                     navController.navigate(request.route) {
-                                        launchSingleTop = true
+                                        launchSingleTop = !isDetailJustPlay
                                     }
                                 }
                                 is com.nuvio.tv.core.control.NavigationRequest.OpenDetails -> {

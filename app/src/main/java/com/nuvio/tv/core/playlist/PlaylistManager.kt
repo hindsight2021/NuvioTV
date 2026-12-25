@@ -20,7 +20,8 @@ data class PlaylistItem(
     val season: Int? = null,
     val episode: Int? = null,
     val thumbnail: String? = null,
-    val mediaType: String = "series"
+    val mediaType: String = "series",
+    val skipTracking: Boolean = false
 )
 
 enum class ChannelMode {

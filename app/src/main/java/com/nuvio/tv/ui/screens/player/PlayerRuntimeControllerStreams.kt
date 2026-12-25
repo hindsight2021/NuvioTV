@@ -1944,12 +1944,15 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     )
                 }
                 val pendingSameShow = com.nuvio.tv.core.playlist.PlaylistManager.peekNextForSameShow(contentId)
+                var queuedSkipTracking = false
                 if (pendingSameShow != null &&
                     (pendingSameShow.videoId == nextVideo.id ||
                         (pendingSameShow.season == nextVideo.season && pendingSameShow.episode == nextVideo.episode))
                 ) {
+                    queuedSkipTracking = pendingSameShow.skipTracking
                     com.nuvio.tv.core.playlist.PlaylistManager.popNext()
                 }
+                ephemeralQueueSkipTracking = queuedSkipTracking
                 switchToEpisodeStream(
                     stream = streamToPlay,
                     forcedTargetVideo = nextVideo,

@@ -1084,7 +1084,7 @@ private fun PlaybackNavHost(
                                 returnToDetailOnBack = false,
                                 returnToHomeOnBack = true,
                                 profileId = args?.getString("profileId")?.toIntOrNull(),
-                                isRandomEpisode = isRandom
+                                isRandomEpisode = isRandom || queued.skipTracking
                             )
                             navController.navigate(route) {
                                 popUpTo(Screen.Player.route) { inclusive = true }

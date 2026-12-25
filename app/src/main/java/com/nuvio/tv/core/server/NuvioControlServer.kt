@@ -375,13 +375,15 @@ class NuvioControlServer(
         val season = body.get("season")?.asInt
         val episode = body.get("episode")?.asInt
         val title = body.get("title")?.asString
+        val skipTracking = body.optBoolean("skipTracking")
         return dispatch(
             AppCommand.PlayMedia(
                 contentId = contentId,
                 contentType = type,
                 season = season,
                 episode = episode,
-                title = title
+                title = title,
+                skipTracking = skipTracking
             )
         )
     }
@@ -425,7 +427,8 @@ class NuvioControlServer(
         val episode = body.get("episode")?.asInt
         val thumbnail = body.get("thumbnail")?.asString
         val mediaType = body.get("mediaType")?.asString ?: if (season != null || episode != null) "series" else "movie"
-        val playNextFlag = isPlayNext || (body.get("playNext")?.asBoolean == true)
+        val playNextFlag = isPlayNext || body.optBoolean("playNext")
+        val skipTracking = body.optBoolean("skipTracking")
 
         val item = PlaylistItem(
             contentId = contentId.ifBlank { videoId ?: "queue_${System.currentTimeMillis()}" },
@@ -435,7 +438,8 @@ class NuvioControlServer(
             season = season,
             episode = episode,
             thumbnail = thumbnail,
-            mediaType = mediaType
+            mediaType = mediaType,
+            skipTracking = skipTracking
         )
         val command = if (playNextFlag) AppCommand.PlayNextItem(item) else AppCommand.QueueAdd(item)
         return dispatch(command)
@@ -536,6 +540,16 @@ class NuvioControlServer(
         )
     }
 
+    private fun com.google.gson.JsonObject.optBoolean(key: String): Boolean {
+        val el = get(key) ?: return false
+        if (!el.isJsonPrimitive) return false
+        val prim = el.asJsonPrimitive
+        if (prim.isBoolean) return prim.asBoolean
+        if (prim.isString) return prim.asString.equals("true", ignoreCase = true) || prim.asString == "1"
+        if (prim.isNumber) return prim.asInt != 0
+        return false
+    }
+
     private fun PlaylistItem.toSnapshot(): QueueItemSnapshot {
         return QueueItemSnapshot(
             contentId = contentId,
@@ -545,7 +559,8 @@ class NuvioControlServer(
             season = season,
             episode = episode,
             thumbnail = thumbnail,
-            mediaType = mediaType
+            mediaType = mediaType,
+            skipTracking = skipTracking
         )
     }
 
