@@ -1,6 +1,7 @@
 package com.nuvio.tv.retrotv.ui.fake
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,12 +40,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.nuvio.tv.R
 import com.nuvio.tv.retrotv.weather.RetroLiveWeather
 import com.nuvio.tv.retrotv.weather.RetroWeatherAlertPolicy
 import com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity
@@ -232,67 +237,87 @@ fun LiveWeatherNetworkView(
                         )
                     }
                 } else {
-                    // FULL-SCREEN MARITIMES LIVE TEMPERATURE MAP shifted right so Stormy points straight at NB/PE/NS!
+                    // FULL-SCREEN CARTOGRAPHICALLY ACCURATE NATURAL EARTH 10M MARITIMES BROADCAST MAP
+                    // Exact 16:9 true-scale projection (lat 43.0..48.6, lon -72.88..-58.6):
+                    // Left 0-27% holds Maine/Quebec context behind standing Stormy so NB, PEI & NS shine unobstructed!
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.radialGradient(listOf(Color(0xFF0C4A6E), Color(0xFF03224A), Color(0xFF021638))))
+                            .background(Color(0xFF031838))
                     ) {
                         val bw = maxWidth
                         val bh = maxHeight
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val w = size.width
-                            val h = size.height
-                            // Subtle broadcast lat/lon grid
-                            for (i in 1..7) {
-                                drawLine(Color(0x1E7DD3FC), Offset(w * i / 8f, 0f), Offset(w * i / 8f, h), strokeWidth = 1f)
-                            }
-                            for (j in 1..5) {
-                                drawLine(Color(0x1E7DD3FC), Offset(0f, h * j / 6f), Offset(w, h * j / 6f), strokeWidth = 1f)
-                            }
-                            val nb = Path().apply {
-                                moveTo(w * 0.36f, h * 0.22f); lineTo(w * 0.64f, h * 0.17f)
-                                lineTo(w * 0.72f, h * 0.44f); lineTo(w * 0.64f, h * 0.76f)
-                                lineTo(w * 0.44f, h * 0.70f); close()
-                            }
-                            val pe = Path().apply {
-                                moveTo(w * 0.75f, h * 0.36f); lineTo(w * 0.93f, h * 0.34f)
-                                lineTo(w * 0.95f, h * 0.46f); lineTo(w * 0.77f, h * 0.48f); close()
-                            }
-                            val ns = Path().apply {
-                                moveTo(w * 0.69f, h * 0.54f); lineTo(w * 0.96f, h * 0.60f)
-                                lineTo(w * 0.88f, h * 0.86f); lineTo(w * 0.64f, h * 0.78f); close()
-                            }
-                            drawPath(nb, Color(0x88166534))
-                            drawPath(nb, TwnCyan.copy(alpha = 0.75f), style = Stroke(2.5f))
-                            drawPath(pe, Color(0x8815803D))
-                            drawPath(pe, TwnCyan.copy(alpha = 0.75f), style = Stroke(2.2f))
-                            drawPath(ns, Color(0x88166534))
-                            drawPath(ns, TwnCyan.copy(alpha = 0.75f), style = Stroke(2.5f))
-                        }
+                        Image(
+                            painter = painterResource(R.drawable.retro_maritimes_weather_map),
+                            contentDescription = "Maritimes Live Broadcast Weather Map (NB, PEI, Nova Scotia)",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize()
+                        )
                         val cities = data.maritimesTemps.ifEmpty {
-                            listOf(com.nuvio.tv.retrotv.weather.RetroMaritimesCityTemp("Fredericton", "NB", o.tempC, o.condition, "cloudy", 32f, 55f))
+                            listOf(
+                                com.nuvio.tv.retrotv.weather.RetroMaritimesCityTemp("Fredericton", "NB", o.tempC, o.condition, "cloudy", 43.68f, 47.08f)
+                            )
                         }
                         cities.forEach { c ->
                             val isHome = c.city.equals("Fredericton", ignoreCase = true)
-                            val shiftedX = (34f + c.xPct * 0.62f) / 100f
-                            val shiftedY = (17f + c.yPct * 0.62f) / 100f
+                            // Map exact GPS lat/lon coordinates from backend (auto-handle legacy 5-city values if cached)
+                            val (gpsX, gpsY) = when (c.city.lowercase(Locale.US)) {
+                                "edmundston" -> 31.90f to 21.90f
+                                "miramichi" -> 51.67f to 28.06f
+                                "fredericton" -> 43.68f to 47.08f
+                                "saint john" -> 47.74f to 59.41f
+                                "moncton" -> 56.74f to 44.86f
+                                "charlottetown" -> 68.27f to 42.18f
+                                "halifax" -> 65.16f to 70.56f
+                                "sydney" -> 88.84f to 43.99f
+                                else -> c.xPct to c.yPct
+                            }
+                            val pinX = bw * (gpsX / 100f)
+                            val pinY = bh * (gpsY / 100f)
+                            // Smart pill offset so neighboring Maritime cities (Fredericton/Moncton/Charlottetown/Saint John) never overlap
+                            val (dxDp, dyDp) = when (c.city.lowercase(Locale.US)) {
+                                "fredericton" -> (-74).dp to (-44).dp
+                                "saint john" -> (-14).dp to 10.dp
+                                "moncton" -> (-34).dp to (-54).dp
+                                "charlottetown" -> 10.dp to (-44).dp
+                                "halifax" -> 12.dp to (-16).dp
+                                "sydney" -> (-96).dp to (-48).dp
+                                "miramichi" -> 10.dp to (-24).dp
+                                "edmundston" -> 10.dp to (-22).dp
+                                else -> 10.dp to (-22).dp
+                            }
+                            // Glowing exact-GPS city marker dot on the coastline/river!
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = pinX - 6.dp, y = pinY - 6.dp)
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isHome) TwnGold else Color.White)
+                                    .border(2.5.dp, if (isHome) Color(0xFFDC2626) else Color(0xFF0284C7), CircleShape)
+                            )
+                            // Crisp broadcast temperature pill anchored neatly beside the real GPS dot
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .offset(x = bw * shiftedX - 52.dp, y = bh * shiftedY - 26.dp)
+                                    .offset(x = pinX + dxDp, y = pinY + dyDp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isHome) Color(0xF0B91C1C) else Color(0xE8021638))
+                                    .background(if (isHome) Color(0xF2B91C1C) else Color(0xEB021536))
                                     .border(1.5.dp, if (isHome) TwnGold else TwnCyan, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text(c.city.uppercase(Locale.US), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 10.sp)
+                                Text(
+                                    c.city.uppercase(Locale.US),
+                                    color = TwnGold,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 9.5.sp
+                                )
                                 Text(
                                     "${wxGlyph(c.conditionCode)} ${c.tempC?.let { "${it.roundToInt()}°C" } ?: "--"}",
                                     color = Color.White,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Black,
-                                    fontSize = 15.sp
+                                    fontSize = 14.sp
                                 )
                             }
                         }
@@ -300,7 +325,7 @@ fun LiveWeatherNetworkView(
                 }
             }
 
-            // LAYER 2: STANDING CHROMA-KEY STORMY MCDANIELS IN FRONT OF THE FULL-SCREEN MAP, POINTING RIGHT AT IT!
+            // LAYER 2: REAL 3D ANIMATED POINTING STORMY MCDANIELS (STACKED-ALPHA TRANSPARENT VIDEO, ZERO CAMERA SHAKE!)
             StandingStormyChromaOverlay(
                 isActivelySpeaking = isActivelySpeaking,
                 getAudioPositionMs = getNarrationPositionMs,
@@ -310,8 +335,9 @@ fun LiveWeatherNetworkView(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(bottom = 78.dp)
-                    .offset(x = (-10).dp)
+                    .offset(x = (-6).dp)
                     .fillMaxHeight(0.84f)
+                    .aspectRatio(560f / 688f)
             )
 
             // Soft bottom gradient for lower-third chyron crispness
@@ -596,55 +622,38 @@ fun LiveWeatherNetworkView(
                                         .fillMaxWidth()
                                         .weight(1f)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Brush.radialGradient(listOf(Color(0xFF0C4A6E), Color(0xFF021638))))
+                                        .background(Color(0xFF031838))
                                         .border(1.5.dp, TwnCyan.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                                 ) {
                                     val bw = maxWidth
                                     val bh = maxHeight
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val nb = Path().apply {
-                                            moveTo(w * 0.12f, h * 0.24f); lineTo(w * 0.48f, h * 0.18f)
-                                            lineTo(w * 0.58f, h * 0.42f); lineTo(w * 0.48f, h * 0.78f)
-                                            lineTo(w * 0.22f, h * 0.72f); close()
-                                        }
-                                        val pe = Path().apply {
-                                            moveTo(w * 0.62f, h * 0.38f); lineTo(w * 0.86f, h * 0.36f)
-                                            lineTo(w * 0.88f, h * 0.48f); lineTo(w * 0.64f, h * 0.50f); close()
-                                        }
-                                        val ns = Path().apply {
-                                            moveTo(w * 0.56f, h * 0.56f); lineTo(w * 0.92f, h * 0.62f)
-                                            lineTo(w * 0.82f, h * 0.92f); lineTo(w * 0.50f, h * 0.82f); close()
-                                        }
-                                        drawPath(nb, Color(0x77166534))
-                                        drawPath(nb, TwnCyan.copy(alpha = 0.6f), style = Stroke(2f))
-                                        drawPath(pe, Color(0x7715803D))
-                                        drawPath(pe, TwnCyan.copy(alpha = 0.6f), style = Stroke(1.8f))
-                                        drawPath(ns, Color(0x77166534))
-                                        drawPath(ns, TwnCyan.copy(alpha = 0.6f), style = Stroke(2f))
-                                    }
+                                    Image(
+                                        painter = painterResource(R.drawable.retro_maritimes_weather_map),
+                                        contentDescription = "Maritimes Broadcast Weather Map",
+                                        contentScale = ContentScale.FillBounds,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                     val cities = data.maritimesTemps.ifEmpty {
-                                        listOf(com.nuvio.tv.retrotv.weather.RetroMaritimesCityTemp("Fredericton", "NB", o.tempC, o.condition, "cloudy", 32f, 55f))
+                                        listOf(com.nuvio.tv.retrotv.weather.RetroMaritimesCityTemp("Fredericton", "NB", o.tempC, o.condition, "cloudy", 43.68f, 47.08f))
                                     }
                                     cities.forEach { c ->
                                         val isHome = c.city.equals("Fredericton", ignoreCase = true)
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier
-                                                .offset(x = bw * (c.xPct / 100f) - 40.dp, y = bh * (c.yPct / 100f) - 22.dp)
+                                                .offset(x = bw * (c.xPct / 100f) - 36.dp, y = bh * (c.yPct / 100f) - 20.dp)
                                                 .clip(RoundedCornerShape(5.dp))
-                                                .background(if (isHome) Color(0xEEB91C1C) else Color(0xE0021638))
+                                                .background(if (isHome) Color(0xEEB91C1C) else Color(0xE6021638))
                                                 .border(1.dp, if (isHome) TwnGold else TwnCyan, RoundedCornerShape(5.dp))
-                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
-                                            Text(c.city.uppercase(Locale.US), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 8.5.sp)
+                                            Text(c.city.uppercase(Locale.US), color = TwnGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 8.sp)
                                             Text(
                                                 "${wxGlyph(c.conditionCode)} ${c.tempC?.let { "${it.roundToInt()}°C" } ?: "--"}",
                                                 color = Color.White,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Black,
-                                                fontSize = 12.sp
+                                                fontSize = 11.sp
                                             )
                                         }
                                     }
