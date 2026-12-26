@@ -129,7 +129,10 @@ private fun buildCatalogEntries(addons: List<Addon>): List<HomeCatalogSyncEntry>
 
     addons.enabledAddons().forEach { addon ->
         addon.catalogs
-            .filter { it.shouldShowOnHomeForSync() }
+            .filter {
+                !com.nuvio.tv.core.util.PornSafeFilter.isAdultCatalog(addon, it) &&
+                    it.shouldShowOnHomeForSync()
+            }
             .forEach { catalog ->
                 val key = homeCatalogKey(addon.id, catalog.apiType, catalog.id)
                 if (seenKeys.add(key)) {

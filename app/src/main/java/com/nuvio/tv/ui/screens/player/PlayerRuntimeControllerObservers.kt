@@ -136,12 +136,47 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                 }
             )
             val visibleSubtitles = filterToVisibleAddonSubtitles(subtitles)
+            hasCompletedAddonSubtitleFetch = true
             Log.d(PlayerRuntimeController.TAG, "fetchAddonSubtitles done: ${subtitles.size} subs, visible=${visibleSubtitles.size}, persistedPref=${persistedTrackPreference?.subtitle?.javaClass?.simpleName}")
             _uiState.update {
                 it.copy(
                     addonSubtitles = visibleSubtitles,
                     isLoadingAddonSubtitles = false
                 )
+            }
+            if (pendingQuickSubtitleEnableOnAddonLoad) {
+                pendingQuickSubtitleEnableOnAddonLoad = false
+                handleQuickToggleSubtitles(fromPendingAddonFetch = true)
+                return@launch
+            }
+            if (pendingQuickSubtitleUpgradeToForced) {
+                pendingQuickSubtitleUpgradeToForced = false
+                val currentState = _uiState.value
+                val stillEnabled = currentState.selectedSubtitleTrackIndex >= 0 || currentState.selectedAddonSubtitle != null
+                if (stillEnabled) {
+                    val forcedAddon = QuickSubtitleToggleResolver.findBestForcedAddonSubtitle(
+                        addonSubtitles = visibleSubtitles,
+                        targetLanguage = "en"
+                    )
+                    if (forcedAddon != null) {
+                        autoSubtitleSelected = true
+                        rememberAddonSubtitleSelection(forcedAddon)
+                        selectAddonSubtitle(forcedAddon)
+                        _uiState.update {
+                            it.copy(
+                                selectedAddonSubtitle = forcedAddon,
+                                selectedSubtitleTrackIndex = -1
+                            )
+                        }
+                        showSubtitleToggleIndicator(
+                            context.getString(
+                                R.string.player_subtitles_forced_addon_indicator,
+                                forcedAddon.addonName
+                            )
+                        )
+                        return@launch
+                    }
+                }
             }
             val pendingAddon = pendingRestoredAddonSubtitle
             if (pendingAddon != null) {
@@ -160,6 +195,10 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
             )
             tryAutoSelectPreferredSubtitleFromAvailableTracks()
         } catch (e: Exception) {
+            hasCompletedAddonSubtitleFetch = true
+            val wasPendingEnable = pendingQuickSubtitleEnableOnAddonLoad
+            pendingQuickSubtitleEnableOnAddonLoad = false
+            pendingQuickSubtitleUpgradeToForced = false
             _uiState.update {
                 it.copy(
                     isLoadingAddonSubtitles = false,
@@ -170,6 +209,9 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                         it.addonSubtitles
                     }
                 )
+            }
+            if (wasPendingEnable) {
+                handleQuickToggleSubtitles(fromPendingAddonFetch = true)
             }
         }
     }
@@ -188,6 +230,9 @@ private fun PlayerRuntimeController.publishStreamSidecarSubtitlesWithoutAddonFet
 }
 
 internal fun PlayerRuntimeController.refreshSubtitlesForCurrentEpisode() {
+    hasCompletedAddonSubtitleFetch = false
+    pendingQuickSubtitleUpgradeToForced = false
+    pendingQuickSubtitleEnableOnAddonLoad = false
     val keepDisabled = subtitleDisabledByPersistedPreference ||
         (rememberedTrackPreference?.subtitle == PlayerRuntimeController.RememberedSubtitleSelection.Disabled)
     if (!isUserExplicitSubtitleSelection && !keepDisabled) {

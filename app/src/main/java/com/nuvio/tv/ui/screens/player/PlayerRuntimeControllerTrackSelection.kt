@@ -747,3 +747,128 @@ internal fun PlayerRuntimeController.captureCurrentAudioSelectionForSubtitleRefr
     }
     return null
 }
+
+internal fun PlayerRuntimeController.handleQuickToggleSubtitles(
+    fromPendingAddonFetch: Boolean = false
+) {
+    val state = _uiState.value
+    val resolution = QuickSubtitleToggleResolver.resolveQuickSubtitleToggle(
+        subtitleTracks = state.subtitleTracks,
+        addonSubtitles = state.addonSubtitles,
+        selectedSubtitleTrackIndex = state.selectedSubtitleTrackIndex,
+        selectedAddonSubtitle = state.selectedAddonSubtitle,
+        targetLanguage = "en",
+        addonSubtitlesLoading = state.isLoadingAddonSubtitles,
+        addonSubtitlesFetched = hasCompletedAddonSubtitleFetch || fromPendingAddonFetch
+    )
+
+    when (resolution) {
+        QuickSubtitleToggleResolver.QuickSubtitleResolution.Disable -> {
+            pendingQuickSubtitleUpgradeToForced = false
+            pendingQuickSubtitleEnableOnAddonLoad = false
+            autoSubtitleSelected = true
+            pendingAddonSubtitleLanguage = null
+            pendingAddonSubtitleTrackId = null
+            pendingAudioSelectionAfterSubtitleRefresh = null
+            resetSubtitleAutoSyncState()
+            rememberSubtitleDisabled()
+            disableSubtitles()
+            _uiState.update {
+                it.copy(
+                    selectedSubtitleTrackIndex = -1,
+                    selectedAddonSubtitle = null
+                )
+            }
+            showSubtitleToggleIndicator(context.getString(com.nuvio.tv.R.string.player_subtitles_off_indicator))
+        }
+
+        is QuickSubtitleToggleResolver.QuickSubtitleResolution.SelectInternal -> {
+            pendingQuickSubtitleEnableOnAddonLoad = false
+            pendingQuickSubtitleUpgradeToForced = resolution.shouldUpgradeToAddonForced
+            autoSubtitleSelected = true
+            pendingAddonSubtitleLanguage = null
+            pendingAddonSubtitleTrackId = null
+            pendingAudioSelectionAfterSubtitleRefresh = null
+            resetSubtitleAutoSyncState()
+            rememberInternalSubtitleSelection(resolution.trackIndex)
+            selectSubtitleTrack(resolution.trackIndex)
+            _uiState.update {
+                it.copy(
+                    selectedSubtitleTrackIndex = resolution.trackIndex,
+                    selectedAddonSubtitle = null
+                )
+            }
+            val track = state.subtitleTracks.getOrNull(resolution.trackIndex)
+            val label = if (resolution.isForced) {
+                context.getString(com.nuvio.tv.R.string.player_subtitles_forced_indicator)
+            } else {
+                val trackName = track?.name?.takeIf { it.isNotBlank() }
+                    ?: track?.language?.takeIf { it.isNotBlank() }?.let { com.nuvio.tv.ui.util.languageCodeToName(it) }
+                    ?: "English"
+                context.getString(com.nuvio.tv.R.string.player_subtitles_on_indicator, trackName)
+            }
+            showSubtitleToggleIndicator(label)
+
+            if (resolution.shouldUpgradeToAddonForced && !state.isLoadingAddonSubtitles && !hasCompletedAddonSubtitleFetch) {
+                fetchAddonSubtitles()
+            }
+        }
+
+        is QuickSubtitleToggleResolver.QuickSubtitleResolution.SelectAddon -> {
+            pendingQuickSubtitleEnableOnAddonLoad = false
+            pendingQuickSubtitleUpgradeToForced = false
+            autoSubtitleSelected = true
+            rememberAddonSubtitleSelection(resolution.subtitle)
+            selectAddonSubtitle(resolution.subtitle)
+            _uiState.update {
+                it.copy(
+                    selectedAddonSubtitle = resolution.subtitle,
+                    selectedSubtitleTrackIndex = -1
+                )
+            }
+            val label = if (resolution.isForced) {
+                context.getString(
+                    com.nuvio.tv.R.string.player_subtitles_forced_addon_indicator,
+                    resolution.subtitle.addonName
+                )
+            } else {
+                context.getString(
+                    com.nuvio.tv.R.string.player_subtitles_on_indicator,
+                    "${resolution.subtitle.getDisplayLanguage()} · ${resolution.subtitle.addonName}"
+                )
+            }
+            showSubtitleToggleIndicator(label)
+        }
+
+        QuickSubtitleToggleResolver.QuickSubtitleResolution.FetchAddonSubtitles -> {
+            if (fromPendingAddonFetch) {
+                pendingQuickSubtitleEnableOnAddonLoad = false
+                showSubtitleToggleIndicator(
+                    context.getString(com.nuvio.tv.R.string.player_subtitles_none_found_indicator)
+                )
+                return
+            }
+            pendingQuickSubtitleEnableOnAddonLoad = true
+            showSubtitleToggleIndicator(
+                context.getString(com.nuvio.tv.R.string.player_subtitles_searching_indicator)
+            )
+            if (!state.isLoadingAddonSubtitles) {
+                fetchAddonSubtitles()
+            }
+        }
+    }
+}
+
+internal fun PlayerRuntimeController.showSubtitleToggleIndicator(text: String) {
+    hideSubtitleToggleIndicatorJob?.cancel()
+    _uiState.update {
+        it.copy(
+            showSubtitleToggleIndicator = true,
+            subtitleToggleIndicatorText = text
+        )
+    }
+    hideSubtitleToggleIndicatorJob = scope.launch {
+        kotlinx.coroutines.delay(2200)
+        _uiState.update { it.copy(showSubtitleToggleIndicator = false) }
+    }
+}

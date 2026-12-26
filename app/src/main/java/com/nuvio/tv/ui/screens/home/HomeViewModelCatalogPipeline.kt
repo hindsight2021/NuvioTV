@@ -268,13 +268,15 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         val catalogsToLoad = addons.flatMap { addon ->
             addon.catalogs
                 .filterNot {
-                    !it.shouldShowOnHome() || isCatalogDisabled(
-                        addonBaseUrl = addon.baseUrl,
-                        addonId = addon.id,
-                        type = it.apiType,
-                        catalogId = it.id,
-                        catalogName = it.name
-                    )
+                    com.nuvio.tv.core.util.PornSafeFilter.isAdultCatalog(addon, it) ||
+                        !it.shouldShowOnHome() ||
+                        isCatalogDisabled(
+                            addonBaseUrl = addon.baseUrl,
+                            addonId = addon.id,
+                            type = it.apiType,
+                            catalogId = it.id,
+                            catalogName = it.name
+                        )
                 }
                 .map { catalog -> addon to catalog }
         }
@@ -289,7 +291,10 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
                 addon.catalogs
                     .filter { catalog ->
                         val key = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
-                        key in heroCatalogSet && key !in alreadyLoadingKeys && !catalog.isSearchOnlyCatalog()
+                        !com.nuvio.tv.core.util.PornSafeFilter.isAdultCatalog(addon, catalog) &&
+                            key in heroCatalogSet &&
+                            key !in alreadyLoadingKeys &&
+                            !catalog.isSearchOnlyCatalog()
                     }
                     .map { catalog -> addon to catalog }
             }
@@ -468,7 +473,9 @@ internal fun HomeViewModel.loadHeroCatalogsPipeline() {
         addon.catalogs
             .filter { catalog ->
                 val key = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
-                key in missingHeroKeys && !catalog.isSearchOnlyCatalog()
+                !com.nuvio.tv.core.util.PornSafeFilter.isAdultCatalog(addon, catalog) &&
+                    key in missingHeroKeys &&
+                    !catalog.isSearchOnlyCatalog()
             }
             .map { catalog -> addon to catalog }
     }

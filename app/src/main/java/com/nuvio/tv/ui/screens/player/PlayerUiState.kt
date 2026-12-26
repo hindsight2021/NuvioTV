@@ -232,6 +232,8 @@ data class PlayerUiState(
     // Stream source badge
     val showStreamSourceIndicator: Boolean = false,
     val streamSourceIndicatorText: String = "",
+    val showSubtitleToggleIndicator: Boolean = false,
+    val subtitleToggleIndicatorText: String = "",
     val showAutopilotIndicator: Boolean = false,
     val autopilotIndicatorText: String = "",
     val showPlayerEngineSwitchInfo: Boolean = false,
@@ -345,6 +347,7 @@ sealed class PlayerEvent {
     data class OnSetCenterMixLevelDb(val db: Int) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
+    data object OnQuickToggleSubtitles : PlayerEvent()
     data class OnSelectAddonSubtitle(val subtitle: Subtitle) : PlayerEvent()
     data class OnSetPlaybackSpeed(val speed: Float) : PlayerEvent()
     data object OnToggleControls : PlayerEvent()

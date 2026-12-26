@@ -61,14 +61,15 @@ object PornSafeFilter {
         "rule34", "nhentai", "tnaflix", "xtube", "fapello", "javhd", "javguru",
         "missav", "supjav", "theporndb", "porndb", "stashdb", "dirtyflix",
         "porntrex", "sxyprn", "motherless", "daftsex", "camwhores", "erome",
-        "phncdn", "xhcdn", "xvideos-cdn", "xnxx-cdn"
+        "phncdn", "xhcdn", "xvideos-cdn", "xnxx-cdn",
+        "gayplus", "gaytube", "cam4"
     )
 
     /** Known adult content-id prefixes. */
     private val ADULT_ID_PREFIXES: List<String> = listOf(
         "pornhub:", "xvideos:", "xhamster:", "xnxx:", "eporner:", "spankbang:",
         "hqporner:", "porntube:", "xxx:", "porn:", "adult:", "jav:", "hentai:",
-        "hanime:", "tpdb:", "stash:"
+        "hanime:", "tpdb:", "stash:", "cam4:"
     )
 
     /** Adult CDN/site domains used for URL detection. */
@@ -82,7 +83,8 @@ object PornSafeFilter {
         "fapello.com", "javhd.com", "javguru.com", "missav.com", "supjav.com",
         "theporndb.net", "porndb.me", "stashdb.org", "dirtyflix.com", "porntrex.com",
         "sxyprn.com", "motherless.com", "daftsex.com", "camwhores.tv", "erome.com",
-        "phncdn.com", "xhcdn.com", "xvideos-cdn.com", "xnxx-cdn.com"
+        "phncdn.com", "xhcdn.com", "xvideos-cdn.com", "xnxx-cdn.com",
+        "gayplus.app", "gaytube.com", "cam4.com"
     )
 
     /** Precompiled word-boundary regexes for ambiguous adult tokens. */

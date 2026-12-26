@@ -444,13 +444,15 @@ private fun HomeViewModel.buildDefaultCatalogOrder(addons: List<Addon>): List<St
     addons.forEach { addon ->
         addon.catalogs
             .filterNot {
-                !it.shouldShowOnHome() || isCatalogDisabled(
-                    addonBaseUrl = addon.baseUrl,
-                    addonId = addon.id,
-                    type = it.apiType,
-                    catalogId = it.id,
-                    catalogName = it.name
-                )
+                com.nuvio.tv.core.util.PornSafeFilter.isAdultCatalog(addon, it) ||
+                    !it.shouldShowOnHome() ||
+                    isCatalogDisabled(
+                        addonBaseUrl = addon.baseUrl,
+                        addonId = addon.id,
+                        type = it.apiType,
+                        catalogId = it.id,
+                        catalogName = it.name
+                    )
             }
             .forEach { catalog ->
                 val key = catalogKey(

@@ -1795,6 +1795,8 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             }
         }
         is PlayerEvent.OnSelectSubtitleTrack -> {
+            pendingQuickSubtitleUpgradeToForced = false
+            pendingQuickSubtitleEnableOnAddonLoad = false
             logSwitchTrace(
                 stage = "event-select-subtitle-internal",
                 message = "index=${event.index}"
@@ -1818,6 +1820,8 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             }
         }
         PlayerEvent.OnDisableSubtitles -> {
+            pendingQuickSubtitleUpgradeToForced = false
+            pendingQuickSubtitleEnableOnAddonLoad = false
             logSwitchTrace(
                 stage = "event-disable-subtitles",
                 message = "selectedSubtitleIndex=${_uiState.value.selectedSubtitleTrackIndex}"
@@ -1841,7 +1845,12 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
                 )
             }
         }
+        PlayerEvent.OnQuickToggleSubtitles -> {
+            handleQuickToggleSubtitles()
+        }
         is PlayerEvent.OnSelectAddonSubtitle -> {
+            pendingQuickSubtitleUpgradeToForced = false
+            pendingQuickSubtitleEnableOnAddonLoad = false
             logSwitchTrace(
                 stage = "event-select-subtitle-addon",
                 message = "addonId=${event.subtitle.id} addonLang=${event.subtitle.lang} addonName=${event.subtitle.addonName}"

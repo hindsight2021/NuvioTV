@@ -70,6 +70,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.SwapHoriz
 import com.nuvio.tv.ui.components.AppDimmerOverlay
 import com.nuvio.tv.ui.components.LocalAppDimPercent
@@ -1534,6 +1536,7 @@ fun PlayerScreen(
                 onShowEpisodesPanel = { viewModel.onEvent(PlayerEvent.OnShowEpisodesPanel) },
                 onShowSourcesPanel = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) },
                 onShowAudioDialog = { viewModel.onEvent(PlayerEvent.OnShowAudioOverlay) },
+                onQuickToggleSubtitles = { viewModel.onEvent(PlayerEvent.OnQuickToggleSubtitles) },
                 onShowSubtitleDialog = { viewModel.onEvent(PlayerEvent.OnShowSubtitleOverlay) },
                 onShowSpeedDialog = { viewModel.onEvent(PlayerEvent.OnShowSpeedDialog) },
                 onShowDimmerDialog = { showDimmerDialog = true },
@@ -1596,6 +1599,18 @@ fun PlayerScreen(
                 .padding(top = 80.dp)
         ) {
             AspectRatioIndicator(text = uiState.aspectRatioIndicatorText)
+        }
+
+        // Quick subtitle toggle indicator (floating pill)
+        AnimatedVisibility(
+            visible = uiState.showSubtitleToggleIndicator,
+            enter = fadeIn(animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(180)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (uiState.showAspectRatioIndicator) 132.dp else 80.dp)
+        ) {
+            AspectRatioIndicator(text = uiState.subtitleToggleIndicatorText)
         }
 
         AnimatedVisibility(
@@ -2344,6 +2359,7 @@ private fun PlayerControlsOverlay(
     onShowEpisodesPanel: () -> Unit,
     onShowSourcesPanel: () -> Unit,
     onShowAudioDialog: () -> Unit,
+    onQuickToggleSubtitles: () -> Unit = {},
     onShowSubtitleDialog: () -> Unit,
     onShowSpeedDialog: () -> Unit,
     onShowDimmerDialog: () -> Unit = {},
@@ -2551,6 +2567,18 @@ private fun PlayerControlsOverlay(
                             onFocused = onResetHideTimer
                         )
                     }
+
+                    val isSubtitlesActive = uiState.selectedSubtitleTrackIndex >= 0 ||
+                        uiState.selectedAddonSubtitle != null
+                    ControlButton(
+                        icon = if (isSubtitlesActive) Icons.Default.Subtitles else Icons.Default.SubtitlesOff,
+                        contentDescription = stringResource(R.string.cd_quick_toggle_subtitles),
+                        onClick = onQuickToggleSubtitles,
+                        isActive = isSubtitlesActive,
+                        upFocusRequester = progressUpTarget,
+                        onDownKey = onHideControls,
+                        onFocused = onResetHideTimer
+                    )
 
                     if (hasSubtitleControl) {
                         ControlButton(

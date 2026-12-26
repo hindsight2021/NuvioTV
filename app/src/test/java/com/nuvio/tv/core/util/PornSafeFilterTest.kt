@@ -331,4 +331,34 @@ class PornSafeFilterTest {
             )
         )
     }
+
+    @Test
+    fun `gayplus addon and its catalogs and id prefixes are always classified as adult`() {
+        val gayPlusCatalog = CatalogDescriptor(
+            type = ContentType.UNKNOWN,
+            rawType = "Gay",
+            id = "new-r11b2",
+            name = "New"
+        )
+        val gayPlus = addon(
+            id = "gayplus.addon",
+            name = "Gay+",
+            baseUrl = "https://gayplus.app",
+            rawTypes = listOf("Gay", "movie"),
+            idPrefixes = listOf("xv:", "xh:", "gt:", "cam4:"),
+            behaviorHints = AddonBehaviorHints(adult = true, configurable = false),
+            catalogs = listOf(gayPlusCatalog)
+        )
+
+        assertTrue(PornSafeFilter.isAdultAddon(gayPlus))
+        assertTrue(PornSafeFilter.isAdultCatalog(gayPlus, gayPlusCatalog))
+        // Still detected even if behaviorHints were omitted.
+        assertTrue(PornSafeFilter.isAdultAddon(gayPlus.copy(behaviorHints = null)))
+
+        val index = PornSafeFilter.buildAdultSourceIndex(listOf(gayPlus))
+        assertTrue(PornSafeFilter.isAdultContentId("xv:12345", null, index))
+        assertTrue(PornSafeFilter.isAdultContentId("xh:98765", null, index))
+        assertTrue(PornSafeFilter.isAdultContentId("gt:55555", null, index))
+        assertTrue(PornSafeFilter.isAdultContentId("cam4:room1", null, index))
+    }
 }

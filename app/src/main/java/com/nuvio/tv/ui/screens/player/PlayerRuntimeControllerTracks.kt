@@ -1423,9 +1423,7 @@ internal fun selectedAudioLanguageTarget(track: TrackInfo): String? {
 }
 
 private fun addonSubtitleIsForced(subtitle: Subtitle): Boolean {
-    return listOf(subtitle.id, subtitle.url, subtitle.addonName).any {
-        it.contains("forced", ignoreCase = true)
-    }
+    return QuickSubtitleToggleResolver.isAddonForced(subtitle)
 }
 
 private fun addonSubtitleMatchesLanguage(subtitle: Subtitle, target: String): Boolean {

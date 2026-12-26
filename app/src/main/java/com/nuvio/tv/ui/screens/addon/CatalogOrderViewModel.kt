@@ -399,7 +399,10 @@ class CatalogOrderViewModel @Inject constructor(
 
         addons.forEach { addon ->
             addon.catalogs
-                .filterNot { it.isSearchOnlyCatalog() }
+                .filterNot {
+                    com.nuvio.tv.core.util.PornSafeFilter.isAdultCatalog(addon, it) ||
+                        it.isSearchOnlyCatalog()
+                }
                 .forEach { catalog ->
                     val key = catalogKey(
                         addonId = addon.id,

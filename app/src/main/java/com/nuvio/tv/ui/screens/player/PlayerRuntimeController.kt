@@ -371,6 +371,10 @@ class PlayerRuntimeController(
     internal var frameRateProbeToken: Long = 0L
     internal val afrPreflightGate = AfrPreflightGate()
     internal var hideAspectRatioIndicatorJob: Job? = null
+    internal var hideSubtitleToggleIndicatorJob: Job? = null
+    internal var pendingQuickSubtitleUpgradeToForced: Boolean = false
+    internal var pendingQuickSubtitleEnableOnAddonLoad: Boolean = false
+    internal var hasCompletedAddonSubtitleFetch: Boolean = false
     internal var hideStreamSourceIndicatorJob: Job? = null
     internal var hidePlayerEngineSwitchInfoJob: Job? = null
     internal var hideSubtitleDelayOverlayJob: Job? = null

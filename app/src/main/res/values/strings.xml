@@ -3464,6 +3464,13 @@
     <string name="next_episode_ends_at">Ends %1$s</string>
     <string name="next_episode_remaining_in_season">%1$d left in S%2$d</string>
     <string name="next_episode_spoiler_shield">Spoiler shield active · Press Reveal to peek</string>
+    <string name="cd_quick_toggle_subtitles">Quick Toggle Subtitles</string>
+    <string name="player_subtitles_off_indicator">Subtitles: Off</string>
+    <string name="player_subtitles_forced_indicator">Subtitles: English (Forced)</string>
+    <string name="player_subtitles_forced_addon_indicator">Subtitles: English (Forced · %1$s)</string>
+    <string name="player_subtitles_on_indicator">Subtitles: %1$s</string>
+    <string name="player_subtitles_searching_indicator">Searching for Forced / English subtitles…</string>
+    <string name="player_subtitles_none_found_indicator">No subtitles available</string>
 
     <!-- Remote Control & API -->
     <string name="settings_remote_control_title">Remote Control &amp; API</string>
