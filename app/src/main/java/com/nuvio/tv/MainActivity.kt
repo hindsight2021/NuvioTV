@@ -1001,10 +1001,29 @@ open class MainActivity : ComponentActivity() {
                                 is com.nuvio.tv.core.control.NavigationRequest.NavigateTo -> {
                                     ambientCoordinator.stopAmbient()
                                     ambientIdleController.notifyUserActivity()
+                                    val isHome = request.route == Screen.Home.route
                                     val isDetailJustPlay = request.route.startsWith("detail/") &&
                                         request.route.contains("playOnLoad=true")
-                                    navController.navigate(request.route) {
-                                        launchSingleTop = !isDetailJustPlay
+                                    val hasHomeOnBackStack = runCatching {
+                                        navController.getBackStackEntry(Screen.Home.route)
+                                    }.isSuccess
+                                    when {
+                                        isHome && hasHomeOnBackStack -> {
+                                            navController.popBackStack(Screen.Home.route, inclusive = false)
+                                        }
+                                        isDetailJustPlay -> {
+                                            navController.navigate(request.route) {
+                                                if (hasHomeOnBackStack) {
+                                                    popUpTo(Screen.Home.route) { inclusive = false }
+                                                }
+                                                launchSingleTop = false
+                                            }
+                                        }
+                                        else -> {
+                                            navController.navigate(request.route) {
+                                                launchSingleTop = true
+                                            }
+                                        }
                                     }
                                 }
                                 is com.nuvio.tv.core.control.NavigationRequest.OpenDetails -> {

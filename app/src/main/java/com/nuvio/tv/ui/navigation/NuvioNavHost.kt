@@ -408,6 +408,8 @@ private fun PlaybackNavHost(
                 },
                 onPlayClick = { videoId, contentType, contentId, title, poster, backdrop, logo, season, episode, episodeName, genres, year, runtime, contentLanguage, isRandom ->
                     com.nuvio.tv.core.playlist.PlaylistManager.clearIfNotInChannel(contentId, videoId)
+                    val effectiveIsRandom = isRandom || com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
+                    val closeDetailOnPlay = playOnLoad && (effectiveIsRandom || returnToHomeOnBack)
                     navController.navigate(
                         Screen.Stream.createRoute(
                             videoId = videoId,
@@ -424,9 +426,10 @@ private fun PlaybackNavHost(
                             contentId = contentId,
                             contentName = title,
                             runtime = runtime,
-                            returnToDetailOnBack = contentType.equals("series", ignoreCase = true),
+                            returnToDetailOnBack = !closeDetailOnPlay && contentType.equals("series", ignoreCase = true),
+                            returnToHomeOnBack = closeDetailOnPlay || returnToHomeOnBack,
                             contentLanguage = contentLanguage,
-                            isRandomEpisode = isRandom || com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
+                            isRandomEpisode = effectiveIsRandom
                         )
                     )
                 },
@@ -682,7 +685,11 @@ private fun PlaybackNavHost(
                                 isRandomEpisode = playbackInfo.isRandomEpisode || isRandomEpisode || com.nuvio.tv.core.playlist.PlaylistManager.isRandomEpisode
                             )
                         com.nuvio.tv.core.player.MiniPlayerManager.fullPlayerRoute = playerRoute
-                        navController.navigate(playerRoute)
+                        navController.navigate(playerRoute) {
+                            if (returnToHomeOnBack && runCatching { navController.getBackStackEntry(Screen.Home.route) }.isSuccess) {
+                                popUpTo(Screen.Home.route) { inclusive = false }
+                            }
+                        }
                     }
                 },
                 onAutoPlayResolved = { playbackInfo ->
@@ -725,7 +732,11 @@ private fun PlaybackNavHost(
                             )
                         com.nuvio.tv.core.player.MiniPlayerManager.fullPlayerRoute = autoPlayRoute
                         navController.navigate(autoPlayRoute) {
-                            popUpTo(Screen.Stream.route) { inclusive = true }
+                            if (returnToHomeOnBack && runCatching { navController.getBackStackEntry(Screen.Home.route) }.isSuccess) {
+                                popUpTo(Screen.Home.route) { inclusive = false }
+                            } else {
+                                popUpTo(Screen.Stream.route) { inclusive = true }
+                            }
                         }
                     }
                 }
@@ -977,7 +988,7 @@ private fun PlaybackNavHost(
                     }
 
                     when {
-                        playbackCompleted && contentId.isNotBlank() -> {
+                        playbackCompleted && !returnToHomeOnBack && contentId.isNotBlank() -> {
                             returnToDetail()
                         }
                         episodeChangedInPlace && autoPlayEnabled -> {
@@ -1087,7 +1098,11 @@ private fun PlaybackNavHost(
                                 isRandomEpisode = isRandom || queued.skipTracking
                             )
                             navController.navigate(route) {
-                                popUpTo(Screen.Player.route) { inclusive = true }
+                                if (runCatching { navController.getBackStackEntry(Screen.Home.route) }.isSuccess) {
+                                    popUpTo(Screen.Home.route) { inclusive = false }
+                                } else {
+                                    popUpTo(Screen.Player.route) { inclusive = true }
+                                }
                             }
                         }
                     } else if (nextVideoId != null && nextSeason != null && nextEpisode != null) {
