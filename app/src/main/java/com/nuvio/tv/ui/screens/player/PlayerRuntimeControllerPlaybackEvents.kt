@@ -149,6 +149,35 @@ internal fun PlayerRuntimeController.resetPostPlayStateAfterPlaybackEnded() {
             playNextEpisode()
             return
         }
+        val nextQueued = com.nuvio.tv.core.playlist.PlaylistManager.peekNext()
+        if (autopilotEnabledSetting && nextQueued != null) {
+            if (continuityTransitionJob?.isActive == true) return
+            val afterQueued = com.nuvio.tv.core.playlist.PlaylistManager.peekAfterNext()
+            val queuedNextInfo = NextEpisodeInfo(
+                videoId = nextQueued.videoId ?: nextQueued.contentId,
+                season = nextQueued.season ?: 1,
+                episode = nextQueued.episode ?: 1,
+                title = nextQueued.title,
+                thumbnail = nextQueued.thumbnail,
+                overview = null,
+                released = null,
+                hasAired = true,
+                unairedMessage = null,
+            )
+            continuityTransitionJob = scope.launch {
+                try {
+                    runAutopilotContinuityInterlude(
+                        nextInfo = queuedNextInfo,
+                        upNext = nextQueued.toContinuityShowItem(),
+                        comingUpAfter = afterQueued?.toContinuityShowItem(),
+                    )
+                } finally {
+                    com.nuvio.tv.core.playlist.PlaylistManager.markQueuedTransitionInProgress()
+                    _uiState.update { it.copy(playbackEnded = true) }
+                }
+            }
+            return
+        }
         com.nuvio.tv.core.playlist.PlaylistManager.markQueuedTransitionInProgress()
         _uiState.update { it.copy(playbackEnded = true) }
         return
@@ -2224,6 +2253,7 @@ fun PlayerRuntimeController.onEvent(event: PlayerEvent) {
             }
         }
         PlayerEvent.OnDismissAutopilot -> dismissAutopilot()
+        PlayerEvent.OnSkipContinuityAnnouncement -> skipContinuityAnnouncement()
         is PlayerEvent.OnSetSubtitleSize -> {
             scope.launch { playerSettingsDataStore.setSubtitleSize(event.size) }
         }

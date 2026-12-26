@@ -923,7 +923,10 @@ fun PlayerScreen(
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                             if (!uiState.showControls) {
-                                if (uiState.postPlayMode is PostPlayMode.Autopilot) {
+                                if (uiState.postPlayMode is PostPlayMode.ContinuityAnnouncement) {
+                                    viewModel.onEvent(PlayerEvent.OnSkipContinuityAnnouncement)
+                                    true
+                                } else if (uiState.postPlayMode is PostPlayMode.Autopilot) {
                                     viewModel.onEvent(PlayerEvent.OnAutopilotPlayNow)
                                     true
                                 } else if (uiState.postPlayMode != null) {
@@ -1412,10 +1415,10 @@ fun PlayerScreen(
             progressBarFocusRequester = if (uiState.showControls) progressBarFocusRequester else null,
             leftFocusRequester = if (skipButtonActuallyVisible) skipIntroFocusRequester else null,
             onPlayNext = {
-                if (activePostPlayMode is PostPlayMode.Autopilot) {
-                    viewModel.onEvent(PlayerEvent.OnAutopilotPlayNow)
-                } else {
-                    viewModel.onEvent(PlayerEvent.OnPlayNextEpisode)
+                when (activePostPlayMode) {
+                    is PostPlayMode.ContinuityAnnouncement -> viewModel.onEvent(PlayerEvent.OnSkipContinuityAnnouncement)
+                    is PostPlayMode.Autopilot -> viewModel.onEvent(PlayerEvent.OnAutopilotPlayNow)
+                    else -> viewModel.onEvent(PlayerEvent.OnPlayNextEpisode)
                 }
             },
             onContinueStillWatching = { viewModel.onEvent(PlayerEvent.OnStillWatchingContinue) },

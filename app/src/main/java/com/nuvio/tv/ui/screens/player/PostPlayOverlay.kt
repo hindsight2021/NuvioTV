@@ -130,6 +130,7 @@ fun PostPlayOverlay(
         is PostPlayMode.AutoPlay -> "auto:${mode.nextEpisode.videoId}:${mode.isEndCreditsPrompt}"
         is PostPlayMode.StillWatching -> "still:${mode.nextEpisode.videoId}"
         is PostPlayMode.Autopilot -> "pilot:${mode.candidate.videoId}"
+        is PostPlayMode.ContinuityAnnouncement -> "continuity:${mode.nextEpisode.videoId}"
         null -> null
     }
 
@@ -171,12 +172,12 @@ fun PostPlayOverlay(
             is PostPlayMode.StillWatching -> {
                 Box(
                     modifier = Modifier
-                        .width(420.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .width(300.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xE3191919))
                         .border(
                             BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.16f)),
-                            RoundedCornerShape(14.dp)
+                            RoundedCornerShape(12.dp)
                         )
                         .focusGroup()
                 ) {
@@ -194,12 +195,12 @@ fun PostPlayOverlay(
             is PostPlayMode.Autopilot -> {
                 Box(
                     modifier = Modifier
-                        .width(500.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .width(330.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xE3191919))
                         .border(
                             BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.16f)),
-                            RoundedCornerShape(14.dp)
+                            RoundedCornerShape(12.dp)
                         )
                         .focusGroup()
                 ) {
@@ -213,6 +214,14 @@ fun PostPlayOverlay(
                         onPlay = onPlayNext,
                     )
                 }
+            }
+            is PostPlayMode.ContinuityAnnouncement -> {
+                ContinuityAnnouncementCard(
+                    mode = activeMode,
+                    primaryFocusRequester = nextEpisodeFocusRequester,
+                    downFocusRequester = progressBarFocusRequester,
+                    onSkip = onPlayNext,
+                )
             }
             null -> Unit
         }
@@ -353,7 +362,7 @@ private fun AutoPlayCinemaDeck(
         label = "DeckAccentColor"
     )
 
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(12.dp)
     val artworkUrl = nextEpisode.thumbnail?.takeIf { it.isNotBlank() } ?: fallbackArtworkUrl
     val artworkRequest = remember(context, artworkUrl, isSpoilerBlurred) {
         ImageRequest.Builder(context)
@@ -386,7 +395,7 @@ private fun AutoPlayCinemaDeck(
 
     Box(
         modifier = Modifier
-            .width(496.dp)
+            .width(312.dp)
             .clip(cardShape)
             .background(
                 Brush.verticalGradient(
@@ -408,16 +417,16 @@ private fun AutoPlayCinemaDeck(
                     center = Offset(size.width * 0.85f, size.height * 0.14f)
                 )
             }
-            .border(BorderStroke(1.25.dp, borderBrush), cardShape)
+            .border(BorderStroke(1.dp, borderBrush), cardShape)
             .focusGroup()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 1) HERO ARTWORK STAGE (16:9 cinema crop + Ken Burns + floating badges + title lockup)
+            // 1) COMPACT HERO ARTWORK STAGE (50% smaller Cinema Deck)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                     .background(Color(0xFF0A0D14))
             ) {
                 if (!artworkUrl.isNullOrBlank()) {
@@ -451,7 +460,7 @@ private fun AutoPlayCinemaDeck(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(28.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
@@ -467,7 +476,7 @@ private fun AutoPlayCinemaDeck(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(86.dp)
+                        .height(44.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
@@ -485,12 +494,12 @@ private fun AutoPlayCinemaDeck(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CinemaMicroPill(
@@ -518,26 +527,26 @@ private fun AutoPlayCinemaDeck(
                         if (rating != null && rating > 0.0) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(Color(0xB80B0F19))
                                     .border(
-                                        BorderStroke(0.8.dp, CinemaDeckGold.copy(alpha = 0.35f)),
-                                        RoundedCornerShape(6.dp)
+                                        BorderStroke(0.7.dp, CinemaDeckGold.copy(alpha = 0.35f)),
+                                        RoundedCornerShape(4.dp)
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Star,
                                     contentDescription = null,
                                     tint = CinemaDeckGold,
-                                    modifier = Modifier.size(10.dp)
+                                    modifier = Modifier.size(8.dp)
                                 )
                                 Text(
                                     text = "%.1f".format(rating),
                                     color = Color.White,
-                                    fontSize = 10.sp,
+                                    fontSize = 7.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -589,16 +598,16 @@ private fun AutoPlayCinemaDeck(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(Color(0xCC090D16))
                                 .border(
-                                    BorderStroke(0.9.dp, dotColor.copy(alpha = 0.55f)),
+                                    BorderStroke(0.75.dp, dotColor.copy(alpha = 0.55f)),
                                     RoundedCornerShape(999.dp)
                                 )
-                                .padding(horizontal = 8.dp, vertical = 3.5.dp),
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(4.5.dp)
                                     .clip(CircleShape)
                                     .background(dotColor.copy(alpha = ledPulse))
                             )
@@ -607,15 +616,15 @@ private fun AutoPlayCinemaDeck(
                                     imageVector = Icons.Default.Bolt,
                                     contentDescription = null,
                                     tint = dotColor,
-                                    modifier = Modifier.size(11.dp)
+                                    modifier = Modifier.size(8.5.dp)
                                 )
                             }
                             Text(
                                 text = label,
                                 color = Color.White,
-                                fontSize = 9.5.sp,
+                                fontSize = 7.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
+                                letterSpacing = 0.3.sp,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -628,19 +637,19 @@ private fun AutoPlayCinemaDeck(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = seriesTitle?.takeIf { it.isNotBlank() }?.uppercase()
                                 ?: stringResource(R.string.next_episode_up_next),
                             color = accentColor,
-                            fontSize = 10.sp,
+                            fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.0.sp,
+                            letterSpacing = 0.6.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -650,18 +659,18 @@ private fun AutoPlayCinemaDeck(
                             Text(
                                 text = "•",
                                 color = Color.White.copy(alpha = 0.4f),
-                                fontSize = 10.sp
+                                fontSize = 8.sp
                             )
                             Icon(
                                 imageVector = Icons.Default.Schedule,
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(8.5.dp)
                             )
                             Text(
                                 text = "${runtime}m · ${stringResource(R.string.next_episode_ends_at, finishTimeText)}",
                                 color = Color.White.copy(alpha = 0.88f),
-                                fontSize = 10.5.sp,
+                                fontSize = 8.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false
@@ -669,12 +678,12 @@ private fun AutoPlayCinemaDeck(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(1.dp))
 
                     Text(
                         text = localizedTitle,
                         color = Color.White,
-                        fontSize = 17.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -682,37 +691,37 @@ private fun AutoPlayCinemaDeck(
                 }
             }
 
-            // 2) SYNOPSIS + TELEMETRY / SEASON PROGRESS STRIP
+            // 2) COMPACT SYNOPSIS + TELEMETRY / SEASON PROGRESS STRIP
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 val overview = nextEpisode.overview?.trim()?.takeIf { it.isNotBlank() }
                 if (isSpoilerBlurred) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .background(Color.White.copy(alpha = 0.06f))
                             .border(
-                                BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
-                                RoundedCornerShape(8.dp)
+                                BorderStroke(0.65.dp, Color.White.copy(alpha = 0.12f)),
+                                RoundedCornerShape(6.dp)
                             )
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
                             tint = CinemaDeckMutedText,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(10.dp)
                         )
                         Text(
                             text = stringResource(R.string.next_episode_spoiler_shield),
                             color = CinemaDeckMutedText,
-                            fontSize = 11.5.sp,
+                            fontSize = 9.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -721,9 +730,9 @@ private fun AutoPlayCinemaDeck(
                     Text(
                         text = overview,
                         color = CinemaDeckSoftText,
-                        fontSize = 12.sp,
-                        lineHeight = 16.5.sp,
-                        maxLines = 2,
+                        fontSize = 9.5.sp,
+                        lineHeight = 12.5.sp,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -745,7 +754,7 @@ private fun AutoPlayCinemaDeck(
                 val showSeasonArc = !nextEpisode.isOtherType && totalInSeason != null && totalInSeason >= 2 && remainingInSeason != null
 
                 if (statusText != null || showSeasonArc) {
-                    Spacer(modifier = Modifier.height(7.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -755,7 +764,7 @@ private fun AutoPlayCinemaDeck(
                             Text(
                                 text = statusText,
                                 color = if (mode.countdownPaused) CinemaDeckAmber else CinemaDeckMutedText,
-                                fontSize = 11.sp,
+                                fontSize = 8.5.sp,
                                 fontWeight = if (mode.countdownPaused) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -769,9 +778,9 @@ private fun AutoPlayCinemaDeck(
                             val watchedFraction = ((totalInSeason - remainingInSeason + 1).toFloat() / totalInSeason.toFloat())
                                 .coerceIn(0.08f, 1f)
                             Row(
-                                modifier = Modifier.padding(start = 10.dp),
+                                modifier = Modifier.padding(start = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = stringResource(
@@ -780,15 +789,15 @@ private fun AutoPlayCinemaDeck(
                                         nextEpisode.season
                                     ),
                                     color = CinemaDeckMutedText,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .width(38.dp)
-                                        .height(4.dp)
+                                        .width(26.dp)
+                                        .height(3.dp)
                                         .clip(CircleShape)
                                         .background(Color.White.copy(alpha = 0.14f))
                                 ) {
@@ -806,12 +815,12 @@ private fun AutoPlayCinemaDeck(
                 }
             }
 
-            // 3) INTERACTIVE TACTILE D-PAD ACTION DOCK
+            // 3) COMPACT INTERACTIVE D-PAD ACTION DOCK
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Primary CTA: Play Now (with live integrated countdown liquid fill + seconds pill)
@@ -907,7 +916,7 @@ private fun AutoPlayCinemaDeck(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
+                    .height(2.5.dp)
                     .background(Color.White.copy(alpha = 0.10f))
             ) {
                 when {
@@ -983,17 +992,17 @@ private fun CinemaMicroPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(containerColor)
-            .border(BorderStroke(0.8.dp, borderColor), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .border(BorderStroke(0.7.dp, borderColor), RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
         Text(
             text = text,
             color = textColor,
-            fontSize = 10.sp,
+            fontSize = 7.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.4.sp,
+            letterSpacing = 0.3.sp,
             maxLines = 1,
             softWrap = false
         )
@@ -1011,7 +1020,7 @@ private fun CinemaPlayNowButton(
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(7.dp)
     val baseFill = if (isFocused) Color.White else Color(0xFF1F2738)
     val contentColor = if (isFocused) Color(0xFF0A0D14) else Color.White
 
@@ -1024,17 +1033,17 @@ private fun CinemaPlayNowButton(
         ),
         border = CardDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+                border = BorderStroke(0.9.dp, accentColor.copy(alpha = 0.55f)),
                 shape = shape,
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, accentColor),
+                border = BorderStroke(1.5.dp, accentColor),
                 shape = shape,
             ),
         ),
         scale = CardDefaults.scale(focusedScale = 1.03f),
         modifier = modifier
-            .height(38.dp)
+            .height(26.dp)
             .focusRequester(focusRequester)
             .onFocusChanged { isFocused = it.isFocused }
     ) {
@@ -1057,7 +1066,7 @@ private fun CinemaPlayNowButton(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -1065,32 +1074,32 @@ private fun CinemaPlayNowButton(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(12.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = stringResource(R.string.end_credits_next_episode_play_now),
                     color = contentColor,
-                    fontSize = 12.5.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false
                 )
                 if (countdownSec != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(
                                 if (isFocused) Color(0x200A0D14)
                                 else Color.White.copy(alpha = 0.14f)
                             )
-                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                            .padding(horizontal = 3.5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "${countdownSec}s",
                             color = contentColor,
-                            fontSize = 10.5.sp,
+                            fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
@@ -1113,7 +1122,7 @@ private fun CinemaDeckActionButton(
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(7.dp)
     val container = when {
         isFocused -> Color.White
         highlighted -> highlightColor.copy(alpha = 0.22f)
@@ -1135,26 +1144,26 @@ private fun CinemaDeckActionButton(
         border = CardDefaults.border(
             border = Border(
                 border = BorderStroke(
-                    1.dp,
+                    0.9.dp,
                     if (highlighted) highlightColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f)
                 ),
                 shape = shape,
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, NuvioTheme.colors.Primary),
+                border = BorderStroke(1.5.dp, NuvioTheme.colors.Primary),
                 shape = shape,
             ),
         ),
         scale = CardDefaults.scale(focusedScale = 1.03f),
         modifier = modifier
-            .height(38.dp)
+            .height(26.dp)
             .focusRequester(focusRequester)
             .onFocusChanged { isFocused = it.isFocused }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1162,13 +1171,13 @@ private fun CinemaDeckActionButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(11.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = 12.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false
@@ -1186,7 +1195,7 @@ private fun CinemaDeckIconButton(
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(7.dp)
     val contentColor = if (isFocused) Color(0xFF0A0D14) else Color.White.copy(alpha = 0.85f)
 
     Card(
@@ -1198,17 +1207,17 @@ private fun CinemaDeckIconButton(
         ),
         border = CardDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.16f)),
                 shape = shape,
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, NuvioTheme.colors.Primary),
+                border = BorderStroke(1.5.dp, NuvioTheme.colors.Primary),
                 shape = shape,
             ),
         ),
         scale = CardDefaults.scale(focusedScale = 1.05f),
         modifier = modifier
-            .size(38.dp)
+            .size(26.dp)
             .focusRequester(focusRequester)
             .onFocusChanged { isFocused = it.isFocused }
     ) {
@@ -1220,7 +1229,7 @@ private fun CinemaDeckIconButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = contentColor,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(12.dp)
             )
         }
     }
@@ -1380,8 +1389,8 @@ private fun NextEpisodeThumbnail(
     }
     Box(
         modifier = modifier
-            .size(width = 112.dp, height = 64.dp)
-            .clip(RoundedCornerShape(9.dp)),
+            .size(width = 72.dp, height = 42.dp)
+            .clip(RoundedCornerShape(7.dp)),
     ) {
         AsyncImage(
             model = imageRequest,
@@ -1596,6 +1605,159 @@ private fun AutopilotBody(
                     downFocusRequester?.let { down = it }
                 }
             )
+        }
+    }
+}
+
+/**
+ * Sleek BBC-style ON AIR continuity card shown between episodes while Autopilot
+ * announces what was just watched, what's on deck, and what's coming up after.
+ */
+@Composable
+private fun ContinuityAnnouncementCard(
+    mode: PostPlayMode.ContinuityAnnouncement,
+    primaryFocusRequester: FocusRequester,
+    downFocusRequester: FocusRequester?,
+    onSkip: () -> Unit,
+) {
+    val cardShape = RoundedCornerShape(12.dp)
+    val infiniteTransition = rememberInfiniteTransition(label = "ContinuityAirPulse")
+    val airPulse by infiniteTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "OnAirDot"
+    )
+    val barWave by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "BarWave"
+    )
+
+    Box(
+        modifier = Modifier
+            .width(328.dp)
+            .clip(cardShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(CinemaDeckObsidianTop, CinemaDeckObsidianBottom)
+                )
+            )
+            .border(BorderStroke(1.dp, CinemaDeckCyan.copy(alpha = 0.55f)), cardShape)
+            .focusGroup()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 9.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444).copy(alpha = airPulse))
+                    )
+                    Text(
+                        text = "ON AIR · AUTOPILOT CONTINUITY",
+                        color = CinemaDeckCyan,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                        maxLines = 1
+                    )
+                }
+
+                // Subtle live broadcast voice equalizer bars
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.height(10.dp)
+                ) {
+                    val heights = listOf(
+                        (4f + 6f * barWave).dp,
+                        (10f - 5f * barWave).dp,
+                        (5f + 5f * (1f - barWave)).dp,
+                        (3f + 7f * barWave).dp
+                    )
+                    heights.forEach { h ->
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(if (mode.loading) 3.dp else h)
+                                .clip(CircleShape)
+                                .background(CinemaDeckCyan.copy(alpha = 0.85f))
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = mode.script,
+                color = Color.White,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Normal
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "ON DECK · ${mode.upNextLabel}",
+                        color = CinemaDeckGold,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!mode.comingUpLabel.isNullOrBlank()) {
+                        Text(
+                            text = "LATER · ${mode.comingUpLabel}",
+                            color = CinemaDeckMutedText,
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                PostPlayPillButton(
+                    icon = Icons.Default.PlayArrow,
+                    iconTint = Color.White,
+                    label = "Skip",
+                    textColor = Color.White,
+                    onClick = onSkip,
+                    focusRequester = primaryFocusRequester,
+                    modifier = Modifier.focusProperties {
+                        downFocusRequester?.let { down = it }
+                    }
+                )
+            }
         }
     }
 }

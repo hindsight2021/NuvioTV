@@ -348,6 +348,24 @@ object PlaylistManager {
     }
 
     /**
+     * Peeks the item coming up AFTER [peekNext] without mutating the queue, used by
+     * Autopilot's continuity announcer to preview what follows the next programme.
+     */
+    fun peekAfterNext(): PlaylistItem? {
+        synchronized(lock) {
+            val items = _queue.value
+            if (items.size < 2) return null
+            val idx = _currentIndex.value
+            val afterIdx = if (idx < 0) 1 else idx + 2
+            return when {
+                afterIdx in items.indices -> items[afterIdx]
+                _channelMode.value == ChannelMode.RANDOM_SHUFFLE && items.size > 2 -> items[afterIdx % items.size]
+                else -> null
+            }
+        }
+    }
+
+    /**
      * Returns the next queued item only when it belongs to the same series [currentContentId],
      * enabling seamless in-player episode transitions without tearing down the player.
      */

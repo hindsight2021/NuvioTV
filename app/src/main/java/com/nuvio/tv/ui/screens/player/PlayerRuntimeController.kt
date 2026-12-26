@@ -510,6 +510,11 @@ class PlayerRuntimeController(
     internal var autopilotCountdownJob: kotlinx.coroutines.Job? = null
     internal var hideAutopilotIndicatorJob: kotlinx.coroutines.Job? = null
     internal var onAutopilotPlayCallback: ((com.nuvio.tv.core.autopilot.AutopilotCandidate) -> Unit)? = null
+    internal var autopilotAfterNextCandidate: com.nuvio.tv.core.autopilot.AutopilotCandidate? = null
+    internal var continuityPrefetchKey: String? = null
+    internal var continuityPrefetchDeferred: kotlinx.coroutines.CompletableDeferred<com.nuvio.tv.core.autopilot.ContinuityAnnouncement?>? = null
+    internal var continuitySkipSignal: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    internal var continuityTransitionJob: kotlinx.coroutines.Job? = null
     internal var streamAutoPlayModeSetting: StreamAutoPlayMode = StreamAutoPlayMode.MANUAL
     internal var streamAutoPlayNextEpisodeEnabledSetting: Boolean = false
     internal var streamAutoPlayPreferBingeGroupForNextEpisodeSetting: Boolean = false
@@ -737,6 +742,7 @@ class PlayerRuntimeController(
     }
 
     fun onCleared() {
+        cancelContinuityAnnouncement()
         releasePlayer()
         stopTorrentStream()
         startupLoadingReportJob?.cancel()

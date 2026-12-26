@@ -59,12 +59,22 @@ sealed interface PostPlayMode {
         val sourceName: String? = null,
     ) : PostPlayMode
 
+    data class ContinuityAnnouncement(
+        override val nextEpisode: NextEpisodeInfo,
+        val script: String,
+        val upNextLabel: String,
+        val comingUpLabel: String? = null,
+        val voice: String? = null,
+        val loading: Boolean = false,
+    ) : PostPlayMode
+
     fun copyWithNextEpisode(nextEpisode: NextEpisodeInfo): PostPlayMode {
         if (nextEpisode == this.nextEpisode) return this
         return when (this) {
             is AutoPlay -> copy(nextEpisode = nextEpisode)
             is StillWatching -> copy(nextEpisode = nextEpisode)
             is Autopilot -> copy(nextEpisode = nextEpisode)
+            is ContinuityAnnouncement -> copy(nextEpisode = nextEpisode)
         }
     }
 
@@ -72,6 +82,7 @@ sealed interface PostPlayMode {
         is StillWatching -> true
         is AutoPlay -> searching || countdownSec != null || countdownPaused
         is Autopilot -> searching || countdownSec != null
+        is ContinuityAnnouncement -> true
     }
 }
 
@@ -389,6 +400,7 @@ sealed class PlayerEvent {
     data class OnSetAutopilotMode(val mode: com.nuvio.tv.core.autopilot.AutopilotMode) : PlayerEvent()
     data object OnAutopilotPlayNow : PlayerEvent()
     data object OnDismissAutopilot : PlayerEvent()
+    data object OnSkipContinuityAnnouncement : PlayerEvent()
 
     // Subtitle style events (for in-player style tab)
     data class OnSetSubtitleSize(val size: Int) : PlayerEvent()

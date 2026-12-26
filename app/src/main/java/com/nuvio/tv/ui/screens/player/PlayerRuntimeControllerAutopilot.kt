@@ -115,6 +115,10 @@ fun PlayerRuntimeController.checkAndTriggerAutopilotIfNeeded(forceRefresh: Boole
             }
 
             val candidate = decision.candidate
+            autopilotAfterNextCandidate = runCatching {
+                autopilotDecisionEngine.loadCandidates(currentContentId)
+                    .firstOrNull { it.contentId != candidate.contentId && it.videoId != candidate.videoId }
+            }.getOrNull()
             val syntheticNextInfo = NextEpisodeInfo(
                 videoId = candidate.videoId,
                 season = candidate.season ?: 1,
@@ -144,6 +148,10 @@ fun PlayerRuntimeController.checkAndTriggerAutopilotIfNeeded(forceRefresh: Boole
             }
 
             startAutopilotCountdown(candidate)
+            prefetchContinuityAnnouncementIfAutopilot(
+                upNext = candidate.toContinuityShowItem(),
+                comingUpAfter = autopilotAfterNextCandidate?.toContinuityShowItem(),
+            )
         } catch (e: Exception) {
             Log.w("Autopilot", "Autopilot evaluation failed", e)
             _uiState.update {
@@ -193,6 +201,40 @@ fun PlayerRuntimeController.triggerAutopilotPlayback(
     autopilotCountdownJob = null
     autopilotJob?.cancel()
     autopilotJob = null
+
+    if (autopilotEnabledSetting && !userInitiated) {
+        if (continuityTransitionJob?.isActive == true) return
+        val afterCandidate = autopilotAfterNextCandidate
+        val nextInfo = NextEpisodeInfo(
+            videoId = candidate.videoId,
+            season = candidate.season ?: 1,
+            episode = candidate.episode ?: 1,
+            title = candidate.episodeTitle ?: candidate.title,
+            thumbnail = candidate.thumbnail ?: candidate.poster,
+            overview = candidate.episodeDescription,
+            released = candidate.releaseDateLabel,
+            hasAired = true,
+            unairedMessage = null,
+        )
+        continuityTransitionJob = scope.launch {
+            try {
+                runAutopilotContinuityInterlude(
+                    nextInfo = nextInfo,
+                    upNext = candidate.toContinuityShowItem(),
+                    comingUpAfter = afterCandidate?.toContinuityShowItem(),
+                )
+            } finally {
+                _uiState.update {
+                    it.copy(
+                        postPlayMode = null,
+                        postPlayDismissedForCurrentEpisode = true
+                    )
+                }
+                onAutopilotPlayCallback?.invoke(candidate)
+            }
+        }
+        return
+    }
 
     _uiState.update {
         it.copy(

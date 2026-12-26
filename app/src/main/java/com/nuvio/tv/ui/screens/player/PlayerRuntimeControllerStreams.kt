@@ -1938,7 +1938,25 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     ?: (streamToPlay.name?.takeIf { it.isNotBlank() } ?: streamToPlay.addonName).trim()
                 val qualityTags = telemetry?.qualityTags.orEmpty()
                 _uiState.update { it.copy(nextEpisodeStreamTelemetry = telemetry) }
+                val showTitleForContinuity = _uiState.value.contentName?.takeIf { it.isNotBlank() }
+                    ?: _uiState.value.title.takeIf { it.isNotBlank() }
+                    ?: title
+                val upNextContinuityItem = com.nuvio.tv.core.autopilot.ContinuityShowItem(
+                    show = showTitleForContinuity,
+                    season = nextVideo.season,
+                    episode = nextVideo.episode,
+                    episodeTitle = nextVideo.title,
+                    overview = nextVideo.overview,
+                )
+                val comingUpAfterContinuity = resolveComingUpAfterForSameShow(nextVideo)
+                var userSkippedCountdown = nextEpisodePlayImmediatelyOnResolve
                 if (!nextEpisodePlayImmediatelyOnResolve) {
+                    if (autopilotEnabledSetting) {
+                        prefetchContinuityAnnouncementIfAutopilot(
+                            upNext = upNextContinuityItem,
+                            comingUpAfter = comingUpAfterContinuity,
+                        )
+                    }
                     val totalSeconds = AUTO_PLAY_COUNTDOWN_SECONDS
                     val skipSignal = CompletableDeferred<Unit>()
                     nextEpisodeAutoPlaySkipWait = skipSignal
@@ -1994,7 +2012,10 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                             } finally {
                                 pauseWatcher.cancel()
                             }
-                            if (skipSignal.isCompleted) break
+                            if (skipSignal.isCompleted) {
+                                userSkippedCountdown = true
+                                break
+                            }
                             if (!interruptedByPause && !nextEpisodeCountdownPaused.value) {
                                 remaining--
                             }
@@ -2004,6 +2025,13 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                             nextEpisodeAutoPlaySkipWait = null
                         }
                     }
+                }
+                if (autopilotEnabledSetting && !userInitiated && !userSkippedCountdown) {
+                    runAutopilotContinuityInterlude(
+                        nextInfo = _uiState.value.nextEpisode ?: nextInfo,
+                        upNext = upNextContinuityItem,
+                        comingUpAfter = comingUpAfterContinuity,
+                    )
                 }
                 _uiState.update {
                     it.copy(
