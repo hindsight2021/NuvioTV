@@ -46,6 +46,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.retrotv.model.RetroAspectMode
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.model.RetroPlayerSlot
+import com.nuvio.tv.retrotv.model.RetroStationOverlayMode
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
 import com.nuvio.tv.retrotv.ui.crt.CrtTvFrame
 import com.nuvio.tv.retrotv.ui.crt.PartialDescramblerOverlay
@@ -53,6 +54,7 @@ import com.nuvio.tv.retrotv.ui.fake.FakeChannelView
 import com.nuvio.tv.retrotv.ui.overlay.RetroGuideSlideOverlay
 import com.nuvio.tv.retrotv.ui.overlay.RetroPhosphorOsd
 import com.nuvio.tv.retrotv.ui.overlay.RetroQuickBarOverlay
+import com.nuvio.tv.retrotv.ui.stations.RetroStationOverlayHost
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -203,6 +205,7 @@ fun RetroTvScreen(
         uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
     val isInteractiveRobotChannel =
         (uiState.activeChannel.kind == RetroChannelKind.ROBOT_VACUUM ||
+            uiState.activeChannel.kind == RetroChannelKind.HINDSIGHT_CLUB ||
             uiState.activeChannel.kind == RetroChannelKind.HIDDEN_100 ||
             uiState.activeChannel.kind == RetroChannelKind.ADSB_RADAR ||
             uiState.activeChannel.kind == RetroChannelKind.PEGGY_AI) && !overlayOwnsDpad
@@ -366,7 +369,23 @@ fun RetroTvScreen(
                     PartialDescramblerOverlay(modifier = Modifier.fillMaxSize())
                 }
 
-                // Procedural fake & utility channels (SMPTE, Live Weather Network 94, Prevue, Snow, VCR)
+                // 2027 Station-Specific Original Broadcast Identity Overlays (TIMEWARP, AS97, BACKLOT,
+                // MIDNIGHT SOCIETY, THE MALL, SICK DAY, SITCOMVERSE, VRENT, BLOOP, NFB, ZERO, OTHER)
+                if (!uiState.activeChannel.isFakeChannel &&
+                    uiState.activeChannel.overlayMode != RetroStationOverlayMode.NONE
+                ) {
+                    RetroStationOverlayHost(
+                        channel = uiState.activeChannel,
+                        slot = uiState.broadcastSlot,
+                        settings = uiState.settings,
+                        watchAffinityCue = uiState.watchAffinityCue,
+                        mallZoneOverrideIndex = uiState.mallZoneOverrideIndex,
+                        sitcomThemeOffset = uiState.sitcomThemeOffset,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Procedural fake & utility channels (SMPTE, Live Weather Network 94, Prevue, Hindsight Club, Snow, VCR)
                 if (uiState.activeChannel.isFakeChannel) {
                     FakeChannelView(
                         channel = uiState.activeChannel,
@@ -390,6 +409,14 @@ fun RetroTvScreen(
                         warRoomTelemetry = uiState.warRoomTelemetry,
                         warRoomActionMessage = uiState.warRoomActionMessage,
                         onExecuteWarRoomAction = viewModel::executeWarRoomAction,
+                        hindsightState = uiState.hindsightState,
+                        reducedMotion = uiState.settings.reducedMotion,
+                        onHindsightEnterOrLeave = viewModel::toggleHindsightClubSession,
+                        onHindsightTogglePlayPause = viewModel::hindsightTogglePlayPause,
+                        onHindsightNextTrack = viewModel::hindsightNextTrack,
+                        onHindsightCyclePlaylist = viewModel::hindsightCyclePlaylist,
+                        onHindsightToggleLounge = viewModel::toggleHindsightLoungeMode,
+                        onHindsightToggleHaLights = viewModel::toggleHindsightHaLighting,
                         shouldGuideHoldFocus = !overlayOwnsDpad,
                         onSelectChannel = { ch ->
                             tvPanelFocused = false
@@ -483,6 +510,7 @@ fun RetroTvScreen(
             channel = uiState.activeChannel,
             settings = uiState.settings,
             isHolidayActive = uiState.isHolidayActive,
+            mallZoneOverrideIndex = uiState.mallZoneOverrideIndex,
             onOpenGuide = { viewModel.toggleGuideOverlay() },
             onSkipClip = { viewModel.skipCurrentClip() },
             onCycleCrtPreset = { viewModel.cycleCrtPreset() },
@@ -491,6 +519,13 @@ fun RetroTvScreen(
             onToggleSfx = { viewModel.toggleSoundEffects() },
             onToggleHum = { viewModel.toggleCrtHum() },
             onRecallLastChannel = { viewModel.recallLastChannel() },
+            onCycleTimewarpYear = { viewModel.cycleTimewarpYear() },
+            onToggleSickDayFamilyMode = { viewModel.toggleSickDayFamilyMode() },
+            onCycleMallZone = { viewModel.cycleMallZone() },
+            onCycleSitcomverseTheme = { viewModel.cycleSitcomverseTheme() },
+            onToggleSitcomverseDiscovery = { viewModel.toggleSitcomverseDiscoveryMode() },
+            onCycleChannelZeroIdentity = { viewModel.cycleChannelZeroIdentity() },
+            onToggleReducedMotion = { viewModel.toggleReducedMotion() },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

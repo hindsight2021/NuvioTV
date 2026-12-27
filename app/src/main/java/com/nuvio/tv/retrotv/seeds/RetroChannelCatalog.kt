@@ -4,6 +4,7 @@ import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.model.RetroClip
 import com.nuvio.tv.retrotv.model.RetroSeasonMode
+import com.nuvio.tv.retrotv.model.RetroStationOverlayMode
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 
 /**
@@ -263,8 +264,6 @@ object RetroChannelCatalog {
     )
     private val saturdayCartoonsClips = listOf(
         RetroClip("hVqHvnh2uAI", "Saturday Morning Cartoons LIVE Birthday Special | Power Rangers, Transfor...", 34616, "90s"),
-        RetroClip("DTXRhN14rAk", "90s & 2000s CHRISTMAS SATURDAY MORNING CARTOONS | Full Episodes with Comm...", 13623, "90s"),
-        RetroClip("OpMg3UIQBJI", "CHRISTMAS | Saturday Morning Cartoons | #111 #saturdaymorningcartoons #ca...", 33813, "90s"),
         RetroClip("5M_qImsWjy0", "Toonami Rising Sun - Saturday Morning Cartoons | Week 91 | Full Episodes", 11808, "90s"),
         RetroClip("0y_hBbHM8-A", "Captain Simian & The Space Monkeys W/Commercials 90s TV Marathon PART 3/3", 10520, "90s"),
         RetroClip("v9EdW9ADEZQ", "8 Hour Broadcast of Cartoon Network shows VOL1 1992 - 97 | Full Episodes...", 28819, "1992"),
@@ -274,6 +273,10 @@ object RetroChannelCatalog {
         RetroClip("LHW3tsKfgfY", "Fox Kids Saturday Morning Cartoons |1998 -1999 | Full Episodes with Comme...", 18717, "1998"),
         RetroClip("v3mEk1iwfQ8", "Fox Kids | Early Morning Cartoons | 1999-2000 | Full Episodes With Commer...", 20306, "1999"),
         RetroClip("_iAWC5nCDLc", "FOX Kids Commercials 1998 Part 1", 2925, "1998")
+    )
+    private val xmasSaturdayCartoonsClips = listOf(
+        RetroClip("DTXRhN14rAk", "90s & 2000s CHRISTMAS SATURDAY MORNING CARTOONS | Full Episodes with Comm...", 13623, "90s"),
+        RetroClip("OpMg3UIQBJI", "CHRISTMAS | Saturday Morning Cartoons | #111 #saturdaymorningcartoons #ca...", 33813, "90s")
     )
     private val kidsNostalgiaClips = listOf(
         RetroClip("qILHE6rugyI", "Disney Channel (1990s - Early 2000s)", 35787, "90s"),
@@ -337,13 +340,15 @@ object RetroChannelCatalog {
         RetroClip("IBuaBOktNio", "Best of Just For Laughs Gags (One Hour Special)", 3609, "Gags"),
         RetroClip("uehhpib9iaw", "Just For Laughs Gags — Epic 1-Hour Collection", 3830, "Gags"),
         RetroClip("vT1R9f6lxd8", "Just For Laughs Classic Gags Vol. 145", 1406, "Gags"),
-        RetroClip("wwyQCicSwFY", "Just For Laughs Gags — Best Of Christmas Pranks", 977, "Holiday"),
-        RetroClip("ucNLKP9RiKk", "Best Christmas Pranks Of All Time — Just For Laughs Gags", 978, "Holiday"),
         RetroClip("hddJx31IzJE", "Just For Laughs — Best of Instant Accomplice Pranks Vol. 3", 714, "Gags"),
         RetroClip("MXjajnQnnWE", "Just For Laughs — Best of Elaborate Pranks Vol. 3", 716, "Gags"),
         RetroClip("IWI82Qp6sis", "Just For Laughs — Best of Elaborate Pranks Vol. 7", 696, "Gags"),
         RetroClip("kxnncAP5jjA", "Just For Laughs — Best of Elaborate Pranks Vol. 2", 713, "Gags"),
         RetroClip("TVRDExDLf8w", "Just For Laughs — Best of Stealing Pranks Vol. 4", 734, "Gags")
+    )
+    private val xmasJflGagsClips = listOf(
+        RetroClip("wwyQCicSwFY", "Just For Laughs Gags — Best Of Christmas Pranks", 977, "Holiday"),
+        RetroClip("ucNLKP9RiKk", "Best Christmas Pranks Of All Time — Just For Laughs Gags", 978, "Holiday")
     )
     private val starTrekTngPlutoClips = listOf(
         RetroClip("pluto_st_tng", "Star Trek 24/7 — Full Episodes (Pluto TV Live)", 3600, "TNG", streamUrl = "https://jmp2.uk/plu-5efbd39f8c4ce900075d7698.m3u8")
@@ -533,7 +538,6 @@ object RetroChannelCatalog {
         RetroClip("5s23e9VNy7M", "The Young Loner — Walt Disney's Wonderful World of Color (1968)", 3200, "1968"),
         RetroClip("il6j30qs7Vg", "The Other Me (2000) — Disney Channel Original Movie", 5100, "2000"),
         RetroClip("NHgqMVVOXuM", "Halloweentown High — Full Disney TV Movie", 4920, "2004"),
-        RetroClip("p8r4zeCfb1Y", "The Wonderful World of Disney: Holiday Spectacular Full Special", 5100, "Special"),
         // Verified playable Classic Disney Animated Features & Vintage Marathons
         RetroClip("P5AHo-OtinE", "Dumbo (1941) — Classic Disney Full Feature", 3840, "1941"),
         RetroClip("XMxgyeCpy5Q", "Snow White and the Seven Dwarfs — Classic Full Feature", 4980, "1937"),
@@ -706,7 +710,6 @@ object RetroChannelCatalog {
         RetroClip("ZMO16A7M0Lg", "The Fresh Prince of Bel-Air — S06E09 There's The Rub", 1246, "1995"),
         RetroClip("Q6TvU_rXo50", "Frasier — Classic Seattle Best Moments", 1721, "90s"),
         RetroClip("UV-3zm0tEfM", "3rd Rock from the Sun — Full Episodes Marathon", 6164, "90s"),
-        RetroClip("wy2dkDgO7sY", "Married... With Children — Christmas Episode: You Better Watch Out", 1392, "90s"),
         RetroClip("9PeBwM3fStc", "Home Improvement — Best of Tim Taylor (Season 1)", 2506, "1991"),
         RetroClip("zpnWCKLA4_U", "The Golden Girls — Full Episode HD: That Was No Lady", 1479, "90s"),
         RetroClip("MJtPmeC1MfY", "Saved by the Bell — 30th Anniversary Classic Episodes", 1642, "90s"),
@@ -719,6 +722,13 @@ object RetroChannelCatalog {
         RetroClip("d6PdKxwY_RE", "The Golden Girls — Season 1 Full Episodes Marathon", 4669, "Classic"),
         RetroClip("WenRur5jJI8", "Saved by the Bell — Full Marathon Broadcast", 16625, "90s")
     )
+    private val xmasRelocatedArchiveClips = listOf(
+        RetroClip("wy2dkDgO7sY", "Married... With Children — Christmas Episode: You Better Watch Out", 1392, "90s"),
+        RetroClip("WFTnGCzlV4c", "The Ricki Lake Show — 1996 Christmas Special VHS Rip", 3398, "1996"),
+        RetroClip("50mhYBMHBfk", "2 1/2 Hours of 1990s QVC Shopping Network Footage: The Holiday Edition", 8892, "90s"),
+        RetroClip("PmlotNx0Vfo", "The Red Green Show — A Lot Like Christmas (Full Episode)", 1346, "CBC"),
+        RetroClip("p8r4zeCfb1Y", "The Wonderful World of Disney: Holiday Spectacular Full Special", 5100, "Special")
+    )
     private val nostalgia90sMixClips = listOf(
         RetroClip("vLlWrt-zmTo", "Microsoft Windows 95 Video Guide w/ Jennifer Aniston & Matthew Perry", 3392, "1995"),
         RetroClip("TKQR52mnk0k", "Legends of the Hidden Temple — The Ivory Hunting Horn of Roland", 1467, "90s"),
@@ -726,7 +736,6 @@ object RetroChannelCatalog {
         RetroClip("nG_4BnQg9SM", "MTV The Grind Spring Break 1996 (Host: Halle Berry) Full Episode", 1872, "1996"),
         RetroClip("opct3hjxtCo", "90s Internet, AOL, Yahoo, Sprint & IBM TV Commercials", 584, "90s"),
         RetroClip("6ht3zgz1k_k", "Saturday Night Live — 50 Funniest Classic Moments", 1810, "90s"),
-        RetroClip("WFTnGCzlV4c", "The Ricki Lake Show — 1996 Christmas Special VHS Rip", 3398, "1996"),
         RetroClip("fxB8f3XnSGM", "MuchMusic Canada (Mid-1990) Host Segments & Commercials", 1864, "1990"),
         RetroClip("a7HUqrNtfM4", "Blockbuster Video University — 1990 Orientation VHS", 1020, "1990"),
         RetroClip("V3DE3K_-_Ec", "Legends of the Hidden Temple — Full Classic Episode", 1445, "90s"),
@@ -756,7 +765,6 @@ object RetroChannelCatalog {
         RetroClip("i-LGw9rlgZg", "Ron Popeils 5in1 Fryer Full Informercial HD", 1690, "90s"),
         RetroClip("5XP7Wk-JHko", "Ronco \"Pro\" model (Part 1 of 3)", 632, "90s"),
         RetroClip("XIhkP1dGzHA", "GLH Instructional Video (1995)", 1764, "1995"),
-        RetroClip("50mhYBMHBfk", "2 1/2 Hours of 1990s QVC Shopping Network Footage: The Holiday Edition", 8892, "90s"),
         RetroClip("LJkcGHGWkP0", "Home Shopping Network - QVC - Infomercials", 10269, "90s"),
         RetroClip("9brDibp3vpM", "90s QVC - The Computer Shop Anniversary 1997", 4484, "1997"),
         RetroClip("YlHCSmzsylU", "QVC Network 1992", 15103, "1992"),
@@ -778,19 +786,18 @@ object RetroChannelCatalog {
         RetroClip("DqhzxdkdQS0", "Bob Ross - Mountain Waterfall (Season 5 Episode 1)", 1621, "Classic"),
         RetroClip("uBRKVa7sy1Q", "Bob Ross - Waterfall in the Woods (Season 19 Episode 6)", 1639, "Classic")
     )
-    private val muppetsClips = listOf(
+    // Archived Christmas Muppet specials — preserved intact for Holiday Dial (RetroSeasonMode.HOLIDAY)
+    private val xmasMuppetsClips = listOf(
         RetroClip("zWYndh3GmVM", "A Muppet Family Christmas (1987 Full Broadcast w/ Ads)", 3305, "1987"),
         RetroClip("wmDH9x_YT-s", "Emmet Otter's Jug-Band Christmas (Full Movie)", 3120, "1977"),
         RetroClip("gtQJYbTemfo", "The Christmas Toy (1986 Jim Henson Full Broadcast w/ Ads)", 3665, "1986"),
         RetroClip("Ctee63aUcrs", "John Denver and the Muppets: A Christmas Together", 3480, "1979"),
         RetroClip("MYHjbDtXI70", "A Muppet Family Christmas (Full YTV Broadcast)", 3540, "2000"),
         RetroClip("xji_h2WDL6E", "The Making of The Muppet Christmas Carol (Dec 1992)", 1014, "1992"),
-        RetroClip("ubtQf0df8Ms", "The Muppets Celebrate Jim Henson (1990 Special)", 3112, "1990"),
-        RetroClip("oSTq1uyBuqc", "The Muppet Show Classic Song Compilation", 3450, "Classic"),
-        RetroClip("cARhhf-ATT8", "Muppets Tonight - S02E01 Guest Star Prince", 1507, "1997"),
-        RetroClip("sCmKw-Zqbj0", "The Very Best of The Muppet Show Vol. 1", 512, "Classic"),
         RetroClip("GduZhqftUn8", "Emmet Otter's Jug-Band Christmas Outtakes", 300, "1977")
     )
+    // Restored & expanded year-round non-Christmas Muppets pool (13.63+ verified hours)
+    private val muppetsClips: List<RetroClip> get() = RetroCatalog2027Pools.muppetsRestoredNonXmasClips
     private val ytvCanadaClips = listOf(
         RetroClip("GjpuzXi4XMM", "Keep It Weird on YTV - Full One Hour Broadcast Block w/ Ads", 3728, "YTV"),
         RetroClip("iigetYzD1Ls", "YTV The Zone (1996) feat. PJ Fresh Phil & Snit", 271, "1996"),
@@ -1218,7 +1225,6 @@ object RetroChannelCatalog {
         RetroClip("zAlw0CKjA84", "DON'T PUT IT IN YOUR MOUTH & House Hippo — Classic Canadian PSAs", 845, "90s CA"),
         RetroClip("YdVXPzBBDWk", "Canadian 90s Commercial Nostalgia — CTV (Nov 22, 1995)", 953, "1995"),
         RetroClip("hnhyrxJVRqA", "1 Hour of Classic Canadian Commercials — CBC (March 13, 1999)", 3750, "1999"),
-        RetroClip("PmlotNx0Vfo", "The Red Green Show — A Lot Like Christmas (Full Episode)", 1346, "CBC"),
         RetroClip("qrsNr0MP0lI", "1999 CBC Canada Commercials Vault — Retro 90s Broadcast", 1027, "1999"),
         RetroClip("J0bBy_wpHVY", "1993 CKCO CTV Canada Commercials — 90s Retro Broadcast", 1019, "1993"),
         RetroClip("wE6qdypK1a4", "The Red Green Show — Snowed In (Full Episode)", 1341, "CBC"),
@@ -1307,8 +1313,34 @@ object RetroChannelCatalog {
         RetroClip("Nk7cfDoTELs", "Chillout Lounge — 3 Hours Background Music", 12375, "Lounge")
     )
 
+    /**
+     * Archived Christmas clip pools exposed read-only for verification & seasonal audits.
+     */
+    fun archivedChristmasClipIds(): Set<String> = buildSet {
+        listOf(
+            xmasSpecialsClips, xmasCommercialsClips, xmasCartoonsClips, xmasMusicClips,
+            xmasYuleLogClips, xmasMoviesClips, xmasSitcomsClips, xmasStopMotionClips,
+            xmasToysClips, xmasNickDisneyClips, xmasMtvPopClips, xmasJazzLoungeClips,
+            xmasGameShowsClips, xmasGoldenAgeClips, xmasWinterVillageClips, xmasClassicTvClips,
+            santaNorthPoleClips, xmasMuppetsClips, xmasJflGagsClips, xmasSaturdayCartoonsClips,
+            xmasRelocatedArchiveClips
+        ).forEach { pool -> pool.forEach { add(it.youtubeId) } }
+    }
+
+    /**
+     * Non-overlapping curated archive clips for experimental CH 93 CHANNEL ZERO and
+     * CH 94 THE OTHER CHANNEL, drawn from verified existing archive pools (distinct per channel).
+     */
+    private fun buildChannelZeroClips(): List<RetroClip> =
+        (ee77PublicAccessClips + ee85TrainingVhsClips + comedyStandupClips.take(4) + news90sClips.filter { it.youtubeId != "I2htks2D0aI" }.take(4))
+            .distinctBy { it.youtubeId }
+
+    private fun buildOtherChannelClips(): List<RetroClip> =
+        (ee88RetroFutureClips + news90sClips.filter { it.youtubeId != "I2htks2D0aI" }.drop(4) + discoverySpaceClips.take(5) + sitcomsPrimetimeClips.take(5))
+            .distinctBy { it.youtubeId }
+
     fun buildDial(
-        seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
+        seasonMode: RetroSeasonMode = RetroSeasonMode.CLASSIC,
         nowMs: Long = System.currentTimeMillis()
     ): List<RetroChannel> {
         val holidayActive = BroadcastClockEngine.isHolidayActive(seasonMode, nowMs)
@@ -1366,7 +1398,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_09_duckt", 9, "DUCKT", "DuckTales & 90s Toons 24/7", "DuckTales, Chip 'n Dale Rescue Rangers, Inspector Gadget & Darkwing Duck", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = ducktChannelClips))
         add(RetroChannel("retro_snick", 10, "SNICK", "SNICK & Disney 90s", "Nickelodeon SNICK & The Disney Afternoon", "Kids 90s", 0xFFFF6D00, RetroChannelKind.YOUTUBE, clips = kidsNostalgiaClips))
         add(RetroChannel("retro_comedy", 11, "LAUGH", "90s Stand-Up & Sketch", "Comedy Central, Whose Line & 90s Specials", "Comedy", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = comedyStandupClips))
-        add(RetroChannel("retro_jfl_gags", 12, "GAGS", "Just For Laughs: Gags", "Non-Stop Classic Hidden Camera Pranks from Montreal", "Comedy", 0xFFFF5252, RetroChannelKind.YOUTUBE, clips = jflGagsClips))
+        add(RetroChannel("retro_jfl_gags", 12, "GAGS", "Just For Laughs: Gags", "Non-Stop Classic Hidden Camera Pranks from Montreal", "Comedy", 0xFFFF5252, RetroChannelKind.YOUTUBE, clips = jflGagsClips + xmasJflGagsClips))
         add(RetroChannel("retro_ch_13_events", 13, "EVENT", "Weekly Events Channel", "90s Rotating Community Bulletin • This Week & Weekend", "Community", 0xFF00C853, RetroChannelKind.WEEKLY_EVENTS))
         add(RetroChannel("retro_old_time_tv", 14, "OLDTV", "The Old Time Channel", "Little House, Anne of Green Gables, Road to Avonlea, Lassie, Gilligan, Jeannie & Bewitched", "Classic TV", 0xFF8D6E63, RetroChannelKind.YOUTUBE, clips = oldTimeTvClips))
         add(RetroChannel("retro_scifi", 15, "MYST", "Sci-Fi & Mysteries", "Unsolved Mysteries & MST3K Marathons", "Sci-Fi", 0xFF5E35B1, RetroChannelKind.YOUTUBE, clips = scifiMysteryClips))
@@ -1382,7 +1414,7 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_xmas_ads", 24, "XADS", "Holiday Ads & Toons", "Vintage Christmas Commercials & Cartoons", "Holiday", 0xFF2E7D32, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasCommercialsClips + xmasCartoonsClips))
         add(RetroChannel("retro_xmas_yule", 25, "YULE", "WPIX Yule Log & Vinyl", "Crackling Fireplace & Classic Holiday Hits", "Holiday", 0xFFE65100, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasYuleLogClips + xmasMusicClips))
         add(RetroChannel("retro_xmas_movies", 26, "XMVO", "24/7 Christmas Movies", "Full-Length Holiday Classics: Miracle on 34th, Scrooge & More", "Holiday", 0xFFB71C1C, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasMoviesClips))
-        add(RetroChannel("retro_xmas_sitcoms", 27, "XSIT", "Holiday Sitcoms & TGIF", "80s/90s Christmas Sitcom Episodes & Marathons", "Holiday", 0xFF388E3C, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSitcomsClips))
+        add(RetroChannel("retro_xmas_sitcoms", 27, "XSIT", "Holiday Sitcoms & TGIF", "80s/90s Christmas Sitcom Episodes & Marathons", "Holiday", 0xFF388E3C, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSitcomsClips + xmasRelocatedArchiveClips))
         add(RetroChannel("retro_xmas_santa", 28, "SANTA", "The Santa Channel (North Pole)", "Live from the North Pole • Santa's Village, Toy Factory & Reindeer", "Holiday", 0xFFD50000, RetroChannelKind.YOUTUBE, isHoliday = true, clips = santaNorthPoleClips))
         add(RetroChannel("retro_xmas_toys", 29, "XTOY", "80s/90s Holiday Toy Ads", "Toys R Us, Nintendo, Sega & Classic Toy Ads", "Holiday", 0xFFF9A825, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasToysClips))
         add(RetroChannel("retro_xmas_nick", 30, "XNICK", "90s Nick & Disney Xmas", "Disney Channel, Fox Kids & CN Holiday Blocks", "Holiday", 0xFFFF6D00, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasNickDisneyClips))
@@ -1401,9 +1433,9 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_info", 42, "SHOP", "3 AM Infomercials", "Ron Popeil, QVC & Late-Night Direct TV", "After Hours", 0xFFAB47BC, RetroChannelKind.YOUTUBE, clips = infomercialsQvcClips))
         add(RetroChannel("retro_bobross", 43, "PAINT", "Bob Ross 24/7", "The Joy of Painting — Happy Little Trees", "Cozy", 0xFF26A69A, RetroChannelKind.YOUTUBE, clips = bobRossClips))
         add(RetroChannel("retro_ch_44_can90", 44, "CAN90", "The CANADA Channel", "80s/90s Canadian TV, House Hippo, Don't Put It in Your Mouth, CBC/CTV Ads & Red Green", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = canada90sChannelClips + heritageMinutesClips))
-        add(RetroChannel("retro_muppets", 45, "MUPP", "The Muppet Channel", "Muppet Family Christmas, Emmet Otter & Classic Muppet Show", "Holiday", 0xFF43A047, RetroChannelKind.YOUTUBE, isHoliday = true, clips = muppetsClips))
+        add(RetroChannel("retro_muppets", 45, "MUPP", "The Muppet Channel", "Muppet Family Christmas, Emmet Otter & Classic Muppet Show", "Holiday", 0xFF43A047, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasMuppetsClips + muppetsClips.take(4)))
         add(RetroChannel("retro_ytv", 46, "YTV", "YTV Classic Canada", "The Zone w/ PJ Phil & Snit, Uh Oh!, ReBoot & Video Top 10", "Canada 90s", 0xFF00C853, RetroChannelKind.YOUTUBE, clips = ytvCanadaClips))
-        add(RetroChannel("retro_90s_toons", 47, "TOON9", "Classic 90s Cartoons", "DuckTales, Teddy Ruxpin, Rescue Rangers, TaleSpin & Care Bears", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = classic90sToonsClips + sailorMoonBonusClips))
+        add(RetroChannel("retro_90s_toons", 47, "TOON9", "Classic 90s Cartoons", "Animaniacs, Pinky & the Brain, DuckTales, Rescue Rangers & 90s Animation", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.toon9WarnerExpansionClips + classic90sToonsClips))
         add(RetroChannel("retro_heritage", 48, "CANAD", "Heritage Minutes 24/7", "Canadian Heritage Minutes, Burnt Toast, Basketball & House Hippo", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = heritageMinutesClips))
         add(RetroChannel("retro_ch_49_oprah", 49, "OPRAH", "The Oprah Channel (90s)", "Classic 1990s The Oprah Winfrey Show • Full Episodes", "Talk TV", 0xFFAB47BC, RetroChannelKind.YOUTUBE, clips = oprah90sClips))
         // Queer & Men's Pride Block (CH 50–53)
@@ -1429,14 +1461,17 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_ch_67_er", 67, "ER-TV", "ER 24/7", "24/7 Classic 90s ER Medical Drama • County General Full Episodes", "Drama", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = erTvClips))
         add(RetroChannel("retro_gilligans_island", 70, "GILLN", "Gilligan's Island", "A Three-Hour Tour • Gilligan, The Skipper, Ginger & Mary Ann", "Classic TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = gilligansIslandClips))
         add(RetroChannel("retro_i_dream_jeannie", 72, "JEANN", "I Dream of Jeannie", "Barbara Eden & Larry Hagman • Full Episodes & Classic Magic", "Classic TV", 0xFFEC407A, RetroChannelKind.YOUTUBE, clips = iDreamOfJeannieClips))
-        add(RetroChannel("retro_toons", 87, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
+        add(RetroChannel("retro_toons", 87, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Holiday Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + xmasSaturdayCartoonsClips))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 
     /**
-     * Year-Round Classic 90s Dial (Jan 6 – Nov 14):
-     * Automatically rotates out the seasonal Christmas block on Jan 6 while preserving the
-     * Retro Christmas Vault on CH 25 for off-season nostalgia.
+     * Year-Round Classic 2027 Dial (Post-Christmas Network Rebuild):
+     * Restores CH 24–36 Classic Dial with TIMEWARP on CH 25, AFTERSCHOOL '97 on CH 32,
+     * expanded Warner/90s TOON9 on CH 33, de-seasonalized MUPP on CH 31, and introduces
+     * BACKLOT (38), MIDNIGHT SOCIETY (39), THE MALL (40), SICK DAY (42), SITCOMVERSE (43),
+     * HINDSIGHT AFTER HOURS (45), VIDEO RENTAL (46), BLOOP! (47), NFB VAULT (48),
+     * CHANNEL ZERO (93), and THE OTHER CHANNEL (94). Zero Christmas programming on default dial.
      */
     private fun buildClassicDial(): List<RetroChannel> = buildList {
         addAll(fakeUtilityChannelsTop())
@@ -1451,27 +1486,38 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_action", 16, "ACTN", "80s/90s Action TV", "Syndicated Action Adventures & Retro Promos", "Action", 0xFFFF5722, RetroChannelKind.YOUTUBE, clips = actionAdventureClips))
         add(RetroChannel("retro_ch_17_dinos", 17, "DINOS", "The Dinosaurs Channel", "24/7 Dinosaurs (1991–1994) • Not the Mama! Full Episodes", "Sitcoms", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = dinosaurs90sClips))
         add(RetroChannel("retro_star_trek", 18, "TREK", "Star Trek 24/7 (Live)", "24/7 Full Episodes • Pluto TV Star Trek (TNG & Classics)", "Sci-Fi", 0xFF42A5F5, RetroChannelKind.HLS_LIVE, clips = starTrekTngPlutoClips))
-        add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles & Bumps", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips + sailorMoonBonusClips))
+        add(RetroChannel("retro_toonami", 19, "TOONM", "Toonami & 90s Anime", "Classic Toonami Broadcast Cycles, Bumps & Original Sailor Moon", "Anime", 0xFF00B0FF, RetroChannelKind.YOUTUBE, clips = animeToonamiClips + sailorMoonBonusClips))
         add(RetroChannel("retro_ch_20_finance", 20, "MONEY", "Mickey Money Financial Live", "Holistic Markets, Crypto, BoC Rates, Inflation & Portfolio w/ Mickey Money", "Finance", 0xFF00E676, RetroChannelKind.FINANCE_90S))
         add(RetroChannel("retro_docs", 21, "SPACE", "Discovery & NASA 90s", "Classic Science, Nature & Space Shuttle TV", "Docs", 0xFF00897B, RetroChannelKind.YOUTUBE, clips = discoverySpaceClips))
         add(RetroChannel("retro_ch_22_fav90", 22, "FAV90", "90s Favs Channel", "Saved by the Bell, Blossom, Boy Meets World, Breaker High & Ocean Girl", "Sitcoms", 0xFF00BCD4, RetroChannelKind.YOUTUBE, clips = favs90sClips))
         add(RetroChannel("retro_game_shows", 23, "GAME", "Classic Game Shows", "Wheel of Fortune & Price Is Right (80s/90s)", "Game Shows", 0xFFFFC107, RetroChannelKind.YOUTUBE, clips = gameShowsClips))
+        // Restored Classic Dial Core (CH 24–36)
         add(RetroChannel("retro_best_90s_sitcoms", 24, "SIT90", "Best 90s Sitcoms", "Seinfeld, Fresh Prince, Frasier, 3rd Rock, Home Improvement & Golden Girls", "Sitcoms", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = best90sSitcomsClips))
-        add(RetroChannel("retro_xmas_specials", 25, "XMAS", "Retro Christmas Vault", "Off-Season Holiday Specials, Movies & Yule Log", "Holiday", 0xFFD32F2F, RetroChannelKind.YOUTUBE, isHoliday = true, clips = xmasSpecialsClips + xmasMoviesClips.take(4) + xmasYuleLogClips.take(4)))
+        add(RetroChannel("retro_timewarp", 25, "WARP", "TIMEWARP", "Cable from another year • 1990–2005 Simulated Archive Broadcast", "Time Capsule", 0xFF2979FF, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.timewarpClips, overlayMode = RetroStationOverlayMode.TIMEWARP))
         add(RetroChannel("retro_nostalgia_mix", 26, "MIX90", "90s Nostalgia Roulette", "Total 90s Grab Bag: Windows 95, Blockbuster, MTV, SNL, Talk & Ads", "Nostalgia", 0xFFF4511E, RetroChannelKind.YOUTUBE, clips = nostalgia90sMixClips + scareTacticsBonusClips))
         add(RetroChannel("retro_kids80", 27, "KIDS8", "80s Kids & PBS Retro", "Reading Rainbow & 80s Saturday Morning", "Kids 80s", 0xFF29B6F6, RetroChannelKind.YOUTUBE, clips = kids80sClips))
         add(RetroChannel("retro_info", 28, "SHOP", "3 AM Infomercials", "Ron Popeil, QVC & Late-Night Direct TV", "After Hours", 0xFFAB47BC, RetroChannelKind.YOUTUBE, clips = infomercialsQvcClips))
         add(RetroChannel("retro_bobross", 29, "PAINT", "Bob Ross 24/7", "The Joy of Painting — Happy Little Trees", "Cozy", 0xFF26A69A, RetroChannelKind.YOUTUBE, clips = bobRossClips))
         add(RetroChannel("retro_afterhours", 30, "AFTER", "After Hours Analog", "Late-Night Cozy VHS & Weather Vibes", "After Hours", 0xFF5C6BC0, RetroChannelKind.YOUTUBE, clips = afterHoursClips))
-        add(RetroChannel("retro_muppets", 31, "MUPP", "The Muppet Channel", "Classic Muppet Show, Jim Henson Specials & Holiday Classics", "Classic TV", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = muppetsClips))
-        add(RetroChannel("retro_ytv", 32, "YTV", "YTV Classic Canada", "The Zone w/ PJ Phil & Snit, Uh Oh!, ReBoot & Video Top 10", "Canada 90s", 0xFF00C853, RetroChannelKind.YOUTUBE, clips = ytvCanadaClips))
-        add(RetroChannel("retro_90s_toons", 33, "TOON9", "Classic 90s Cartoons", "DuckTales, Teddy Ruxpin, Rescue Rangers, TaleSpin & Care Bears", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = classic90sToonsClips + sailorMoonBonusClips))
+        add(RetroChannel("retro_muppets", 31, "MUPP", "The Muppet Channel", "Classic Muppet Show, Muppets Tonight & Jim Henson Specials (Year-Round)", "Classic TV", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = muppetsClips))
+        add(RetroChannel("retro_ytv", 32, "AS97", "AFTERSCHOOL '97", "School's out • Animaniacs, Pinky & the Brain, Rugrats, Hey Arnold!, Magic School Bus & YTV", "Kids 90s", 0xFF76FF03, RetroChannelKind.YOUTUBE, clips = (RetroCatalog2027Pools.afterschool97Clips + ytvCanadaClips.filter { it.youtubeId != "-BIExEbeldw" }).distinctBy { it.youtubeId }, overlayMode = RetroStationOverlayMode.AFTERSCHOOL_97))
+        add(RetroChannel("retro_90s_toons", 33, "TOON9", "Classic 90s Cartoons", "Warner Bros Animation, Animaniacs, Pinky & the Brain, DuckTales & 90s Favorites", "Cartoons", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = (RetroCatalog2027Pools.toon9WarnerExpansionClips + classic90sToonsClips).distinctBy { it.youtubeId }, overlayMode = RetroStationOverlayMode.TOON9_WARNER))
         add(RetroChannel("retro_heritage", 34, "CANAD", "Heritage Minutes 24/7", "Canadian Heritage Minutes, Burnt Toast, Basketball & House Hippo", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = heritageMinutesClips))
         add(RetroChannel("retro_ai_tv", 35, "AI-TV", "AI Cinema & Neural TV", "Neural Viz, Wonder Studios Sci-Fi, Corridor AI Anime & Unhinged AI Sitcoms", "AI Broadcast", 0xFF00E5FF, RetroChannelKind.YOUTUBE, clips = aiChannelClips))
         add(RetroChannel("retro_commercials", 36, "VAULT", "90s Commercial Vault", "Pure 1990–1999 TV Commercial Marathons", "Nostalgia", 0xFF43A047, RetroChannelKind.YOUTUBE, clips = commercialsVaultClips))
+        // New 2027 Signature Cable Network Block (CH 37–48)
         add(RetroChannel("retro_ch_37_men24", 37, "MEN24", "24/7 Men (Shirtless & Sexy)", "Diverse Shirtless Men, Swimwear, Resortwear & Underwear Runways 24/7", "Pride / Men", 0xFF38BDF8, RetroChannelKind.YOUTUBE, clips = men24ChannelClips))
+        add(RetroChannel("retro_backlot", 38, "BACK", "BACKLOT", "Behind the television • Cast Interviews, Making-Of Specials & TV Academy Oral History", "TV History", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.backlotClips, overlayMode = RetroStationOverlayMode.BACKLOT))
+        add(RetroChannel("retro_midnight_society", 39, "NIGHT", "MIDNIGHT SOCIETY", "The good kind of scary • Goosebumps (1995), Are You Afraid of the Dark? & Tales from the Cryptkeeper", "Youth Horror", 0xFFFF6D00, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.midnightSocietyClips, overlayMode = RetroStationOverlayMode.MIDNIGHT_SOCIETY))
+        add(RetroChannel("retro_the_mall", 40, "MALL", "THE MALL", "Meet me at the food court • Virtual 1996 Canadian Shopping Mall & Retail Archives", "Virtual Place", 0xFF26A69A, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.theMallClips, overlayMode = RetroStationOverlayMode.THE_MALL))
         add(RetroChannel("retro_ch_41_heart", 41, "HEART", "The HEART Channel", "Mr. Dressup, Mister Rogers, Lamb Chop & Sharon, Lois & Bram", "Kids 90s", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = heartChannelClips))
+        add(RetroChannel("retro_sick_day", 42, "SICK", "SICK DAY", "You stayed home from school • Barker Era Price Is Right, Classic Games & Daytime TV", "Daytime TV", 0xFFFFD54F, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.sickDayClips, overlayMode = RetroStationOverlayMode.SICK_DAY))
+        add(RetroChannel("retro_sitcomverse", 43, "SITCOMV", "SITCOMVERSE", "One theme. Many sitcom worlds. • Daily Themed Sitcom Marathons", "Sitcoms", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.sitcomverseClips, overlayMode = RetroStationOverlayMode.SITCOMVERSE))
         add(RetroChannel("retro_ch_44_can90", 44, "CAN90", "The CANADA Channel", "80s/90s Canadian TV, House Hippo, Don't Put It in Your Mouth, CBC/CTV Ads & Red Green", "Canada 90s", 0xFFD50000, RetroChannelKind.YOUTUBE, clips = canada90sChannelClips + heritageMinutesClips))
+        add(RetroChannel("retro_hindsight_club", 45, "DJH", "HINDSIGHT AFTER HOURS", "Hindsight Club Hour • Mike's 2005–2015 Fredericton Virtual Nightclub TV (Eclipse Music)", "Club TV", 0xFFFF2E97, RetroChannelKind.HINDSIGHT_CLUB))
+        add(RetroChannel("retro_video_rental", 46, "VRENT", "VIDEO RENTAL", "Be kind. Rewind. • 90s VHS Opening Reels, Classic Trailers & Staff Picks", "Movies", 0xFFFFEA00, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.videoRentalClips, overlayMode = RetroStationOverlayMode.VIDEO_RENTAL))
+        add(RetroChannel("retro_bloop", 47, "BLOOP", "BLOOP!", "This wasn't supposed to air • Classic TV Bloopers, Outtakes & Control-Room Fails", "Comedy", 0xFFFF5252, RetroChannelKind.YOUTUBE, clips = RetroCatalog2027Pools.bloopClips, overlayMode = RetroStationOverlayMode.BLOOP))
+        add(RetroChannel("retro_nfb_vault", 48, "NFB", "NFB VAULT", "A Canadian film time capsule • National Film Board Animation, Vignettes & Documentaries", "Canada Film", 0xFF2E7D32, RetroChannelKind.YOUTUBE, clips = (RetroCatalog2027Pools.nfbVaultClips + RetroCatalog2027Pools.nfbLgbtqEveningClips).distinctBy { it.youtubeId }, overlayMode = RetroStationOverlayMode.NFB_VAULT))
         add(RetroChannel("retro_ch_49_oprah", 49, "OPRAH", "The Oprah Channel (90s)", "Classic 1990s The Oprah Winfrey Show • Full Episodes", "Talk TV", 0xFFAB47BC, RetroChannelKind.YOUTUBE, clips = oprah90sClips))
         add(RetroChannel("retro_gay_news", 50, "OUTTV", "Gay News & Queer Culture", "Queer News Tonight, The Advocate, OutTV & LGBTQ+ History", "Pride / Men", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = gayNewsCultureClips))
         add(RetroChannel("retro_ch_51_frasr", 51, "FRASR", "Frasier 24/7", "24/7 Full Episodes • Pluto TV Frasier Live", "Sitcoms", 0xFFFFB300, RetroChannelKind.HLS_LIVE, clips = frasierPlutoClips))
@@ -1480,14 +1526,14 @@ object RetroChannelCatalog {
         // Dedicated 24/7 Full-Episode Star Trek Pluto TV Channels (CH 54–55)
         add(RetroChannel("retro_star_trek_ds9", 54, "DS9", "Star Trek: DS9 24/7", "24/7 Full Episodes • Pluto TV Deep Space Nine Live", "Sci-Fi", 0xFF29B6F6, RetroChannelKind.HLS_LIVE, clips = starTrekDs9PlutoClips))
         add(RetroChannel("retro_star_trek_voy", 55, "VOY", "Star Trek: Voyager 24/7", "24/7 Full Episodes • Pluto TV Voyager Live", "Sci-Fi", 0xFF7E57C2, RetroChannelKind.HLS_LIVE, clips = starTrekVoyPlutoClips))
-        // Curated 90s Classics, Divas, Cult TV & Home Robotics (CH 56–66)
+        // Curated 90s Classics, Divas, Cult TV & Home Robotics (CH 56–67)
         add(RetroChannel("retro_sabrina", 56, "SABRN", "Sabrina the Teenage Witch", "Peak 90s After-School TV • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFAB47BC, RetroChannelKind.HLS_LIVE, clips = sabrinaPlutoClips))
         add(RetroChannel("retro_xfiles", 57, "XFILE", "The X-Files 24/7", "Paranormal & Sci-Fi Full Episodes • The Truth Is Out There", "Sci-Fi", 0xFF00E676, RetroChannelKind.HLS_LIVE, clips = xFilesPlutoClips))
         add(RetroChannel("retro_golden_girls", 58, "GLDEN", "The Golden Girls", "Full Episodes 24/7 • Sophia, Dorothy, Rose & Blanche", "Sitcoms", 0xFFFFCA28, RetroChannelKind.YOUTUBE, clips = goldenGirlsFullClips))
         add(RetroChannel("retro_steve_irwin", 59, "IRWIN", "Steve Irwin Animal Channel", "Crikey! The Crocodile Hunter & Australia Zoo Wildlife", "Nature", 0xFF66BB6A, RetroChannelKind.YOUTUBE, clips = steveIrwinClips))
         add(RetroChannel("retro_murder_she_wrote", 60, "MURDR", "Murder, She Wrote 24/7", "Jessica Fletcher Mysteries • Cabot Cove 24/7 (Pluto Live)", "Mystery", 0xFFFF7043, RetroChannelKind.HLS_LIVE, clips = murderSheWrotePlutoClips))
         add(RetroChannel("retro_mtv_80s", 61, "MTV80", "All 80s Music Videos (MTV)", "1980s MTV Music Videos, Original VJs & Classic 80s Hits 24/7", "Music TV", 0xFFFF1744, RetroChannelKind.YOUTUBE, clips = mtv80sClips))
-        add(RetroChannel("retro_toons", 62, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips + sailorMoonBonusClips))
+        add(RetroChannel("retro_toons", 62, "TOONS", "Saturday Cartoons", "Fox Kids, Cartoon Network & 90s Morning Cartoon Blocks", "Cartoons", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = saturdayCartoonsClips))
         add(RetroChannel("retro_cheers", 63, "CHEER", "Cheers 24/7", "Where Everybody Knows Your Name • 24/7 Full Episodes (Pluto Live)", "Sitcoms", 0xFFFFA726, RetroChannelKind.HLS_LIVE, clips = cheersPlutoClips))
         add(RetroChannel("retro_cher_tv", 64, "CHER", "Cher TV (Living Tribute)", "All Cher, All The Time • Music Videos, Letterman & Sonny & Cher", "Music TV", 0xFFE040FB, RetroChannelKind.YOUTUBE, clips = cherTvClips))
         add(RetroChannel("retro_diva_tv", 65, "DIVAS", "Diva TV • 80s & 90s Hits", "Whitney, Mariah, Céline, Madonna, Tina, Shania, Cyndi & Janet", "Music TV", 0xFFFF4081, RetroChannelKind.YOUTUBE, clips = divaTvClips))
@@ -1496,6 +1542,9 @@ object RetroChannelCatalog {
         add(RetroChannel("retro_gilligans_island", 70, "GILLN", "Gilligan's Island", "A Three-Hour Tour • Gilligan, The Skipper, Ginger & Mary Ann", "Classic TV", 0xFFFFB300, RetroChannelKind.YOUTUBE, clips = gilligansIslandClips))
         add(RetroChannel("retro_i_dream_jeannie", 72, "JEANN", "I Dream of Jeannie", "Barbara Eden & Larry Hagman • Full Episodes & Classic Magic", "Classic TV", 0xFFEC407A, RetroChannelKind.YOUTUBE, clips = iDreamOfJeannieClips))
         add(RetroChannel("retro_mtv", 87, "MTV90", "MTV & VH1 80s/90s", "Original Broadcast Music Video Blocks", "Music TV", 0xFFD81B60, RetroChannelKind.YOUTUBE, clips = mtvMusicClips))
+        // Experimental Autonomous & Comparative Cable Stations (CH 93–94 — verified vacant!)
+        add(RetroChannel("retro_channel_zero", 93, "ZERO", "CHANNEL ZERO", "Tomorrow this channel may be something else • Autonomous Daily Mini-Network", "Experimental", 0xFF38BDF8, RetroChannelKind.YOUTUBE, clips = buildChannelZeroClips(), overlayMode = RetroStationOverlayMode.CHANNEL_ZERO))
+        add(RetroChannel("retro_other_channel", 94, "OTHER", "THE OTHER CHANNEL", "What were you missing? • Era-Inspired Competing TV Comparison Grid", "Experimental", 0xFFF59E0B, RetroChannelKind.YOUTUBE, clips = buildOtherChannelClips(), overlayMode = RetroStationOverlayMode.THE_OTHER_CHANNEL))
         addAll(fakeChannelsBottom())
     }.sortedBy { it.number }
 

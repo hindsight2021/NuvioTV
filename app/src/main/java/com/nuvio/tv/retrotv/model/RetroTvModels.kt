@@ -1,5 +1,7 @@
 package com.nuvio.tv.retrotv.model
 
+import com.nuvio.tv.retrotv.registry.RetroContentType
+
 enum class RetroChannelKind {
     YOUTUBE,
     HLS_LIVE,
@@ -17,11 +19,34 @@ enum class RetroChannelKind {
     ADSB_RADAR,
     PEGGY_AI,
     FITNESS_90S,
+    HINDSIGHT_CLUB,
     HIDDEN_100,
     EASTER_EGG,
     STATIC_SNOW,
     SCRAMBLED,
     VCR_BLUE
+}
+
+/**
+ * Station-specific original animated broadcast identity overlays rendered over live
+ * video playback (bugs, daypart lower-thirds, year markers, mall wayfinding, campfire
+ * host cards, sitcom theme bumpers, and 4-channel comparison grids).
+ */
+enum class RetroStationOverlayMode {
+    NONE,
+    TIMEWARP,
+    AFTERSCHOOL_97,
+    TOON9_WARNER,
+    BACKLOT,
+    MIDNIGHT_SOCIETY,
+    THE_MALL,
+    SICK_DAY,
+    SITCOMVERSE,
+    VIDEO_RENTAL,
+    BLOOP,
+    NFB_VAULT,
+    CHANNEL_ZERO,
+    THE_OTHER_CHANNEL
 }
 
 enum class RetroSeasonMode(val displayName: String) {
@@ -61,7 +86,12 @@ data class RetroClip(
     val title: String,
     val durationSec: Int,
     val yearTag: String = "90s",
-    val streamUrl: String? = null
+    val streamUrl: String? = null,
+    val contentType: RetroContentType = RetroContentType.CLIP,
+    val attribution: String = "",
+    val eraYear: Int? = null,
+    val familySafe: Boolean = true,
+    val themeTags: List<String> = emptyList()
 )
 
 data class RetroChannel(
@@ -75,7 +105,8 @@ data class RetroChannel(
     val kind: RetroChannelKind,
     val isHoliday: Boolean = false,
     val hasScrambledOverlay: Boolean = false,
-    val clips: List<RetroClip> = emptyList()
+    val clips: List<RetroClip> = emptyList(),
+    val overlayMode: RetroStationOverlayMode = RetroStationOverlayMode.NONE
 ) {
     val formattedNumber: String get() = number.toString().padStart(2, '0')
     val isFakeChannel: Boolean get() = kind != RetroChannelKind.YOUTUBE && kind != RetroChannelKind.HLS_LIVE
@@ -94,7 +125,17 @@ data class RetroTvSettings(
     val aspectMode: RetroAspectMode = RetroAspectMode.CRT_4_3,
     val soundEffectsEnabled: Boolean = true,
     val crtHumEnabled: Boolean = false,
-    val seasonMode: RetroSeasonMode = RetroSeasonMode.AUTO,
+    val seasonMode: RetroSeasonMode = RetroSeasonMode.CLASSIC,
     val lastChannelNumber: Int = 4,
-    val retroVolume: Float = 0.85f
+    val retroVolume: Float = 0.85f,
+    val postXmas2027Migrated: Boolean = false,
+    val timewarpYearOverride: Int? = null,
+    val sickDayFamilyMode: Boolean = true,
+    val sitcomverseDiscoveryMode: Boolean = false,
+    val hindsightAutoplayOptIn: Boolean = false,
+    val hindsightLoungeMode: Boolean = false,
+    val hindsightHaLightingOptIn: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val channelZeroIdentityOverride: String? = null,
+    val nfbEveningLgbtqBlockEnabled: Boolean = true
 )

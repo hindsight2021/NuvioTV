@@ -60,9 +60,11 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.retrotv.model.RetroChannel
+import com.nuvio.tv.retrotv.model.RetroStationOverlayMode
 import com.nuvio.tv.retrotv.model.RetroTvSettings
 import com.nuvio.tv.retrotv.model.ScheduledBroadcastSlot
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
+import com.nuvio.tv.retrotv.schedule.RetroScheduleEngine
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -296,8 +298,9 @@ private fun BroadcastInfoBar(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val typeLabel = slot.clip.contentType.name.replace('_', ' ')
                     Text(
-                        text = "ERA: ${slot.clip.yearTag}  •  ${channel.category.uppercase(Locale.US)}",
+                        text = "ERA: ${slot.clip.yearTag}  •  $typeLabel  •  ${channel.category.uppercase(Locale.US)}",
                         style = OsdTextStyle.copy(fontSize = 11.sp, color = PhosphorGreenDim, shadow = null)
                     )
                     val remMin = (slot.remainingMs / 60_000L).coerceAtLeast(1L)
@@ -366,6 +369,7 @@ fun RetroQuickBarOverlay(
     channel: RetroChannel,
     settings: RetroTvSettings,
     isHolidayActive: Boolean,
+    mallZoneOverrideIndex: Int? = null,
     onOpenGuide: () -> Unit,
     onSkipClip: () -> Unit,
     onCycleCrtPreset: () -> Unit,
@@ -374,6 +378,13 @@ fun RetroQuickBarOverlay(
     onToggleSfx: () -> Unit,
     onToggleHum: () -> Unit,
     onRecallLastChannel: () -> Unit,
+    onCycleTimewarpYear: () -> Unit = {},
+    onToggleSickDayFamilyMode: () -> Unit = {},
+    onCycleMallZone: () -> Unit = {},
+    onCycleSitcomverseTheme: () -> Unit = {},
+    onToggleSitcomverseDiscovery: () -> Unit = {},
+    onCycleChannelZeroIdentity: () -> Unit = {},
+    onToggleReducedMotion: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val firstFocus = remember { FocusRequester() }
@@ -428,6 +439,61 @@ fun RetroQuickBarOverlay(
                             onClick = onSkipClip
                         )
                     }
+                }
+                when (channel.overlayMode) {
+                    RetroStationOverlayMode.TIMEWARP -> item {
+                        QuickBarChip(
+                            label = "Year: ${settings.timewarpYearOverride?.toString() ?: "Auto Daily"}",
+                            badge = "WARP",
+                            onClick = onCycleTimewarpYear
+                        )
+                    }
+                    RetroStationOverlayMode.THE_MALL -> item {
+                        val zoneName = mallZoneOverrideIndex?.let {
+                            RetroScheduleEngine.MALL_ZONES.getOrNull(it)?.name
+                        } ?: "Auto Hour"
+                        QuickBarChip(
+                            label = "Store: $zoneName",
+                            badge = "MALL",
+                            onClick = onCycleMallZone
+                        )
+                    }
+                    RetroStationOverlayMode.SICK_DAY -> item {
+                        QuickBarChip(
+                            label = "Family Mode: ${if (settings.sickDayFamilyMode) "ON" else "OFF"}",
+                            badge = "SICK",
+                            onClick = onToggleSickDayFamilyMode
+                        )
+                    }
+                    RetroStationOverlayMode.SITCOMVERSE -> {
+                        item {
+                            QuickBarChip(
+                                label = "Next Theme",
+                                badge = "THEME",
+                                onClick = onCycleSitcomverseTheme
+                            )
+                        }
+                        item {
+                            QuickBarChip(
+                                label = if (settings.sitcomverseDiscoveryMode) "Mode: Discovery" else "Mode: Comfort",
+                                onClick = onToggleSitcomverseDiscovery
+                            )
+                        }
+                    }
+                    RetroStationOverlayMode.CHANNEL_ZERO -> item {
+                        QuickBarChip(
+                            label = "Identity: ${settings.channelZeroIdentityOverride?.removePrefix("cz_") ?: "Daily Auto"}",
+                            badge = "ZERO",
+                            onClick = onCycleChannelZeroIdentity
+                        )
+                    }
+                    else -> Unit
+                }
+                item {
+                    QuickBarChip(
+                        label = "Motion: ${if (settings.reducedMotion) "Reduced" else "Full"}",
+                        onClick = onToggleReducedMotion
+                    )
                 }
                 item {
                     QuickBarChip(

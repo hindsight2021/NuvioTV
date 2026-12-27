@@ -13,8 +13,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.nuvio.tv.R
 import com.nuvio.tv.ambient.playback.AmbientPlayerPool
 import com.nuvio.tv.core.music.EclipseAudioPlayer
+import com.nuvio.tv.core.music.EclipseMusicClient
 import com.nuvio.tv.core.player.TrailerPlayerPool
 import com.nuvio.tv.data.trailer.TrailerPlaybackSource
+import com.nuvio.tv.domain.repository.WatchProgressRepository
+import com.nuvio.tv.retrotv.hindsight.HindsightClubPolicy
+import com.nuvio.tv.retrotv.hindsight.HindsightClubUiState
+import com.nuvio.tv.retrotv.hindsight.HindsightConnectionState
+import com.nuvio.tv.retrotv.hindsight.HindsightPlaylistCandidate
 import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.model.RetroPlayerSlot
@@ -22,7 +28,9 @@ import com.nuvio.tv.retrotv.model.RetroTvSettings
 import com.nuvio.tv.retrotv.model.ScheduledBroadcastSlot
 import com.nuvio.tv.retrotv.playback.RetroTvPlayerPool
 import com.nuvio.tv.retrotv.playback.RetroTvStreamCache
+import com.nuvio.tv.retrotv.registry.RetroSourceRegistry
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
+import com.nuvio.tv.retrotv.schedule.RetroScheduleEngine
 import com.nuvio.tv.retrotv.seeds.RetroChannelCatalog
 import com.nuvio.tv.retrotv.settings.RetroTvSettingsDataStore
 import com.nuvio.tv.retrotv.sound.RetroTvSoundEngine
@@ -117,7 +125,11 @@ data class RetroTvUiState(
     val globalWeatherAlertText: String? = null,
     val globalWeatherAlertIsWarning: Boolean = false,
     val globalWeatherAlertSeverity: com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity =
-        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE
+        com.nuvio.tv.retrotv.weather.RetroWeatherAlertSeverity.NONE,
+    val hindsightState: HindsightClubUiState = HindsightClubUiState(),
+    val watchAffinityCue: String? = null,
+    val mallZoneOverrideIndex: Int? = null,
+    val sitcomThemeOffset: Int = 0
 )
 
 @HiltViewModel
@@ -131,7 +143,9 @@ class RetroTvViewModel @Inject constructor(
     private val extraChannelsRepository: RetroExtraChannelsRepository,
     private val trailerPlayerPool: TrailerPlayerPool,
     private val ambientPlayerPool: AmbientPlayerPool,
-    private val eclipseAudioPlayer: EclipseAudioPlayer
+    private val eclipseAudioPlayer: EclipseAudioPlayer,
+    private val eclipseMusicClient: EclipseMusicClient,
+    private val watchProgressRepository: WatchProgressRepository
 ) : ViewModel() {
 
     private companion object {
@@ -153,10 +167,15 @@ class RetroTvViewModel @Inject constructor(
         const val GLOBAL_ALERT_MAX_AGE_SEC = 120L
     }
 
-    private val initialDial = RetroChannelCatalog.buildDial()
-    private val initialHoliday = BroadcastClockEngine.isHolidaySeason()
+    private val initialDial = RetroChannelCatalog.buildDial(com.nuvio.tv.retrotv.model.RetroSeasonMode.CLASSIC)
+    private val initialHoliday = false
     private val initialFallbackChannel =
         initialDial.firstOrNull { it.number == DEFAULT_CHANNEL_NUMBER } ?: initialDial.first()
+
+    val sourceRegistry: RetroSourceRegistry = RetroSourceRegistry()
+    private var hindsightMonitorJob: Job? = null
+    private var hindsightTelemetryJob: Job? = null
+    private var hindsightOwnsEclipsePlayback: Boolean = false
 
     private val _uiState = MutableStateFlow(
         RetroTvUiState(
@@ -226,6 +245,7 @@ class RetroTvViewModel @Inject constructor(
 
         initJob?.cancel()
         initJob = viewModelScope.launch {
+            runCatching { settingsDataStore.ensurePostXmas2027Migration() }
             val settings = try {
                 settingsDataStore.settings.first()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -245,6 +265,9 @@ class RetroTvViewModel @Inject constructor(
             if (generation != sessionGeneration || !sessionStarted) return@launch
             val isHoliday = BroadcastClockEngine.isHolidayActive(settings.seasonMode)
             val dial = RetroChannelCatalog.buildDial(settings.seasonMode)
+            dial.forEach { sourceRegistry.registerChannelClips(it) }
+            // Quiet read-only household watch-history affinity cue for BACKLOT & SITCOMVERSE
+            val affinityCue = computeReadOnlyWatchAffinityCue()
 
             withContext(Dispatchers.Main) {
                 playerPool.getPlayer(RetroPlayerSlot.SLOT_A)
@@ -275,7 +298,12 @@ class RetroTvViewModel @Inject constructor(
                     isHolidayActive = isHoliday,
                     retroVolume = settings.retroVolume,
                     isRetroMuted = settings.retroVolume <= 0.001f,
-                    playersReady = true
+                    playersReady = true,
+                    watchAffinityCue = affinityCue,
+                    hindsightState = it.hindsightState.copy(
+                        isLoungeMode = settings.hindsightLoungeMode,
+                        haLightsOptIn = settings.hindsightHaLightingOptIn
+                    )
                 )
             }
 
@@ -307,6 +335,7 @@ class RetroTvViewModel @Inject constructor(
         unavailableRetryJob?.cancel()
         unavailableRetryJob = null
         cancelAllJobs()
+        releaseHindsightSessionIfOwned()
         detachActiveListener()
         clearStandbyTracking()
         weatherHostAudio?.stop()
@@ -379,6 +408,9 @@ class RetroTvViewModel @Inject constructor(
 
         soundEngine?.stopAllChannelLoops()
         stopWeatherBroadcast()
+        if (channel.kind != RetroChannelKind.HINDSIGHT_CLUB) {
+            releaseHindsightSessionIfOwned()
+        }
         if (!skipFlipSound) {
             soundEngine?.playChannelFlip()
         }
@@ -1023,6 +1055,7 @@ class RetroTvViewModel @Inject constructor(
                 RetroChannelKind.WEEKLY_EVENTS -> startEventsBroadcast()
                 RetroChannelKind.FINANCE_90S -> startFinanceBroadcast()
                 RetroChannelKind.ROBOT_VACUUM -> startVacuumBroadcast()
+                RetroChannelKind.HINDSIGHT_CLUB -> startHindsightClubMonitor()
                 RetroChannelKind.HIDDEN_100 -> startWarRoomBroadcast()
                 RetroChannelKind.EASTER_EGG -> {
                     if (channel.number == 71 || channel.number == 90) {
@@ -1132,7 +1165,14 @@ class RetroTvViewModel @Inject constructor(
             ?: return null
 
         val deadIds = streamCache.deadIdsSnapshot()
-        val candidateIndices = buildPlayableCandidateIndices(channel.clips, primary.clipIndex, deadIds)
+        val candidateIndices = buildPlayableCandidateIndices(channel.clips, primary.clipIndex, deadIds).let { indices ->
+            if (channel.id == "retro_sick_day" && _uiState.value.settings.sickDayFamilyMode) {
+                val safe = indices.filter { channel.clips[it].familySafe }
+                safe.ifEmpty { indices }
+            } else {
+                indices
+            }
+        }
 
         for (idx in candidateIndices) {
             val clip = channel.clips[idx]
@@ -1269,6 +1309,8 @@ class RetroTvViewModel @Inject constructor(
                     deadYoutubeIds = streamCache.deadIdsSnapshot()
                 )
             }
+            val canonicalId = if (channel.kind == RetroChannelKind.HLS_LIVE) "hls:${slot.clip.youtubeId}" else "yt:${slot.clip.youtubeId}"
+            sourceRegistry.markPlayable(canonicalId)
             return
         }
 
@@ -1276,6 +1318,8 @@ class RetroTvViewModel @Inject constructor(
         if (retryDepth < 3) {
             if (ready == null) {
                 streamCache.markDead(slot.clip.youtubeId)
+                val canonicalId = if (channel.kind == RetroChannelKind.HLS_LIVE) "hls:${slot.clip.youtubeId}" else "yt:${slot.clip.youtubeId}"
+                sourceRegistry.quarantine(canonicalId, "player_timeout_or_error")
             }
             _uiState.update { it.copy(deadYoutubeIds = streamCache.deadIdsSnapshot()) }
             val fallback = resolvePlayableClipForChannel(channel, System.currentTimeMillis())
@@ -1545,8 +1589,413 @@ class RetroTvViewModel @Inject constructor(
         }
     }
 
+    // ---------------------------------------------------------------------
+    // CH 45 | HINDSIGHT AFTER HOURS — Real Eclipse Music Session Control
+    // ---------------------------------------------------------------------
+
+    private fun startHindsightClubMonitor() {
+        hindsightMonitorJob?.cancel()
+        hindsightTelemetryJob?.cancel()
+
+        // Observe live EclipseAudioPlayer telemetry + dual-deck DJ telemetry truthfully
+        hindsightTelemetryJob = viewModelScope.launch {
+            while (isActive) {
+                val dj = eclipseAudioPlayer.djTelemetry.value
+                val audio = eclipseAudioPlayer.telemetry.value
+                val activeTrack = if (dj.isActive) {
+                    if (dj.activeDeck == com.nuvio.tv.core.music.DjDeckId.A) dj.deckA.track else dj.deckB.track
+                } else {
+                    audio.currentTrack
+                }
+                val isPlayingNow = if (dj.isActive) (dj.deckA.isPlaying || dj.deckB.isPlaying) else audio.isPlaying
+                val posMs = if (dj.isActive) {
+                    if (dj.activeDeck == com.nuvio.tv.core.music.DjDeckId.A) dj.deckA.positionMs else dj.deckB.positionMs
+                } else {
+                    audio.positionMs
+                }
+                val durMs = if (dj.isActive) {
+                    if (dj.activeDeck == com.nuvio.tv.core.music.DjDeckId.A) dj.deckA.durationMs else dj.deckB.durationMs
+                } else {
+                    audio.durationMs
+                }
+                val nextTitle = if (dj.isActive) {
+                    dj.nextTrack?.let { "${it.title} — ${it.artist}" }
+                } else {
+                    audio.queue.getOrNull(audio.currentIndex + 1)?.let { "${it.title} — ${it.artist}" }
+                }
+
+                _uiState.update { state ->
+                    val hs = state.hindsightState
+                    val connState = when {
+                        hindsightOwnsEclipsePlayback && isPlayingNow -> HindsightConnectionState.PLAYING_OWNED
+                        !hindsightOwnsEclipsePlayback && isPlayingNow -> HindsightConnectionState.PLAYING_ELSEWHERE
+                        else -> hs.connectionState
+                    }
+                    state.copy(
+                        hindsightState = hs.copy(
+                            connectionState = connState,
+                            sessionOwned = hindsightOwnsEclipsePlayback,
+                            nowPlayingTitle = if (hindsightOwnsEclipsePlayback || isPlayingNow) activeTrack?.title else hs.nowPlayingTitle,
+                            nowPlayingArtist = if (hindsightOwnsEclipsePlayback || isPlayingNow) activeTrack?.artist else hs.nowPlayingArtist,
+                            nowPlayingArtworkUrl = if (hindsightOwnsEclipsePlayback || isPlayingNow) activeTrack?.displayArtUrl()?.takeIf { it.isNotBlank() } else hs.nowPlayingArtworkUrl,
+                            nextUpTitle = nextTitle ?: hs.nextUpTitle,
+                            bpm = if (dj.isActive) dj.masterBpm else activeTrack?.resolvedBpm() ?: hs.bpm,
+                            clubPulse = if (dj.isActive) dj.clubLightPulse else if (isPlayingNow) 0.62f else 0.15f,
+                            positionMs = posMs,
+                            durationMs = durMs,
+                            isPlaying = isPlayingNow
+                        )
+                    )
+                }
+                delay(450L)
+            }
+        }
+
+        // Read-only discovery of Mike's existing Eclipse playlists (never mutates/creates playlists!)
+        hindsightMonitorJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    hindsightState = it.hindsightState.copy(
+                        connectionState = HindsightConnectionState.CHECKING,
+                        statusMessage = "Connecting to Mike's Eclipse Music..."
+                    )
+                )
+            }
+            val health = eclipseMusicClient.health().getOrNull()
+            if (health == null || !health.eclipseAuthenticated) {
+                _uiState.update {
+                    it.copy(
+                        hindsightState = it.hindsightState.copy(
+                            connectionState = HindsightConnectionState.OFFLINE,
+                            statusMessage = "Eclipse Music offline — visual nightclub stage active"
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            val home = eclipseMusicClient.fetchHome().getOrNull()
+            val rawPlaylists = home?.playlists.orEmpty().map { pl ->
+                HindsightPlaylistCandidate(
+                    id = pl.id,
+                    name = pl.name,
+                    description = pl.description,
+                    trackCount = pl.trackCount.coerceAtLeast(pl.tracks.size),
+                    creator = pl.creator
+                )
+            }
+            val mikePlaylists = HindsightClubPolicy.filterMikePlaylists(rawPlaylists)
+            val daypart = RetroScheduleEngine.resolveHindsightDaypart(System.currentTimeMillis())
+            val best = HindsightClubPolicy.selectBestPlaylistForDaypart(
+                playlists = mikePlaylists,
+                preferredGenres = daypart.preferredGenres,
+                daypartId = daypart.id
+            )
+
+            val externalPlaying = !hindsightOwnsEclipsePlayback &&
+                (eclipseAudioPlayer.telemetry.value.isPlaying || eclipseAudioPlayer.djTelemetry.value.isActive)
+
+            _uiState.update { state ->
+                val conn = when {
+                    hindsightOwnsEclipsePlayback -> HindsightConnectionState.PLAYING_OWNED
+                    externalPlaying -> HindsightConnectionState.PLAYING_ELSEWHERE
+                    best == null -> HindsightConnectionState.NO_PLAYLISTS
+                    else -> HindsightConnectionState.READY_IDLE
+                }
+                val msg = when (conn) {
+                    HindsightConnectionState.PLAYING_ELSEWHERE -> "Eclipse active elsewhere — press Enter Club to take over"
+                    HindsightConnectionState.NO_PLAYLISTS -> "Eclipse connected — no saved sets found"
+                    HindsightConnectionState.READY_IDLE -> "Ready: ${best?.name ?: daypart.title} — Press Enter Club"
+                    else -> state.hindsightState.statusMessage
+                }
+                state.copy(
+                    hindsightState = state.hindsightState.copy(
+                        connectionState = conn,
+                        statusMessage = msg,
+                        availablePlaylists = mikePlaylists,
+                        selectedPlaylistId = best?.id,
+                        selectedPlaylistName = best?.name
+                    )
+                )
+            }
+
+            // Respect strict opt-in autoplay policy (never hijacks unrelated external playback)
+            val autoplayOptIn = _uiState.value.settings.hindsightAutoplayOptIn
+            if (best != null && HindsightClubPolicy.canStartPlayback(
+                    isCurrentlyPlayingExternal = externalPlaying,
+                    sessionOwned = hindsightOwnsEclipsePlayback,
+                    explicitUserAction = false,
+                    autoplayOptIn = autoplayOptIn
+                )
+            ) {
+                startHindsightPlaylist(best.id, best.name)
+            }
+        }
+    }
+
+    fun toggleHindsightClubSession() {
+        soundEngine?.playTunerClick()
+        if (hindsightOwnsEclipsePlayback) {
+            releaseHindsightSessionIfOwned()
+            return
+        }
+        val hs = _uiState.value.hindsightState
+        val targetId = hs.selectedPlaylistId ?: hs.availablePlaylists.firstOrNull()?.id
+        val targetName = hs.selectedPlaylistName ?: hs.availablePlaylists.firstOrNull()?.name ?: "Hindsight Set"
+        if (targetId == null) {
+            startHindsightClubMonitor()
+            return
+        }
+        viewModelScope.launch {
+            startHindsightPlaylist(targetId, targetName)
+        }
+    }
+
+    private suspend fun startHindsightPlaylist(playlistId: String, playlistName: String) {
+        _uiState.update {
+            it.copy(
+                hindsightState = it.hindsightState.copy(
+                    statusMessage = "Cueing $playlistName on Eclipse decks..."
+                )
+            )
+        }
+        val detail = eclipseMusicClient.fetchPlaylist(playlistId).getOrNull()
+        val rawTracks = detail?.tracks.orEmpty()
+        if (rawTracks.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    hindsightState = it.hindsightState.copy(
+                        connectionState = HindsightConnectionState.NO_PLAYLISTS,
+                        statusMessage = "Playlist '$playlistName' returned no tracks"
+                    )
+                )
+            }
+            return
+        }
+        val playable = if (rawTracks.any { it.streamUrl.isNotBlank() }) {
+            rawTracks.filter { it.streamUrl.isNotBlank() }
+        } else {
+            eclipseMusicClient.resolveQueue(rawTracks.take(25), includeLyrics = false)
+                .getOrNull()
+                .orEmpty()
+                .filter { it.streamUrl.isNotBlank() }
+        }
+        if (playable.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    hindsightState = it.hindsightState.copy(
+                        connectionState = HindsightConnectionState.OFFLINE,
+                        statusMessage = "Eclipse could not resolve playable tracks right now"
+                    )
+                )
+            }
+            return
+        }
+
+        hindsightOwnsEclipsePlayback = true
+        val daypart = RetroScheduleEngine.resolveHindsightDaypart(System.currentTimeMillis())
+        runCatching {
+            eclipseAudioPlayer.startDjMixSet(
+                tracks = playable,
+                djSessionId = "hindsight_ch45_${daypart.id}",
+                commentary = daypart.subtitle,
+                mood = daypart.title
+            )
+        }.onFailure {
+            eclipseAudioPlayer.playQueue(
+                tracks = playable,
+                startIndex = 0,
+                autoplay = true,
+                source = "hindsight_ch45"
+            )
+        }
+        _uiState.update {
+            it.copy(
+                hindsightState = it.hindsightState.copy(
+                    connectionState = HindsightConnectionState.PLAYING_OWNED,
+                    sessionOwned = true,
+                    selectedPlaylistId = playlistId,
+                    selectedPlaylistName = playlistName,
+                    statusMessage = "LIVE ON THE DECKS • $playlistName",
+                    isPlaying = true
+                )
+            )
+        }
+    }
+
+    fun hindsightTogglePlayPause() {
+        if (!hindsightOwnsEclipsePlayback) return
+        soundEngine?.playTunerClick()
+        viewModelScope.launch {
+            eclipseAudioPlayer.control("toggle_play_pause")
+        }
+    }
+
+    fun hindsightNextTrack() {
+        if (!hindsightOwnsEclipsePlayback) return
+        soundEngine?.playTunerClick()
+        viewModelScope.launch {
+            eclipseAudioPlayer.control("next")
+        }
+    }
+
+    fun hindsightCyclePlaylist() {
+        val list = _uiState.value.hindsightState.availablePlaylists
+        if (list.size <= 1) return
+        soundEngine?.playTunerClick()
+        val currentIdx = list.indexOfFirst { it.id == _uiState.value.hindsightState.selectedPlaylistId }.coerceAtLeast(0)
+        val next = list[(currentIdx + 1) % list.size]
+        _uiState.update {
+            it.copy(
+                hindsightState = it.hindsightState.copy(
+                    selectedPlaylistId = next.id,
+                    selectedPlaylistName = next.name,
+                    statusMessage = "Selected set: ${next.name}"
+                )
+            )
+        }
+        if (hindsightOwnsEclipsePlayback) {
+            viewModelScope.launch { startHindsightPlaylist(next.id, next.name) }
+        }
+    }
+
+    fun toggleHindsightLoungeMode() {
+        soundEngine?.playTunerClick()
+        val next = !_uiState.value.hindsightState.isLoungeMode
+        _uiState.update {
+            it.copy(
+                settings = it.settings.copy(hindsightLoungeMode = next),
+                hindsightState = it.hindsightState.copy(isLoungeMode = next)
+            )
+        }
+        viewModelScope.launch { settingsDataStore.setHindsightLoungeMode(next) }
+    }
+
+    fun toggleHindsightHaLighting() {
+        soundEngine?.playTunerClick()
+        val next = !_uiState.value.hindsightState.haLightsOptIn
+        _uiState.update {
+            it.copy(
+                settings = it.settings.copy(hindsightHaLightingOptIn = next),
+                hindsightState = it.hindsightState.copy(
+                    haLightsOptIn = next,
+                    statusMessage = if (next) "HA Club Lighting opt-in enabled (manual scene sync)" else "HA Club Lighting OFF"
+                )
+            )
+        }
+        viewModelScope.launch { settingsDataStore.setHindsightHaLightingOptIn(next) }
+    }
+
+    private fun releaseHindsightSessionIfOwned() {
+        hindsightMonitorJob?.cancel()
+        hindsightMonitorJob = null
+        hindsightTelemetryJob?.cancel()
+        hindsightTelemetryJob = null
+        if (HindsightClubPolicy.shouldStopOnChannelLeave(hindsightOwnsEclipsePlayback)) {
+            hindsightOwnsEclipsePlayback = false
+            viewModelScope.launch {
+                runCatching { eclipseAudioPlayer.control("stop") }
+            }
+            _uiState.update {
+                it.copy(
+                    hindsightState = it.hindsightState.copy(
+                        sessionOwned = false,
+                        isPlaying = false,
+                        connectionState = HindsightConnectionState.READY_IDLE,
+                        statusMessage = "Left club session — press Enter Club to resume"
+                    )
+                )
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 2027 Per-Station Quick Controls & Read-Only Watch Affinity
+    // ---------------------------------------------------------------------
+
+    private suspend fun computeReadOnlyWatchAffinityCue(): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val recent = watchProgressRepository.allProgress.first().take(30)
+            val favoredShows = listOf(
+                "Friends", "Frasier", "Golden Girls", "Will & Grace",
+                "The Nanny", "The Middle", "Sabrina", "Schitt's Creek", "Roseanne"
+            )
+            val matched = recent.firstNotNullOfOrNull { progress ->
+                val name = progress.name
+                favoredShows.firstOrNull { show -> name.contains(show, ignoreCase = true) }
+            }
+            matched?.let { "Curated for fans of $it" }
+        }.getOrNull()
+    }
+
+    fun cycleTimewarpYear() {
+        soundEngine?.playTunerClick()
+        val current = _uiState.value.settings.timewarpYearOverride
+        val next = when {
+            current == null -> 1992
+            current >= 2005 -> null
+            else -> current + 1
+        }
+        _uiState.update { it.copy(settings = it.settings.copy(timewarpYearOverride = next)) }
+        viewModelScope.launch { settingsDataStore.setTimewarpYearOverride(next) }
+    }
+
+    fun toggleSickDayFamilyMode() {
+        soundEngine?.playTunerClick()
+        val next = !_uiState.value.settings.sickDayFamilyMode
+        _uiState.update { it.copy(settings = it.settings.copy(sickDayFamilyMode = next)) }
+        viewModelScope.launch { settingsDataStore.setSickDayFamilyMode(next) }
+    }
+
+    fun cycleMallZone() {
+        soundEngine?.playTunerClick()
+        val cur = _uiState.value.mallZoneOverrideIndex
+        val next = when {
+            cur == null -> 0
+            cur >= RetroScheduleEngine.MALL_ZONES.lastIndex -> null
+            else -> cur + 1
+        }
+        _uiState.update { it.copy(mallZoneOverrideIndex = next) }
+    }
+
+    fun cycleSitcomverseTheme() {
+        soundEngine?.playTunerClick()
+        _uiState.update { it.copy(sitcomThemeOffset = (it.sitcomThemeOffset + 1) % RetroScheduleEngine.SITCOMVERSE_THEMES.size) }
+    }
+
+    fun toggleSitcomverseDiscoveryMode() {
+        soundEngine?.playTunerClick()
+        val next = !_uiState.value.settings.sitcomverseDiscoveryMode
+        _uiState.update { it.copy(settings = it.settings.copy(sitcomverseDiscoveryMode = next)) }
+        viewModelScope.launch { settingsDataStore.setSitcomverseDiscoveryMode(next) }
+    }
+
+    fun cycleChannelZeroIdentity() {
+        soundEngine?.playTunerClick()
+        val ids = RetroScheduleEngine.CHANNEL_ZERO_IDENTITIES.map { it.id }
+        val cur = _uiState.value.settings.channelZeroIdentityOverride
+        val next = when {
+            cur == null -> ids.first()
+            else -> {
+                val idx = ids.indexOf(cur)
+                if (idx < 0 || idx >= ids.lastIndex) null else ids[idx + 1]
+            }
+        }
+        _uiState.update { it.copy(settings = it.settings.copy(channelZeroIdentityOverride = next)) }
+        viewModelScope.launch { settingsDataStore.setChannelZeroIdentityOverride(next) }
+    }
+
+    fun toggleReducedMotion() {
+        soundEngine?.playTunerClick()
+        val next = !_uiState.value.settings.reducedMotion
+        _uiState.update { it.copy(settings = it.settings.copy(reducedMotion = next)) }
+        viewModelScope.launch { settingsDataStore.setReducedMotion(next) }
+    }
+
     private fun cancelAllJobs() {
         initJob?.cancel()
+        hindsightMonitorJob?.cancel()
+        hindsightTelemetryJob?.cancel()
         knnMetadataJob?.cancel()
         tuneJob?.cancel()
         osdHideJob?.cancel()

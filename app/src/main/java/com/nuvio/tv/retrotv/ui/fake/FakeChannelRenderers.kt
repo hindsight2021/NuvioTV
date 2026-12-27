@@ -59,10 +59,12 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import com.nuvio.tv.retrotv.hindsight.HindsightClubUiState
 import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
 import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
+import com.nuvio.tv.retrotv.ui.stations.HindsightClubChannelView
 import com.nuvio.tv.retrotv.weather.RetroDepartureLoungeShow
 import com.nuvio.tv.retrotv.weather.RetroEclipseTop10Show
 import com.nuvio.tv.retrotv.weather.RetroFinanceSnapshot
@@ -108,6 +110,14 @@ fun FakeChannelView(
     warRoomTelemetry: RetroWarRoomTelemetry? = null,
     warRoomActionMessage: String? = null,
     onExecuteWarRoomAction: (String) -> Unit = {},
+    hindsightState: HindsightClubUiState = HindsightClubUiState(),
+    reducedMotion: Boolean = false,
+    onHindsightEnterOrLeave: () -> Unit = {},
+    onHindsightTogglePlayPause: () -> Unit = {},
+    onHindsightNextTrack: () -> Unit = {},
+    onHindsightCyclePlaylist: () -> Unit = {},
+    onHindsightToggleLounge: () -> Unit = {},
+    onHindsightToggleHaLights: () -> Unit = {},
     shouldGuideHoldFocus: Boolean = true,
     onSelectChannel: (RetroChannel) -> Unit,
     modifier: Modifier = Modifier
@@ -187,6 +197,18 @@ fun FakeChannelView(
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.FITNESS_90S -> Fitness90sChannelView(
+                modifier = Modifier.fillMaxSize()
+            )
+            RetroChannelKind.HINDSIGHT_CLUB -> HindsightClubChannelView(
+                state = hindsightState,
+                reducedMotion = reducedMotion,
+                shouldHoldFocus = shouldGuideHoldFocus,
+                onEnterOrLeaveClub = onHindsightEnterOrLeave,
+                onTogglePlayPause = onHindsightTogglePlayPause,
+                onNextTrack = onHindsightNextTrack,
+                onCyclePlaylist = onHindsightCyclePlaylist,
+                onToggleLoungeMode = onHindsightToggleLounge,
+                onToggleHaLighting = onHindsightToggleHaLights,
                 modifier = Modifier.fillMaxSize()
             )
             RetroChannelKind.HIDDEN_100 -> HiddenChannel100View(

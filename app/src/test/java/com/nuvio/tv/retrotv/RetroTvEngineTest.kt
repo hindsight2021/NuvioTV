@@ -172,7 +172,7 @@ class RetroTvEngineTest {
     }
 
     @Test
-    fun `buildDial in January automatically switches CH 04 to Classic 90s and moves Christmas to CH 25`() {
+    fun `buildDial in January automatically switches to Classic 2027 dial with TIMEWARP on CH 25 and zero Christmas`() {
         val janMs = utcMs(2027, 1, 10)
         val dial = RetroChannelCatalog.buildDial(RetroSeasonMode.AUTO, janMs)
 
@@ -190,8 +190,9 @@ class RetroTvEngineTest {
         assertTrue(dial.none { it.id == "retro_degrassi" || it.id == "retro_horror" })
 
         val ch25 = dial.first { it.number == 25 }
-        assertTrue(ch25.isHoliday)
-        assertTrue(ch25.name.contains("Christmas", ignoreCase = true))
+        assertFalse(ch25.isHoliday)
+        assertEquals("WARP", ch25.callSign)
+        assertEquals("TIMEWARP", ch25.name)
     }
 
     @Test
