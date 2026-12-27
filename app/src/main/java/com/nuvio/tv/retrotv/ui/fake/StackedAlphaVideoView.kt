@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.RawResourceDataSource
@@ -36,6 +37,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val TAG_ALPHA = "StackedAlphaVideo"
 
@@ -86,11 +89,14 @@ private const val FRAGMENT_SHADER = """
 @Composable
 fun StackedAlphaRawVideoView(
     @RawRes rawResId: Int,
+    playbackSpeed: Float = 1.0f,
+    isPlaying: Boolean = true,
     modifier: Modifier = Modifier,
     onFirstFrame: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val latestOnFirstFrame by rememberUpdatedState(onFirstFrame)
+    val lastAppliedSpeedRef = remember { floatArrayOf(1.0f) }
 
     val player = remember(context) {
         ExoPlayer.Builder(context).build().apply {
@@ -123,9 +129,22 @@ fun StackedAlphaRawVideoView(
             val uri = RawResourceDataSource.buildRawResourceUri(rawResId)
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = isPlaying
         }.onFailure {
             Log.w(TAG_ALPHA, "Failed to load raw alpha video $rawResId", it)
+        }
+    }
+
+    LaunchedEffect(player, playbackSpeed, isPlaying) {
+        runCatching {
+            val quantized = ((playbackSpeed.coerceIn(0.65f, 1.30f) * 20f).roundToInt() / 20f)
+            if (abs(quantized - lastAppliedSpeedRef[0]) >= 0.045f) {
+                lastAppliedSpeedRef[0] = quantized
+                player.setPlaybackParameters(PlaybackParameters(quantized))
+            }
+            if (player.playWhenReady != isPlaying) {
+                player.playWhenReady = isPlaying
+            }
         }
     }
 

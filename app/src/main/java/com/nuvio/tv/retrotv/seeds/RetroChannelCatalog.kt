@@ -3,6 +3,7 @@ package com.nuvio.tv.retrotv.seeds
 import com.nuvio.tv.retrotv.model.RetroChannel
 import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.model.RetroClip
+import com.nuvio.tv.retrotv.model.RetroPpvConfig
 import com.nuvio.tv.retrotv.model.RetroSeasonMode
 import com.nuvio.tv.retrotv.model.RetroStationOverlayMode
 import com.nuvio.tv.retrotv.schedule.BroadcastClockEngine
@@ -292,7 +293,7 @@ object RetroChannelCatalog {
         RetroClip("DrHsqpIf2Vw", "Saturday Night Nickelodeon Snick (1997)", 7169, "1997"),
         RetroClip("b3TgR3L4g4Q", "Nickelodeon SNICK Full VHS Program With Commercials And Slime", 4264, "90s")
     )
-    private val commercialsVaultClips = listOf(
+    internal val commercialsVaultClips = listOf(
         RetroClip("PKBwVEJnXKk", "70 Minutes of Decade Defining 1990s TV Commercials Retro Commercials VOL 513", 4456, "90s"),
         RetroClip("OatUMBSDQyo", "75 minutes of late 90s nostalgia - 1990s Commercial Compilation #50", 4526, "90s"),
         RetroClip("YIUcP_paBNY", "An Hour Collection of 1990's Toy and Game TV Commercials", 3598, "1990"),
@@ -1380,9 +1381,70 @@ object RetroChannelCatalog {
         RetroChannel("retro_ch_90_blk90", 90, "BLK90", "90s Blockbuster Movies (Pluto)", "24/7 Retro Action & 90s Blockbuster Movies (Pluto TV Live)", "Movies", 0xFF1565C0, RetroChannelKind.HLS_LIVE, clips = blockbuster90sPlutoClips),
         RetroChannel("retro_ch_91_discv", 91, "DISCV", "Discovery Canada '90s", "How It's Made, Mayday Air Crash Investigation & Daily Planet Canada", "Docs", 0xFF00ACC1, RetroChannelKind.YOUTUBE, clips = discoveryCanada90sClips),
         RetroChannel("retro_ch_92_disney", 92, "DISNY", "Wonderful World of Disney", "Full-Length 90s ABC Sunday Night Disney Movies & Family Features", "Movies", 0xFF2979FF, RetroChannelKind.YOUTUBE, clips = wonderfulWorldOfDisneyClips),
+        // 1995 Fundy Cable Fake Pay-Per-View Adult/Mature Block (CH 95–97)
+        RetroChannel(
+            id = "retro_ch_95_bofx",
+            number = 95,
+            callSign = "BOF-X",
+            name = "BOYS ON FILM • Gay Cinema PPV",
+            tagline = "18+ Award-Winning Queer Indie Short Films & Gay Romance Cinema (Fake PPV)",
+            category = "PPV 18+",
+            accentHex = 0xFFFF2E97,
+            kind = RetroChannelKind.YOUTUBE,
+            clips = RetroPpvAndPlutoPools.boysOnFilmPpvClips,
+            ppvConfig = RetroPpvConfig(
+                priceLabel = "\$4.99 / NIGHT",
+                ratingLabel = "18+ ADULT",
+                eventTitle = "BOYS ON FILM • QUEER CINEMA PAY-PER-VIEW",
+                disclaimerLine = "ADULT CONTENT NOTICE (18+): Mature LGBTQ+ indie films, romance & festival shorts. By selecting ORDER NOW you confirm you are 18+ and authorize this parody 1995 cable-box descrambler (\$0.00 real charge)."
+            )
+        ),
+        RetroChannel(
+            id = "retro_ch_96_ppv_comedy",
+            number = 96,
+            callSign = "PPV-1",
+            name = "90s UNCUT COMEDY PPV",
+            tagline = "18+ Uncensored 1990s HBO & Showtime Stand-Up Specials (Fake PPV)",
+            category = "PPV 18+",
+            accentHex = 0xFFFFB300,
+            kind = RetroChannelKind.YOUTUBE,
+            clips = RetroPpvAndPlutoPools.comedyUncutPpvClips,
+            ppvConfig = RetroPpvConfig(
+                priceLabel = "\$3.99 / EVENT",
+                ratingLabel = "18+ UNCUT",
+                eventTitle = "90s LATE-NIGHT UNCUT COMEDY SPECIALS",
+                disclaimerLine = "MATURE AUDIENCE NOTICE (18+): Unedited 1990s stand-up comedy specials with explicit language & adult humor. Ordering descrambles this channel for the current session (\$0.00 real charge)."
+            )
+        ),
+        RetroChannel(
+            id = "retro_ch_97_ppv_afterdark",
+            number = 97,
+            callSign = "PPV-2",
+            name = "AFTER DARK ADULT CINEMA PPV",
+            tagline = "18+ Late-Night Indie Dramas, Queer Cinema & 90s Neo-Noir Thrillers (Fake PPV)",
+            category = "PPV 18+",
+            accentHex = 0xFFD500F9,
+            kind = RetroChannelKind.YOUTUBE,
+            clips = RetroPpvAndPlutoPools.afterDarkCinemaPpvClips,
+            ppvConfig = RetroPpvConfig(
+                priceLabel = "\$4.99 / NIGHT",
+                ratingLabel = "18+ ADULT",
+                eventTitle = "AFTER DARK • LATE-NIGHT ADULT CINEMA PPV",
+                disclaimerLine = "ADULT CONTENT NOTICE (18+): Mature late-night indie dramas, queer cinema & R-rated 90s neo-noir thrillers. Ordering authorizes parody cable-box descrambling for this session (\$0.00 real charge)."
+            )
+        ),
         RetroChannel("retro_ch_98_vcr", 98, "VCR 1", "VIDEO 1 Input", "No Tape Inserted • SP 0:00:00", "Utility", 0xFF1565C0, RetroChannelKind.VCR_BLUE),
         RetroChannel("retro_ch_99_beau", 99, "BEAU", "Beau TV (Beauregard)", "Squirrels, Birds, Nature & Boston Terrier Friends — Made for Beauregard!", "Pets", 0xFFFFAB00, RetroChannelKind.YOUTUBE, clips = beauTvClips),
-        RetroChannel("retro_ch_100_secret", 100, "???", "CH 100: Kingsclear Underground", "UNAUTHORIZED PIRATE SIGNAL • GTA-Level Parody & Secret Easter Eggs", "Hidden", 0xFFFF00FF, RetroChannelKind.HIDDEN_100)
+        RetroChannel("retro_ch_100_secret", 100, "???", "CH 100: Kingsclear Underground", "UNAUTHORIZED PIRATE SIGNAL • GTA-Level Parody & Secret Easter Eggs", "Hidden", 0xFFFF00FF, RetroChannelKind.HIDDEN_100),
+        // Digital Cable Tier — Verified Live Pluto TV Channels (CH 101–108)
+        RetroChannel("retro_ch_101_brit", 101, "BRIT", "British Comedy 24/7", "24/7 Classic British Sitcoms & Comedy (Pluto TV Live)", "Comedy", 0xFF3B82F6, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoBritishComedyClips),
+        RetroChannel("retro_ch_102_sitcm", 102, "SITCM", "More 90s/00s Comedy", "24/7 Classic Sitcoms & Laughs (Pluto TV Live)", "Sitcoms", 0xFFF59E0B, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoMoreComedyClips),
+        RetroChannel("retro_ch_103_lucy", 103, "LUCY", "I Love Lucy 24/7", "24/7 Lucille Ball & Desi Arnaz Classic Episodes (Pluto TV Live)", "Classic TV", 0xFFEC4899, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoILoveLucyClips),
+        RetroChannel("retro_ch_104_vrty", 104, "VRTY", "Classic TV Variety", "24/7 Golden-Age Variety & Comedy Hours (Pluto TV Live)", "Classic TV", 0xFFA855F7, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoClassicVarietyClips),
+        RetroChannel("retro_ch_105_scifi", 105, "SCIFI", "Pluto TV Sci-Fi 24/7", "24/7 Retro Sci-Fi Movies & Series (Pluto TV Live)", "Sci-Fi", 0xFF06B6D4, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoSciFiClips),
+        RetroChannel("retro_ch_106_cult", 106, "CULT", "Midnight Cult Films", "24/7 Cult Classics & Grindhouse Cinema (Pluto TV Live)", "Movies", 0xFFEF4444, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoCultFilmsClips),
+        RetroChannel("retro_ch_107_vevo9", 107, "VEVO9", "Vevo '90s Music Videos", "24/7 Non-Stop Official 1990s Music Videos (Pluto TV / Vevo Live)", "Music TV", 0xFF10B981, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoVevo90sClips),
+        RetroChannel("retro_ch_108_vpop", 108, "VPOP", "Vevo Pop & Divas", "24/7 Iconic Pop Hits & Music Videos (Pluto TV / Vevo Live)", "Music TV", 0xFFF43F5E, RetroChannelKind.HLS_LIVE, clips = RetroPpvAndPlutoPools.plutoVevoPopClips)
     )
 
     /**

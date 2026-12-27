@@ -370,6 +370,10 @@ fun RetroQuickBarOverlay(
     settings: RetroTvSettings,
     isHolidayActive: Boolean,
     mallZoneOverrideIndex: Int? = null,
+    isActiveChannelPluto: Boolean = false,
+    isShowingPlutoCommercialBreak: Boolean = false,
+    onTogglePluto90sCommercials: () -> Unit = {},
+    onExitPlutoCommercialBreak: () -> Unit = {},
     onOpenGuide: () -> Unit,
     onSkipClip: () -> Unit,
     onCycleCrtPreset: () -> Unit,
@@ -437,6 +441,24 @@ fun RetroQuickBarOverlay(
                         QuickBarChip(
                             label = "Next Program",
                             onClick = onSkipClip
+                        )
+                    }
+                }
+                if (isActiveChannelPluto) {
+                    if (isShowingPlutoCommercialBreak) {
+                        item {
+                            QuickBarChip(
+                                label = "Return to Show",
+                                badge = "LIVE",
+                                onClick = onExitPlutoCommercialBreak
+                            )
+                        }
+                    }
+                    item {
+                        QuickBarChip(
+                            label = "90s Ad Breaks: ${if (settings.pluto90sCommercialsEnabled) "ON" else "OFF"}",
+                            badge = "PLUTO",
+                            onClick = onTogglePluto90sCommercials
                         )
                     }
                 }
@@ -748,15 +770,36 @@ fun RetroGuideSlideOverlay(
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = ch.name,
-                                    color = Color.White,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = ch.name,
+                                        color = Color.White,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (ch.isPpvChannel) {
+                                        Box(
+                                            modifier = Modifier
+                                                .background(Color(0xFFD50000), RoundedCornerShape(3.dp))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "PPV 18+",
+                                                color = Color.White,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 9.sp
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = slot?.clip?.title ?: ch.tagline,
                                     color = Color(0xFFBFD7FF),

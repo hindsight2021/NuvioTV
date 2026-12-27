@@ -16,6 +16,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +53,7 @@ import com.nuvio.tv.retrotv.ui.crt.CrtStaticSnowOverlay
 import com.nuvio.tv.retrotv.ui.crt.CrtTvFrame
 import com.nuvio.tv.retrotv.ui.crt.PartialDescramblerOverlay
 import com.nuvio.tv.retrotv.ui.fake.FakeChannelView
+import com.nuvio.tv.retrotv.ui.overlay.RetroFakePpvGateOverlay
 import com.nuvio.tv.retrotv.ui.overlay.RetroGuideSlideOverlay
 import com.nuvio.tv.retrotv.ui.overlay.RetroPhosphorOsd
 import com.nuvio.tv.retrotv.ui.overlay.RetroQuickBarOverlay
@@ -153,10 +156,11 @@ fun RetroTvScreen(
     }
 
     // Reclaim focus whenever overlays close
-    LaunchedEffect(uiState.showQuickBar, uiState.showGuideOverlay, uiState.activeChannel.kind) {
+    LaunchedEffect(uiState.showQuickBar, uiState.showGuideOverlay, uiState.activeChannel.kind, uiState.isActiveChannelPpvLocked) {
         if (!uiState.showQuickBar &&
             !uiState.showGuideOverlay &&
             !tvPanelFocused &&
+            !uiState.isActiveChannelPpvLocked &&
             !isSelfFocusedInteractiveChannel(uiState.activeChannel.kind)
         ) {
             runCatching { rootFocusRequester.requestFocus() }
@@ -201,6 +205,7 @@ fun RetroTvScreen(
     }
 
     val overlayOwnsDpad = uiState.showGuideOverlay || uiState.showQuickBar || tvPanelFocused
+    val isPpvGateActive = uiState.isActiveChannelPpvLocked && !overlayOwnsDpad
     val isInteractivePrevueChannel =
         uiState.activeChannel.kind == RetroChannelKind.PREVUE_GUIDE && !overlayOwnsDpad
     val isInteractiveRobotChannel =
@@ -264,12 +269,23 @@ fun RetroTvScreen(
                     }
                 }
 
-                // When an overlay, the physical TV control panel, or an interactive channel is active
-                if (overlayOwnsDpad || isInteractivePrevueChannel || isInteractiveRobotChannel) {
+                // When an overlay, the physical TV control panel, PPV gate, or an interactive channel is active
+                if (overlayOwnsDpad || isPpvGateActive || isInteractivePrevueChannel || isInteractiveRobotChannel) {
                     if (uiState.showGuideOverlay && code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         viewModel.dismissOverlays()
                         focusScreenRoot()
                         return@onPreviewKeyEvent true
+                    }
+                    if (isPpvGateActive) {
+                        if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                            viewModel.flipChannel(+1)
+                            return@onPreviewKeyEvent true
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                            viewModel.flipChannel(-1)
+                            return@onPreviewKeyEvent true
+                        }
+                        return@onPreviewKeyEvent false
                     }
                     if (isInteractivePrevueChannel) {
                         if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -352,21 +368,60 @@ fun RetroTvScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 // Dual-slot TextureView ExoPlayers stay mounted for zero-delay swaps even off fake channels
                 if (uiState.playersReady) {
+                    val visibleVideoSlot = if (uiState.isShowingPlutoCommercialBreak) {
+                        uiState.activeSlot.other()
+                    } else {
+                        uiState.activeSlot
+                    }
                     RetroSlotPlayerView(
                         player = viewModel.playerPool.peekPlayer(RetroPlayerSlot.SLOT_A),
-                        visible = !uiState.activeChannel.isFakeChannel && uiState.activeSlot == RetroPlayerSlot.SLOT_A,
+                        visible = !uiState.activeChannel.isFakeChannel && visibleVideoSlot == RetroPlayerSlot.SLOT_A,
                         aspectMode = uiState.settings.aspectMode
                     )
                     RetroSlotPlayerView(
                         player = viewModel.playerPool.peekPlayer(RetroPlayerSlot.SLOT_B),
-                        visible = !uiState.activeChannel.isFakeChannel && uiState.activeSlot == RetroPlayerSlot.SLOT_B,
+                        visible = !uiState.activeChannel.isFakeChannel && visibleVideoSlot == RetroPlayerSlot.SLOT_B,
                         aspectMode = uiState.settings.aspectMode
                     )
                 }
 
-                // Mostly-decoded 90s cable-box descrambler overlay for Skinemax (CH 37)
-                if (!uiState.activeChannel.isFakeChannel && uiState.activeChannel.hasScrambledOverlay) {
+                // Pluto TV 90s Commercial Break Interceptor status badge
+                if (uiState.isShowingPlutoCommercialBreak && !uiState.activeChannel.isFakeChannel) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 18.dp, end = 22.dp)
+                            .background(Color(0xD608121E), RoundedCornerShape(4.dp))
+                            .border(1.5.dp, Color(0xFF39FF14), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "90s AD BREAK • PLUTO LIVE STANDING BY",
+                            color = Color(0xFF39FF14),
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                            fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)
+                        )
+                    }
+                }
+
+                // Mostly-decoded 90s cable-box descrambler overlay for Skinemax or locked Fake PPV channels
+                if (!uiState.activeChannel.isFakeChannel &&
+                    (uiState.activeChannel.hasScrambledOverlay || uiState.isActiveChannelPpvLocked)
+                ) {
                     PartialDescramblerOverlay(modifier = Modifier.fillMaxSize())
+                }
+
+                // 1995 Fundy Cable Fake PPV Order & 18+ Adult Content Disclaimer Gate (CH 95–97)
+                val activePpv = uiState.activeChannel.ppvConfig
+                if (!uiState.activeChannel.isFakeChannel && activePpv != null && uiState.isActiveChannelPpvLocked) {
+                    RetroFakePpvGateOverlay(
+                        channel = uiState.activeChannel,
+                        ppv = activePpv,
+                        onOrderAndDescramble = { viewModel.unlockActivePpvChannel() },
+                        onCancelNextChannel = { viewModel.flipChannel(+1) },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
 
                 // 2027 Station-Specific Original Broadcast Identity Overlays (TIMEWARP, AS97, BACKLOT,
@@ -511,6 +566,10 @@ fun RetroTvScreen(
             settings = uiState.settings,
             isHolidayActive = uiState.isHolidayActive,
             mallZoneOverrideIndex = uiState.mallZoneOverrideIndex,
+            isActiveChannelPluto = uiState.isActiveChannelPluto,
+            isShowingPlutoCommercialBreak = uiState.isShowingPlutoCommercialBreak,
+            onTogglePluto90sCommercials = { viewModel.togglePluto90sCommercials() },
+            onExitPlutoCommercialBreak = { viewModel.exitPlutoCommercialBreakNow() },
             onOpenGuide = { viewModel.toggleGuideOverlay() },
             onSkipClip = { viewModel.skipCurrentClip() },
             onCycleCrtPreset = { viewModel.cycleCrtPreset() },

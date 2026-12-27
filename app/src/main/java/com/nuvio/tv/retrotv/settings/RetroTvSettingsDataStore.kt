@@ -63,7 +63,8 @@ class RetroTvSettingsDataStore @Inject constructor(
             hindsightHaLightingOptIn = prefs[KEY_HINDSIGHT_HA_LIGHTING] ?: defaults.hindsightHaLightingOptIn,
             reducedMotion = prefs[KEY_REDUCED_MOTION] ?: defaults.reducedMotion,
             channelZeroIdentityOverride = prefs[KEY_CHANNEL_ZERO_OVERRIDE]?.takeIf { it.isNotBlank() },
-            nfbEveningLgbtqBlockEnabled = prefs[KEY_NFB_EVENING_LGBTQ] ?: defaults.nfbEveningLgbtqBlockEnabled
+            nfbEveningLgbtqBlockEnabled = prefs[KEY_NFB_EVENING_LGBTQ] ?: defaults.nfbEveningLgbtqBlockEnabled,
+            pluto90sCommercialsEnabled = prefs[KEY_PLUTO_90S_COMMERCIALS] ?: defaults.pluto90sCommercialsEnabled
         )
     }
 
@@ -156,6 +157,10 @@ class RetroTvSettingsDataStore @Inject constructor(
         dataStore.edit { it[KEY_NFB_EVENING_LGBTQ] = enabled }
     }
 
+    suspend fun setPluto90sCommercialsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_PLUTO_90S_COMMERCIALS] = enabled }
+    }
+
     private companion object {
         val KEY_CRT_PRESET = stringPreferencesKey("crt_preset")
         val KEY_ASPECT_MODE = stringPreferencesKey("aspect_mode")
@@ -174,5 +179,6 @@ class RetroTvSettingsDataStore @Inject constructor(
         val KEY_REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val KEY_CHANNEL_ZERO_OVERRIDE = stringPreferencesKey("channel_zero_identity_override")
         val KEY_NFB_EVENING_LGBTQ = booleanPreferencesKey("nfb_evening_lgbtq_block")
+        val KEY_PLUTO_90S_COMMERCIALS = booleanPreferencesKey("pluto_90s_commercials_enabled")
     }
 }

@@ -90,7 +90,13 @@ class RetroTv2027RebuildTest {
         assertEquals("DISNY", dial.first { it.number == 92 }.callSign)
         assertEquals("VCR 1", dial.first { it.number == 98 }.callSign)
         assertEquals("BEAU", dial.first { it.number == 99 }.callSign)
-        assertEquals(100, dial.last().number)
+        assertEquals(RetroChannelKind.HIDDEN_100, dial.first { it.number == 100 }.kind)
+        assertEquals(108, dial.last().number)
+        assertEquals("BOF-X", dial.first { it.number == 95 }.callSign)
+        assertEquals("PPV-1", dial.first { it.number == 96 }.callSign)
+        assertEquals("PPV-2", dial.first { it.number == 97 }.callSign)
+        assertEquals("BRIT", dial.first { it.number == 101 }.callSign)
+        assertEquals("VPOP", dial.first { it.number == 108 }.callSign)
     }
 
     @Test

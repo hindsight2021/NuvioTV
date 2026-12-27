@@ -94,6 +94,13 @@ data class RetroClip(
     val themeTags: List<String> = emptyList()
 )
 
+data class RetroPpvConfig(
+    val priceLabel: String,
+    val ratingLabel: String,
+    val eventTitle: String,
+    val disclaimerLine: String
+)
+
 data class RetroChannel(
     val id: String,
     val number: Int,
@@ -106,10 +113,12 @@ data class RetroChannel(
     val isHoliday: Boolean = false,
     val hasScrambledOverlay: Boolean = false,
     val clips: List<RetroClip> = emptyList(),
-    val overlayMode: RetroStationOverlayMode = RetroStationOverlayMode.NONE
+    val overlayMode: RetroStationOverlayMode = RetroStationOverlayMode.NONE,
+    val ppvConfig: RetroPpvConfig? = null
 ) {
     val formattedNumber: String get() = number.toString().padStart(2, '0')
     val isFakeChannel: Boolean get() = kind != RetroChannelKind.YOUTUBE && kind != RetroChannelKind.HLS_LIVE
+    val isPpvChannel: Boolean get() = ppvConfig != null
 }
 
 data class ScheduledBroadcastSlot(
@@ -137,5 +146,6 @@ data class RetroTvSettings(
     val hindsightHaLightingOptIn: Boolean = false,
     val reducedMotion: Boolean = false,
     val channelZeroIdentityOverride: String? = null,
-    val nfbEveningLgbtqBlockEnabled: Boolean = true
+    val nfbEveningLgbtqBlockEnabled: Boolean = true,
+    val pluto90sCommercialsEnabled: Boolean = true
 )

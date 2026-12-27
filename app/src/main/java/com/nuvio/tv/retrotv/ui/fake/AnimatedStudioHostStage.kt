@@ -16,10 +16,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -30,12 +32,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.RawResourceDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import com.nuvio.tv.R
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 enum class StudioHostId {
     GRAHAM,
@@ -126,6 +131,8 @@ private fun applyCenterCropTransform(tv: TextureView, videoWidth: Int, videoHeig
 @Composable
 private fun LoopingRawHostVideo(
     @RawRes rawResId: Int,
+    playbackSpeed: Float = 1.0f,
+    isPlaying: Boolean = true,
     modifier: Modifier = Modifier,
     onFirstFrame: () -> Unit = {}
 ) {
@@ -133,6 +140,7 @@ private fun LoopingRawHostVideo(
     val latestFirstFrame by rememberUpdatedState(onFirstFrame)
     val textureViewRef = remember { arrayOfNulls<TextureView>(1) }
     val videoSizeRef = remember { intArrayOf(1280, 720) }
+    val lastAppliedSpeedRef = remember { floatArrayOf(1.0f) }
 
     val player = remember(context) {
         ExoPlayer.Builder(context).build().apply {
@@ -170,7 +178,21 @@ private fun LoopingRawHostVideo(
             val uri = RawResourceDataSource.buildRawResourceUri(rawResId)
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = isPlaying
+        }
+    }
+
+    // Apply quantized dynamic articulation speed + pause-on-silence smoothly without thrashing decoder
+    LaunchedEffect(player, playbackSpeed, isPlaying) {
+        runCatching {
+            val quantized = ((playbackSpeed.coerceIn(0.65f, 1.30f) * 20f).roundToInt() / 20f)
+            if (abs(quantized - lastAppliedSpeedRef[0]) >= 0.045f) {
+                lastAppliedSpeedRef[0] = quantized
+                player.setPlaybackParameters(PlaybackParameters(quantized))
+            }
+            if (player.playWhenReady != isPlaying) {
+                player.playWhenReady = isPlaying
+            }
         }
     }
 
@@ -198,10 +220,90 @@ private fun LoopingRawHostVideo(
 }
 
 /**
- * V155 Broadcast Studio Host Video Stage — 100% ROCK-STEADY LOCKED-OFF TRIPOD CAMERA (ZERO SHAKE!).
- * Plays real 3D LivePortrait neural-animated 24fps H.264 video performances bundled in res/raw,
- * smoothly cross-fading between active charismatic speaking and poised listening/idle loops,
- * with the matching studio poster underneath for instant 0ms channel zapping.
+ * Shared 60fps frame-locked lip-sync mouth state driver synced to MediaPlayer audio ms
+ * with sub-frame nanosecond extrapolation.
+ */
+@Composable
+private fun rememberLiveLipSyncFrame(
+    key: Any,
+    isActivelySpeaking: Boolean,
+    audioPositionMs: Long?,
+    getAudioPositionMs: (() -> Long?)?,
+    lipSyncFrames: String,
+    lipSyncFps: Int,
+    lipSyncChoreo: String,
+    enableV2Engine: Boolean
+): LipSyncMouthFrame {
+    val latestSpeaking by rememberUpdatedState(isActivelySpeaking)
+    val latestDirectPos by rememberUpdatedState(audioPositionMs)
+    val latestGetPos by rememberUpdatedState(getAudioPositionMs)
+    val latestFrames by rememberUpdatedState(lipSyncFrames)
+    val latestFps by rememberUpdatedState(lipSyncFps)
+    val latestChoreo by rememberUpdatedState(lipSyncChoreo)
+    val latestV2 by rememberUpdatedState(enableV2Engine)
+
+    val engine = remember(key) { LipSyncMouthEngine() }
+    var mouthFrame by remember(key) {
+        mutableStateOf(
+            LipSyncMouthFrame(
+                speakBlend = 0f,
+                articulationSpeed = 1.0f,
+                pauseSpeakingVideo = true,
+                isSilencePause = true,
+                vocalEnergy = 0f,
+                emphasisNodPx = 0f,
+                choreo = 'N'
+            )
+        )
+    }
+
+    LaunchedEffect(key) {
+        engine.reset()
+        val startNs = System.nanoTime()
+        var prevNs = startNs
+        var lastRealPosMs = -1L
+        var lastRealSampleNs = startNs
+        while (true) {
+            withFrameNanos { nowNs ->
+                val dtSec = ((nowNs - prevNs) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
+                prevNs = nowNs
+                val animTimeSec = (nowNs - startNs) / 1_000_000_000f
+
+                val queriedPos = latestGetPos?.invoke() ?: latestDirectPos
+                val interpolatedPosMs = if (queriedPos != null && queriedPos >= 0L) {
+                    if (queriedPos != lastRealPosMs) {
+                        lastRealPosMs = queriedPos
+                        lastRealSampleNs = nowNs
+                    }
+                    val extraMs = ((nowNs - lastRealSampleNs) / 1_000_000L).coerceIn(0L, 120L)
+                    queriedPos + extraMs
+                } else {
+                    null
+                }
+
+                mouthFrame = engine.step(
+                    isActivelySpeaking = latestSpeaking,
+                    lipSyncFrames = if (latestV2) latestFrames else "",
+                    lipSyncFps = latestFps,
+                    lipSyncChoreo = if (latestV2) latestChoreo else "",
+                    audioPositionMs = interpolatedPosMs,
+                    animTimeSec = animTimeSec,
+                    dtSec = dtSec
+                )
+            }
+        }
+    }
+
+    return mouthFrame
+}
+
+/**
+ * V167 Broadcast Studio Host Video Stage — Locked-Off Tripod Camera + Real Speech-Synced Mouth Realism.
+ *
+ * Plays real 3D LivePortrait neural-animated 24fps H.264 idle & speaking performances bundled in
+ * res/raw, now driven by [LipSyncMouthEngine] locked to the live TTS narration timestamp and
+ * 20 FPS `lipSyncFrames` envelope: lips close naturally on breaths/pauses/jingles, open crisply on
+ * syllable onset, and articulate at dynamic vocal cadence with subtle emphasis micro-kinematics.
  */
 @Composable
 fun AnimatedStudioHostStage(
@@ -222,43 +324,63 @@ fun AnimatedStudioHostStage(
     var idleReady by remember(host) { mutableStateOf(false) }
     var speakReady by remember(host) { mutableStateOf(false) }
 
+    val mouthFrame = rememberLiveLipSyncFrame(
+        key = host,
+        isActivelySpeaking = isActivelySpeaking,
+        audioPositionMs = audioPositionMs,
+        getAudioPositionMs = getAudioPositionMs,
+        lipSyncFrames = lipSyncFrames,
+        lipSyncFps = lipSyncFps,
+        lipSyncChoreo = lipSyncChoreo,
+        enableV2Engine = enableV2Engine
+    )
+
     val idleAlpha by animateFloatAsState(
         targetValue = if (idleReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 180),
         label = "hostIdleAlpha"
     )
-    val speakAlpha by animateFloatAsState(
-        targetValue = if (isActivelySpeaking && speakReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 240),
-        label = "hostSpeakAlpha"
-    )
+    val effectiveSpeakAlpha = if (speakReady) mouthFrame.speakBlend else 0f
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Instant 0ms studio poster frame underneath — 100% locked camera
-        Image(
-            painter = painterResource(videos.poster),
-            contentDescription = host.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Poised listening / idle 3D neural performance loop
-        LoopingRawHostVideo(
-            rawResId = videos.idleVideo,
-            onFirstFrame = { idleReady = true },
+        // Locked-tripod broadcast studio layer with ultra-subtle vocal emphasis presence
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = idleAlpha }
-        )
+                .graphicsLayer {
+                    translationY = mouthFrame.emphasisNodPx
+                }
+        ) {
+            // Instant 0ms studio poster frame underneath — 100% locked camera
+            Image(
+                painter = painterResource(videos.poster),
+                contentDescription = host.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
 
-        // Active presenting / charismatic speaking 3D neural performance loop
-        LoopingRawHostVideo(
-            rawResId = videos.speakingVideo,
-            onFirstFrame = { speakReady = true },
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = speakAlpha }
-        )
+            // Poised listening / idle 3D neural performance loop (naturally closed lips & blinking)
+            LoopingRawHostVideo(
+                rawResId = videos.idleVideo,
+                playbackSpeed = 1.0f,
+                isPlaying = true,
+                onFirstFrame = { idleReady = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = idleAlpha }
+            )
+
+            // Speech-synced active articulating 3D neural performance loop
+            LoopingRawHostVideo(
+                rawResId = videos.speakingVideo,
+                playbackSpeed = mouthFrame.articulationSpeed,
+                isPlaying = !mouthFrame.pauseSpeakingVideo || !speakReady,
+                onFirstFrame = { speakReady = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = effectiveSpeakAlpha }
+            )
+        }
 
         // Broadcast vignette for lower-third chyron legibility
         Box(
@@ -277,10 +399,9 @@ fun AnimatedStudioHostStage(
 }
 
 /**
- * V155 Real 3D-Animated Transparent Standing Stormy McDaniels at the Full-Screen Weather Wall!
- * Uses Stacked-Alpha H.264 MP4 hardware decoding via OpenGL ES 2.0 TextureView so Stormy physically
- * turns her head toward the Maritimes map, sweeps her arm pointing across NB/PEI/NS, nods, smiles,
- * and talks naturally on a 100% ROCK-STEADY tripod camera — with ZERO swaying cutout & ZERO green fringe!
+ * V167 Real 3D-Animated Transparent Standing Stormy McDaniels at the Full-Screen Weather Wall!
+ * Uses Stacked-Alpha H.264 MP4 hardware decoding via OpenGL ES 2.0 TextureView + [LipSyncMouthEngine]
+ * so Stormy's lips close naturally on pauses/breaths and articulate dynamically with her forecast audio.
  */
 @Composable
 fun StandingStormyChromaOverlay(
@@ -295,22 +416,26 @@ fun StandingStormyChromaOverlay(
     var idleReady by remember { mutableStateOf(false) }
     var speakReady by remember { mutableStateOf(false) }
 
+    val mouthFrame = rememberLiveLipSyncFrame(
+        key = "standing_stormy",
+        isActivelySpeaking = isActivelySpeaking,
+        audioPositionMs = null,
+        getAudioPositionMs = getAudioPositionMs,
+        lipSyncFrames = lipSyncFrames,
+        lipSyncFps = lipSyncFps,
+        lipSyncChoreo = lipSyncChoreo,
+        enableV2Engine = enableV2Engine
+    )
+
     val hasAnyVideo = idleReady || speakReady
     val fallbackAlpha by animateFloatAsState(
         targetValue = if (hasAnyVideo) 0f else 1f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = 180),
         label = "stormyFallbackAlpha"
     )
-    val speakAlpha by animateFloatAsState(
-        targetValue = if (isActivelySpeaking && speakReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "stormySpeakAlpha"
-    )
-    val idleAlpha by animateFloatAsState(
-        targetValue = if (idleReady && (!isActivelySpeaking || !speakReady)) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "stormyIdleAlpha"
-    )
+    val speakAlpha = if (speakReady) mouthFrame.speakBlend else 0f
+    // Keep idle video visible underneath during crossfades so Stormy never turns semi-transparent
+    val idleAlpha = if (idleReady) (1f - speakAlpha * 0.85f).coerceIn(0.15f, 1f) else 0f
 
     Box(modifier = modifier) {
         if (fallbackAlpha > 0.01f) {
@@ -328,15 +453,19 @@ fun StandingStormyChromaOverlay(
         // Poised breathing & smiling idle video (transparent stacked-alpha GPU render)
         StackedAlphaRawVideoView(
             rawResId = R.raw.host_stormy_standing_idle,
+            playbackSpeed = 1.0f,
+            isPlaying = true,
             onFirstFrame = { idleReady = true },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = idleAlpha }
         )
 
-        // Active pointing & 3D talking weather wall video (transparent stacked-alpha GPU render)
+        // Speech-synced pointing & 3D talking weather wall video (transparent stacked-alpha GPU render)
         StackedAlphaRawVideoView(
             rawResId = R.raw.host_stormy_standing_speaking,
+            playbackSpeed = mouthFrame.articulationSpeed,
+            isPlaying = !mouthFrame.pauseSpeakingVideo || !speakReady,
             onFirstFrame = { speakReady = true },
             modifier = Modifier
                 .fillMaxSize()

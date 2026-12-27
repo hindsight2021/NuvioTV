@@ -160,7 +160,7 @@ fun DepartureLoungeChannelView(
                     }
                 }
             }
-            mp.setDataSource(audioUrl)
+            mp.setDataSource(com.nuvio.tv.retrotv.cache.RetroAiChannelCache.resolvePlayableAudioSourceFast(audioUrl))
             mp.prepareAsync()
         } catch (_: Throwable) {
             if (videos.isNotEmpty()) phase = "video"

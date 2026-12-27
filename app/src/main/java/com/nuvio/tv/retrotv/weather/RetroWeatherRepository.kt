@@ -4,7 +4,11 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.util.Log
+import com.nuvio.tv.retrotv.cache.RetroAiChannelCache
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -433,14 +437,21 @@ data class RetroFinanceSnapshot(
  * narration audio from the local LAN Nuvio bridge (CT 111 at 192.168.1.31:8080).
  */
 @Singleton
-class RetroWeatherRepository @Inject constructor() {
+class RetroWeatherRepository @Inject constructor(
+    private val aiCache: RetroAiChannelCache
+) {
 
     companion object {
         private const val TAG = "RetroWeatherRepo"
         private val LAN_BRIDGE_BASE: String
             get() = com.nuvio.tv.retrotv.RetroBridgeConfig.baseUrl
         private const val CACHE_TTL_MS = 55_000L
+        private const val KEY_WEATHER = "weather"
+        private const val KEY_EVENTS = "events"
+        private const val KEY_FINANCE = "finance"
     }
+
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -462,11 +473,57 @@ class RetroWeatherRepository @Inject constructor() {
     @Volatile
     private var cachedFinanceAtMs: Long = 0L
 
-    suspend fun fetchWeeklyEvents(force: Boolean = false): RetroWeeklyEvents = withContext(Dispatchers.IO) {
+    fun peekCachedWeather(): RetroLiveWeather? = cached
+    fun peekCachedEvents(): RetroWeeklyEvents? = cachedEvents
+    fun peekCachedFinance(): RetroFinanceSnapshot? = cachedFinance
+
+    fun hydrateFromDiskCache() {
+        if (cached == null) {
+            aiCache.readJson(KEY_WEATHER)?.let { entry ->
+                runCatching { parsePayload(JSONObject(entry.body)) }.getOrNull()?.let { parsed ->
+                    cached = parsed
+                    cachedAtMs = entry.savedAtMs
+                }
+            }
+        }
+        if (cachedEvents == null) {
+            aiCache.readJson(KEY_EVENTS)?.let { entry ->
+                runCatching { parseEventsPayload(JSONObject(entry.body)) }.getOrNull()?.let { parsed ->
+                    cachedEvents = parsed
+                    cachedEventsAtMs = entry.savedAtMs
+                }
+            }
+        }
+        if (cachedFinance == null) {
+            aiCache.readJson(KEY_FINANCE)?.let { entry ->
+                runCatching { parseFinancePayload(JSONObject(entry.body)) }.getOrNull()?.let { parsed ->
+                    cachedFinance = parsed
+                    cachedFinanceAtMs = entry.savedAtMs
+                }
+            }
+        }
+    }
+
+    private fun prefetchAudioUrls(vararg urls: String?) {
+        val token = com.nuvio.tv.retrotv.RetroBridgeConfig.token
+        urls.filterNotNull().filter { it.isNotBlank() }.distinct().forEach { url ->
+            bgScope.launch {
+                aiCache.prefetchAudio(url = url, client = client, authToken = token)
+            }
+        }
+    }
+
+    suspend fun fetchWeeklyEvents(force: Boolean = false, allowStale: Boolean = true): RetroWeeklyEvents = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        if (cachedEvents == null) hydrateFromDiskCache()
         val hit = cachedEvents
-        if (!force && hit != null && (now - cachedEventsAtMs) < CACHE_TTL_MS) {
-            return@withContext hit
+        if (!force && hit != null) {
+            val fresh = (now - cachedEventsAtMs) < CACHE_TTL_MS
+            if (fresh) return@withContext hit
+            if (allowStale) {
+                bgScope.launch { runCatching { fetchWeeklyEvents(force = true, allowStale = false) } }
+                return@withContext hit
+            }
         }
         val req = Request.Builder()
             .url("$LAN_BRIDGE_BASE/api/lan/retrotv/events")
@@ -477,21 +534,30 @@ class RetroWeatherRepository @Inject constructor() {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val body = resp.body.string()
-                parseEventsPayload(JSONObject(body))
+                val parsed = parseEventsPayload(JSONObject(body))
+                aiCache.writeJson(KEY_EVENTS, body)
+                parsed
             }
         }.onFailure {
             Log.d(TAG, "LAN Events unavailable, using generic 90s community bulletin: ${it.message}")
         }.getOrNull()?.also { parsed ->
             cachedEvents = parsed
             cachedEventsAtMs = System.currentTimeMillis()
+            prefetchAudioUrls(parsed.narrationUrl, parsed.musicUrl)
         } ?: hit?.copy(live = false) ?: RetroWeeklyEvents.genericDefault()
     }
 
-    suspend fun fetchFinanceSnapshot(force: Boolean = false): RetroFinanceSnapshot = withContext(Dispatchers.IO) {
+    suspend fun fetchFinanceSnapshot(force: Boolean = false, allowStale: Boolean = true): RetroFinanceSnapshot = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        if (cachedFinance == null) hydrateFromDiskCache()
         val hit = cachedFinance
-        if (!force && hit != null && (now - cachedFinanceAtMs) < CACHE_TTL_MS) {
-            return@withContext hit
+        if (!force && hit != null) {
+            val fresh = (now - cachedFinanceAtMs) < CACHE_TTL_MS
+            if (fresh) return@withContext hit
+            if (allowStale) {
+                bgScope.launch { runCatching { fetchFinanceSnapshot(force = true, allowStale = false) } }
+                return@withContext hit
+            }
         }
         val req = Request.Builder()
             .url("$LAN_BRIDGE_BASE/api/lan/retrotv/finance")
@@ -502,13 +568,16 @@ class RetroWeatherRepository @Inject constructor() {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val body = resp.body.string()
-                parseFinancePayload(JSONObject(body))
+                val parsed = parseFinancePayload(JSONObject(body))
+                aiCache.writeJson(KEY_FINANCE, body)
+                parsed
             }
         }.onFailure {
             Log.d(TAG, "LAN Finance unavailable, using generic 1994 market watch: ${it.message}")
         }.getOrNull()?.also { parsed ->
             cachedFinance = parsed
             cachedFinanceAtMs = System.currentTimeMillis()
+            prefetchAudioUrls(parsed.narrationUrl, parsed.musicUrl)
         } ?: hit?.copy(live = false) ?: RetroFinanceSnapshot.genericDefault()
     }
 
@@ -718,11 +787,16 @@ class RetroWeatherRepository @Inject constructor() {
     @Volatile
     private var cachedEcccAlertAtMs: Long = 0L
 
-    suspend fun fetchLiveWeather(force: Boolean = false): RetroLiveWeather? = withContext(Dispatchers.IO) {
+    suspend fun fetchLiveWeather(force: Boolean = false, allowStale: Boolean = true): RetroLiveWeather? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        if (cached == null) hydrateFromDiskCache()
         val hit = cached
-        if (!force && hit != null && (now - cachedAtMs) < CACHE_TTL_MS) {
-            return@withContext hit
+        if (!force && hit != null) {
+            if ((now - cachedAtMs) < CACHE_TTL_MS) return@withContext hit
+            if (allowStale) {
+                bgScope.launch { runCatching { fetchLiveWeather(force = true, allowStale = false) } }
+                return@withContext hit
+            }
         }
 
         val req = Request.Builder()
@@ -735,7 +809,9 @@ class RetroWeatherRepository @Inject constructor() {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val body = resp.body?.string() ?: return@use null
-                parsePayload(JSONObject(body))
+                val parsed = parsePayload(JSONObject(body))
+                aiCache.writeJson(KEY_WEATHER, body)
+                parsed
             }
         }.onFailure {
             Log.w(TAG, "LAN Weather Network fetch unavailable: ${it.message}")
@@ -794,6 +870,7 @@ class RetroWeatherRepository @Inject constructor() {
         )
         cached = enriched
         cachedAtMs = System.currentTimeMillis()
+        prefetchAudioUrls(enriched.narrationUrl, enriched.musicUrl)
         enriched
     }
 
@@ -1223,7 +1300,7 @@ class RetroBroadcastMusicAudio {
                 if (current) synchronized(lock) { if (gen == generation) onError() }
                 true
             }
-            mp.setDataSource(url)
+            mp.setDataSource(RetroAiChannelCache.resolvePlayableAudioSourceFast(url))
             mp.prepareAsync()
         } catch (t: Throwable) {
             val current = synchronized(lock) {
@@ -1468,7 +1545,7 @@ class RetroWeatherHostAudio {
                 }
                 true
             }
-            mp.setDataSource(url)
+            mp.setDataSource(RetroAiChannelCache.resolvePlayableAudioSourceFast(url))
             mp.prepareAsync()
         } catch (t: Throwable) {
             val current = synchronized(lock) {

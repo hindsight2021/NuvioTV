@@ -26,6 +26,8 @@ import com.nuvio.tv.retrotv.model.RetroChannelKind
 import com.nuvio.tv.retrotv.model.RetroPlayerSlot
 import com.nuvio.tv.retrotv.model.RetroTvSettings
 import com.nuvio.tv.retrotv.model.ScheduledBroadcastSlot
+import com.nuvio.tv.retrotv.playback.PlutoCommercialInterceptor
+import com.nuvio.tv.retrotv.playback.PlutoSlateDebounceTracker
 import com.nuvio.tv.retrotv.playback.RetroTvPlayerPool
 import com.nuvio.tv.retrotv.playback.RetroTvStreamCache
 import com.nuvio.tv.retrotv.registry.RetroSourceRegistry
@@ -129,8 +131,18 @@ data class RetroTvUiState(
     val hindsightState: HindsightClubUiState = HindsightClubUiState(),
     val watchAffinityCue: String? = null,
     val mallZoneOverrideIndex: Int? = null,
-    val sitcomThemeOffset: Int = 0
-)
+    val sitcomThemeOffset: Int = 0,
+    val isShowingPlutoCommercialBreak: Boolean = false,
+    val plutoCommercialTitle: String? = null,
+    val unlockedPpvChannelIds: Set<String> = emptySet()
+) {
+    val isActiveChannelPpvLocked: Boolean
+        get() = activeChannel.ppvConfig != null && activeChannel.id !in unlockedPpvChannelIds
+
+    val isActiveChannelPluto: Boolean
+        get() = activeChannel.kind == RetroChannelKind.HLS_LIVE &&
+            activeChannel.clips.any { PlutoCommercialInterceptor.isPlutoStreamUrl(it.streamUrl) }
+}
 
 @HiltViewModel
 @OptIn(UnstableApi::class)
@@ -145,7 +157,8 @@ class RetroTvViewModel @Inject constructor(
     private val ambientPlayerPool: AmbientPlayerPool,
     private val eclipseAudioPlayer: EclipseAudioPlayer,
     private val eclipseMusicClient: EclipseMusicClient,
-    private val watchProgressRepository: WatchProgressRepository
+    private val watchProgressRepository: WatchProgressRepository,
+    private val retroAiPrewarmer: com.nuvio.tv.retrotv.cache.RetroAiPrewarmer
 ) : ViewModel() {
 
     private companion object {
@@ -215,6 +228,18 @@ class RetroTvViewModel @Inject constructor(
     private var standbySlot: RetroPlayerSlot? = null
     private var standbyReady: Boolean = false
 
+    // Pluto TV holding-slate -> preloaded 90s commercials interceptor state
+    private var plutoCommercialMonitorJob: Job? = null
+    private var plutoCommercialPreloadJob: Job? = null
+    private var plutoCommercialSlot: RetroPlayerSlot? = null
+    private var plutoCommercialReady: Boolean = false
+    private var plutoCommercialClipTitle: String? = null
+    private var plutoCommercialClipDurationMs: Long = 0L
+    private var plutoCommercialRotationIndex: Int = 0
+    private var plutoCommercialOffsetMs: Long = 120_000L
+    private var plutoCommercialSuppressedUntilNonSlate: Boolean = false
+    private val plutoSlateTracker = PlutoSlateDebounceTracker(enterTicksRequired = 2, exitTicksRequired = 1)
+
     fun onSessionStart(initialChannelQuery: String? = null) {
         if (sessionStarted) return
         sessionStarted = true
@@ -228,6 +253,7 @@ class RetroTvViewModel @Inject constructor(
         unavailableAutoRetryCount = 0
         streamCache.resetSession()
         clearStandbyTracking()
+        stopPlutoCommercialInterceptor()
         _uiState.update {
             it.copy(
                 isTuning = true,
@@ -235,7 +261,10 @@ class RetroTvViewModel @Inject constructor(
                 showVSyncRoll = true,
                 broadcastSlot = null,
                 numericBuffer = "",
-                deadYoutubeIds = streamCache.deadIdsSnapshot()
+                deadYoutubeIds = streamCache.deadIdsSnapshot(),
+                isShowingPlutoCommercialBreak = false,
+                plutoCommercialTitle = null,
+                unlockedPpvChannelIds = emptySet()
             )
         }
 
@@ -290,6 +319,16 @@ class RetroTvViewModel @Inject constructor(
                 ?: dial.firstOrNull { it.number == DEFAULT_CHANNEL_NUMBER }
                 ?: dial.first()
 
+            // Hydrate all persisted AI channel payloads from disk into RAM immediately (<10 ms)
+            // so tuning to CH 02–07, 13, 20 plays instantly even on a cold app boot!
+            withContext(Dispatchers.IO) {
+                runCatching { weatherRepository.hydrateFromDiskCache() }
+                runCatching { extraChannelsRepository.hydrateFromDiskCache() }
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { retroAiPrewarmer.warmAllAiChannels() }
+            }
+
             _uiState.update {
                 it.copy(
                     channels = dial,
@@ -299,6 +338,14 @@ class RetroTvViewModel @Inject constructor(
                     retroVolume = settings.retroVolume,
                     isRetroMuted = settings.retroVolume <= 0.001f,
                     playersReady = true,
+                    liveWeather = weatherRepository.peekCachedWeather() ?: it.liveWeather,
+                    weeklyEvents = weatherRepository.peekCachedEvents() ?: it.weeklyEvents,
+                    financeSnapshot = weatherRepository.peekCachedFinance() ?: it.financeSnapshot,
+                    knnNews = extraChannelsRepository.peekCachedKnn() ?: it.knnNews,
+                    marqueeShow = extraChannelsRepository.peekCachedMarquee() ?: it.marqueeShow,
+                    eclipseTop10Show = extraChannelsRepository.peekCachedEclipseTop10() ?: it.eclipseTop10Show,
+                    departureLoungeShow = extraChannelsRepository.peekCachedDepartureLounge() ?: it.departureLoungeShow,
+                    reelzFeed = extraChannelsRepository.peekCachedReelz() ?: it.reelzFeed,
                     watchAffinityCue = affinityCue,
                     hindsightState = it.hindsightState.copy(
                         isLoungeMode = settings.hindsightLoungeMode,
@@ -338,6 +385,7 @@ class RetroTvViewModel @Inject constructor(
         releaseHindsightSessionIfOwned()
         detachActiveListener()
         clearStandbyTracking()
+        stopPlutoCommercialInterceptor()
         weatherHostAudio?.stop()
         weatherHostAudio = null
         broadcastMusicAudio?.stop()
@@ -349,7 +397,10 @@ class RetroTvViewModel @Inject constructor(
             it.copy(
                 playersReady = false,
                 globalWeatherAlertText = null,
-                globalWeatherAlertIsWarning = false
+                globalWeatherAlertIsWarning = false,
+                isShowingPlutoCommercialBreak = false,
+                plutoCommercialTitle = null,
+                unlockedPpvChannelIds = emptySet()
             )
         }
         RetroTvSessionState.isActive = false
@@ -408,6 +459,7 @@ class RetroTvViewModel @Inject constructor(
 
         soundEngine?.stopAllChannelLoops()
         stopWeatherBroadcast()
+        stopPlutoCommercialInterceptor()
         if (channel.kind != RetroChannelKind.HINDSIGHT_CLUB) {
             releaseHindsightSessionIfOwned()
         }
@@ -425,7 +477,9 @@ class RetroTvViewModel @Inject constructor(
                 showOsd = true,
                 showQuickBar = false,
                 showGuideOverlay = false,
-                numericBuffer = ""
+                numericBuffer = "",
+                isShowingPlutoCommercialBreak = false,
+                plutoCommercialTitle = null
             )
         }
         resetOsdTimer()
@@ -675,10 +729,273 @@ class RetroTvViewModel @Inject constructor(
         soundEngine?.setMasterGain(v)
         weatherHostAudio?.setVolume(v)
         broadcastMusicAudio?.setVolume(v)
-        val activeSlot = _uiState.value.activeSlot
+        val state = _uiState.value
+        val activeSlot = state.activeSlot
+        val inBreak = state.isShowingPlutoCommercialBreak
+        val ppvLocked = state.isActiveChannelPpvLocked
+        val commercialSlot = plutoCommercialSlot
         viewModelScope.launch(Dispatchers.Main) {
             playerPool.peekPlayer(activeSlot)?.let { p ->
-                runCatching { p.volume = v }
+                runCatching { p.volume = if (ppvLocked || inBreak) 0f else v }
+            }
+            if (inBreak && commercialSlot != null) {
+                playerPool.peekPlayer(commercialSlot)?.let { p ->
+                    runCatching { p.volume = v }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 1995 Fake PPV Session Unlock & Pluto TV 90s Commercial Interceptor
+    // ---------------------------------------------------------------------
+
+    fun unlockActivePpvChannel() {
+        val ch = _uiState.value.activeChannel
+        if (ch.ppvConfig == null) return
+        soundEngine?.playChannelFlip()
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    unlockedPpvChannelIds = it.unlockedPpvChannelIds + ch.id,
+                    staticIntensity = 0.72f,
+                    showVSyncRoll = true,
+                    showOsd = true
+                )
+            }
+            applyEffectiveRetroVolume(effectiveRetroVolume())
+            resetOsdTimer()
+            delay(180L)
+            _uiState.update { it.copy(staticIntensity = 0f, showVSyncRoll = false) }
+        }
+    }
+
+    fun togglePluto90sCommercials() {
+        soundEngine?.playTunerClick()
+        val next = !_uiState.value.settings.pluto90sCommercialsEnabled
+        _uiState.update { it.copy(settings = it.settings.copy(pluto90sCommercialsEnabled = next)) }
+        viewModelScope.launch { settingsDataStore.setPluto90sCommercialsEnabled(next) }
+        val active = _uiState.value.activeChannel
+        if (next && isPlutoChannel(active)) {
+            startPlutoCommercialInterceptor(active)
+        } else {
+            exitPlutoCommercialBreakNow(suppressUntilNextShow = false)
+            stopPlutoCommercialInterceptor()
+            scheduleStandbyPreWarm(active)
+        }
+    }
+
+    fun exitPlutoCommercialBreakNow(suppressUntilNextShow: Boolean = true) {
+        if (suppressUntilNextShow) {
+            plutoCommercialSuppressedUntilNonSlate = true
+        }
+        if (!_uiState.value.isShowingPlutoCommercialBreak) return
+        soundEngine?.playTunerClick()
+        val activeSlot = _uiState.value.activeSlot
+        val commSlot = plutoCommercialSlot
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isShowingPlutoCommercialBreak = false,
+                    staticIntensity = 0.45f,
+                    showQuickBar = false
+                )
+            }
+            withContext(Dispatchers.Main) {
+                if (commSlot != null) {
+                    playerPool.peekPlayer(commSlot)?.let { cp ->
+                        runCatching {
+                            cp.volume = 0f
+                            cp.playWhenReady = false
+                        }
+                    }
+                }
+                playerPool.peekPlayer(activeSlot)?.let { pp ->
+                    runCatching { pp.volume = effectiveRetroVolume() }
+                }
+            }
+            delay(110L)
+            _uiState.update { it.copy(staticIntensity = 0f) }
+        }
+    }
+
+    private fun isPlutoChannel(channel: RetroChannel): Boolean =
+        channel.kind == RetroChannelKind.HLS_LIVE &&
+            channel.clips.any { PlutoCommercialInterceptor.isPlutoStreamUrl(it.streamUrl) }
+
+    private fun stopPlutoCommercialInterceptor() {
+        plutoCommercialMonitorJob?.cancel()
+        plutoCommercialMonitorJob = null
+        plutoCommercialPreloadJob?.cancel()
+        plutoCommercialPreloadJob = null
+        plutoSlateTracker.reset()
+        plutoCommercialReady = false
+        plutoCommercialSlot = null
+        plutoCommercialClipTitle = null
+        plutoCommercialSuppressedUntilNonSlate = false
+    }
+
+    private fun startPlutoCommercialInterceptor(channel: RetroChannel) {
+        stopPlutoCommercialInterceptor()
+        if (!isPlutoChannel(channel) || !_uiState.value.settings.pluto90sCommercialsEnabled) return
+
+        val generation = sessionGeneration
+        val standby = _uiState.value.activeSlot.other()
+        plutoCommercialSlot = standby
+
+        // 1) Silently pre-buffer a 90s commercial compilation onto the standby ExoPlayer slot
+        plutoCommercialPreloadJob = viewModelScope.launch {
+            val pool = RetroChannelCatalog.commercialsVaultClips
+            if (pool.isEmpty()) return@launch
+            val startIdx = Math.floorMod(plutoCommercialRotationIndex, pool.size)
+            var chosenClip: com.nuvio.tv.retrotv.model.RetroClip? = null
+            var chosenSource: TrailerPlaybackSource? = null
+            for (attempt in 0 until minOf(4, pool.size)) {
+                val cand = pool[(startIdx + attempt) % pool.size]
+                if (streamCache.isDead(cand.youtubeId)) continue
+                val src = try {
+                    streamCache.resolve(cand.youtubeId, playerPool.preferredMaxVideoHeight)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                if (src != null) {
+                    chosenClip = cand
+                    chosenSource = src
+                    plutoCommercialRotationIndex = (startIdx + attempt) % pool.size
+                    break
+                }
+            }
+            val clip = chosenClip ?: return@launch
+            val source = chosenSource ?: return@launch
+            if (!isActive || generation != sessionGeneration || _uiState.value.activeChannel.id != channel.id) return@launch
+
+            val clipDurMs = (clip.durationSec * 1000L).coerceAtLeast(180_000L)
+            plutoCommercialClipDurationMs = clipDurMs
+            plutoCommercialClipTitle = clip.title
+            val safeSeekMs = plutoCommercialOffsetMs.coerceIn(0L, (clipDurMs - 120_000L).coerceAtLeast(0L))
+
+            val readyDeferred = CompletableDeferred<Boolean>()
+            val prepListener = object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) readyDeferred.complete(true)
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.w(TAG, "Pluto 90s commercial preload error (${clip.youtubeId}): ${error.message}")
+                    streamCache.markDead(clip.youtubeId)
+                    readyDeferred.complete(false)
+                }
+            }
+            val ready = try {
+                withContext(Dispatchers.Main) {
+                    val cp = playerPool.getPlayer(standby)
+                    cp.addListener(prepListener)
+                    cp.stop()
+                    cp.clearMediaItems()
+                    cp.volume = 0f
+                    cp.setMediaSource(playerPool.buildMediaSource(source), safeSeekMs)
+                    cp.prepare()
+                    cp.playWhenReady = false
+                }
+                withTimeoutOrNull(9_000L) { readyDeferred.await() } == true
+            } finally {
+                withContext(NonCancellable + Dispatchers.Main) {
+                    playerPool.peekPlayer(standby)?.let { cp ->
+                        runCatching { cp.removeListener(prepListener) }
+                    }
+                }
+            }
+            if (ready && isActive && generation == sessionGeneration && _uiState.value.activeChannel.id == channel.id) {
+                plutoCommercialReady = true
+                Log.d(TAG, "Pluto 90s commercial reel READY on $standby: ${clip.title} @ ${safeSeekMs / 1000}s")
+            }
+        }
+
+        // 2) Poll playhead-synced HLS manifest segments every 600ms to catch Pluto holding slates
+        plutoCommercialMonitorJob = viewModelScope.launch {
+            while (isActive && generation == sessionGeneration && _uiState.value.activeChannel.id == channel.id) {
+                delay(600L)
+                if (!_uiState.value.settings.pluto90sCommercialsEnabled) break
+
+                val activeSlot = _uiState.value.activeSlot
+                val sample = withContext(Dispatchers.Main) {
+                    val pp = playerPool.peekPlayer(activeSlot) ?: return@withContext null
+                    pp.currentManifest to pp.currentPosition
+                } ?: continue
+
+                val (manifest, playheadMs) = sample
+                val windows = PlutoCommercialInterceptor.extractSegmentWindowsFromManifest(manifest)
+                val seg = PlutoCommercialInterceptor.resolvePlayheadSegment(windows, playheadMs)
+                val isSlateNow = seg != null && PlutoCommercialInterceptor.isPlutoHoldingSlateSegment(
+                    uri = seg.uri,
+                    title = seg.title,
+                    hasCueOutTag = seg.hasCueOutTag
+                )
+                if (!isSlateNow) {
+                    plutoCommercialSuppressedUntilNonSlate = false
+                }
+                val inBreak = plutoSlateTracker.onTick(isSlateNow)
+
+                if (inBreak && !_uiState.value.isShowingPlutoCommercialBreak &&
+                    !plutoCommercialSuppressedUntilNonSlate && plutoCommercialReady
+                ) {
+                    // Swap instantaneously to preloaded 90s commercials while Pluto stays live & muted
+                    val commSlot = plutoCommercialSlot ?: continue
+                    soundEngine?.playTunerClick()
+                    _uiState.update {
+                        it.copy(
+                            isShowingPlutoCommercialBreak = true,
+                            plutoCommercialTitle = plutoCommercialClipTitle,
+                            staticIntensity = 0.52f
+                        )
+                    }
+                    withContext(Dispatchers.Main) {
+                        playerPool.peekPlayer(activeSlot)?.let { pp -> runCatching { pp.volume = 0f } }
+                        playerPool.peekPlayer(commSlot)?.let { cp ->
+                            runCatching {
+                                cp.volume = effectiveRetroVolume()
+                                cp.playWhenReady = true
+                            }
+                        }
+                    }
+                    delay(110L)
+                    _uiState.update { it.copy(staticIntensity = 0f) }
+                } else if (!inBreak && _uiState.value.isShowingPlutoCommercialBreak) {
+                    // Pluto show resumed! Snap back immediately and advance 90s ad reel for next break
+                    val commSlot = plutoCommercialSlot
+                    soundEngine?.playTunerClick()
+                    _uiState.update {
+                        it.copy(
+                            isShowingPlutoCommercialBreak = false,
+                            staticIntensity = 0.48f
+                        )
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (commSlot != null) {
+                            playerPool.peekPlayer(commSlot)?.let { cp ->
+                                runCatching {
+                                    cp.volume = 0f
+                                    cp.playWhenReady = false
+                                    val nextPos = cp.currentPosition + 90_000L
+                                    if (plutoCommercialClipDurationMs > 180_000L && nextPos < plutoCommercialClipDurationMs - 60_000L) {
+                                        cp.seekTo(nextPos)
+                                        plutoCommercialOffsetMs = nextPos
+                                    } else {
+                                        plutoCommercialRotationIndex++
+                                        plutoCommercialOffsetMs = 60_000L
+                                        cp.seekTo(60_000L)
+                                    }
+                                }
+                            }
+                        }
+                        playerPool.peekPlayer(activeSlot)?.let { pp ->
+                            runCatching { pp.volume = effectiveRetroVolume() }
+                        }
+                    }
+                    delay(110L)
+                    _uiState.update { it.copy(staticIntensity = 0f) }
+                }
             }
         }
     }
@@ -834,11 +1151,10 @@ class RetroTvViewModel @Inject constructor(
     private fun startWeatherBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            val live = weatherRepository.fetchLiveWeather(force = false)
+            val live = weatherRepository.fetchLiveWeather(force = false, allowStale = true)
             if (live != null) {
                 _uiState.update { it.copy(liveWeather = live) }
                 startChannelMusicOrFallback(live.musicUrl)
-                delay(350L)
                 if (coroutineContextActive()) {
                     // Stormy McDaniels runs continuously on broadcast clock: tuning away & back resumes mid-show!
                     startAnchorNarration(live.narrationUrl, loop = true, broadcastClockResume = true)
@@ -848,7 +1164,7 @@ class RetroTvViewModel @Inject constructor(
             }
             while (coroutineContextActive()) {
                 delay(180_000L)
-                val fresh = weatherRepository.fetchLiveWeather(force = false)
+                val fresh = weatherRepository.fetchLiveWeather(force = false, allowStale = false)
                 if (fresh != null) {
                     _uiState.update { it.copy(liveWeather = fresh) }
                 }
@@ -861,11 +1177,10 @@ class RetroTvViewModel @Inject constructor(
         weatherLiveJob = viewModelScope.launch {
             var firstPass = true
             while (coroutineContextActive()) {
-                val ev = weatherRepository.fetchWeeklyEvents(force = true)
+                val ev = weatherRepository.fetchWeeklyEvents(force = !firstPass, allowStale = firstPass)
                 _uiState.update { it.copy(weeklyEvents = ev) }
                 if (firstPass) {
                     startChannelMusicOrFallback(ev.musicUrl)
-                    delay(900L)
                 }
                 if (!coroutineContextActive()) break
                 startAnchorNarration(ev.narrationUrl)
@@ -878,16 +1193,15 @@ class RetroTvViewModel @Inject constructor(
     private fun startFinanceBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            val fin = weatherRepository.fetchFinanceSnapshot(force = false)
+            val fin = weatherRepository.fetchFinanceSnapshot(force = false, allowStale = true)
             _uiState.update { it.copy(financeSnapshot = fin) }
             startChannelMusicOrFallback(fin.musicUrl)
-            delay(350L)
             if (coroutineContextActive()) {
                 startAnchorNarration(fin.narrationUrl, loop = true, broadcastClockResume = false)
             }
             while (coroutineContextActive()) {
                 delay(180_000L)
-                val fresh = weatherRepository.fetchFinanceSnapshot(force = false)
+                val fresh = weatherRepository.fetchFinanceSnapshot(force = false, allowStale = false)
                 _uiState.update { it.copy(financeSnapshot = fresh) }
             }
         }
@@ -896,10 +1210,9 @@ class RetroTvViewModel @Inject constructor(
     private fun startMarqueeBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            val mq = extraChannelsRepository.fetchMarqueeShow(force = false)
+            val mq = extraChannelsRepository.fetchMarqueeShow(force = false, allowStale = true)
             _uiState.update { it.copy(marqueeShow = mq) }
             startChannelMusicOrFallback(mq.musicUrl)
-            delay(350L)
             if (coroutineContextActive()) {
                 startAnchorNarration(mq.narrationUrl, loop = true, broadcastClockResume = false)
             }
@@ -909,7 +1222,7 @@ class RetroTvViewModel @Inject constructor(
     private fun startEclipseTop10Broadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            val show = extraChannelsRepository.fetchEclipseTop10(force = false)
+            val show = extraChannelsRepository.fetchEclipseTop10(force = false, allowStale = true)
             _uiState.update { it.copy(eclipseTop10Show = show) }
         }
     }
@@ -917,7 +1230,7 @@ class RetroTvViewModel @Inject constructor(
     private fun startDepartureLoungeBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            val show = extraChannelsRepository.fetchDepartureLounge(force = false)
+            val show = extraChannelsRepository.fetchDepartureLounge(force = false, allowStale = true)
             _uiState.update { it.copy(departureLoungeShow = show) }
         }
     }
@@ -925,7 +1238,7 @@ class RetroTvViewModel @Inject constructor(
     private fun startReelzBroadcast() {
         stopWeatherBroadcast()
         weatherLiveJob = viewModelScope.launch {
-            val feed = extraChannelsRepository.fetchReelzFeed(force = false)
+            val feed = extraChannelsRepository.fetchReelzFeed(force = false, allowStale = true)
             _uiState.update { it.copy(reelzFeed = feed) }
         }
     }
@@ -935,11 +1248,10 @@ class RetroTvViewModel @Inject constructor(
         weatherLiveJob = viewModelScope.launch {
             var firstPass = true
             while (coroutineContextActive()) {
-                val knn = extraChannelsRepository.fetchKnnNews(force = false)
+                val knn = extraChannelsRepository.fetchKnnNews(force = false, allowStale = firstPass)
                 _uiState.update { it.copy(knnNews = knn) }
                 if (firstPass) {
                     startChannelMusicOrFallback(knn.musicUrl)
-                    delay(350L)
                 }
                 if (!coroutineContextActive()) break
                 if (!_uiState.value.isWeatherHostSpeaking) {
@@ -1095,6 +1407,7 @@ class RetroTvViewModel @Inject constructor(
             }
 
             val oldSlot = _uiState.value.activeSlot
+            val isPpvLocked = channel.ppvConfig != null && channel.id !in _uiState.value.unlockedPpvChannelIds
             withContext(Dispatchers.Main) {
                 val standbyPlayer = playerPool.getPlayer(prewarmSlot)
                 if (channel.kind != RetroChannelKind.HLS_LIVE) {
@@ -1106,7 +1419,7 @@ class RetroTvViewModel @Inject constructor(
                 } else {
                     standbyPlayer.seekToDefaultPosition()
                 }
-                standbyPlayer.volume = effectiveRetroVolume()
+                standbyPlayer.volume = if (isPpvLocked) 0f else effectiveRetroVolume()
                 standbyPlayer.playWhenReady = true
                 attachActiveListener(standbyPlayer, channel, promotedBroadcast)
                 if (oldSlot != prewarmSlot) {
@@ -1126,7 +1439,11 @@ class RetroTvViewModel @Inject constructor(
                 )
             }
             persistLastChannel(channel.number)
-            scheduleStandbyPreWarm(channel)
+            if (isPlutoChannel(channel) && _uiState.value.settings.pluto90sCommercialsEnabled) {
+                startPlutoCommercialInterceptor(channel)
+            } else {
+                scheduleStandbyPreWarm(channel)
+            }
             scheduleNeighborUrlPrefetch(channel)
             return
         }
@@ -1154,7 +1471,11 @@ class RetroTvViewModel @Inject constructor(
         val (slot, source) = resolvedPair
         loadAndRevealOnActiveSlot(channel, slot, source)
         persistLastChannel(channel.number)
-        scheduleStandbyPreWarm(channel)
+        if (isPlutoChannel(channel) && _uiState.value.settings.pluto90sCommercialsEnabled) {
+            startPlutoCommercialInterceptor(channel)
+        } else {
+            scheduleStandbyPreWarm(channel)
+        }
     }
 
     private suspend fun resolvePlayableClipForChannel(
@@ -1295,9 +1616,10 @@ class RetroTvViewModel @Inject constructor(
         if (!coroutineContextActive()) return
 
         if (ready == true) {
+            val isPpvLocked = channel.ppvConfig != null && channel.id !in _uiState.value.unlockedPpvChannelIds
             withContext(Dispatchers.Main) {
                 val player = playerPool.getPlayer(targetSlot)
-                player.volume = effectiveRetroVolume()
+                player.volume = if (isPpvLocked) 0f else effectiveRetroVolume()
                 attachActiveListener(player, channel, slot)
             }
             _uiState.update {
@@ -2006,5 +2328,6 @@ class RetroTvViewModel @Inject constructor(
         weatherLiveJob?.cancel()
         unavailableRetryJob?.cancel()
         globalAlertJob?.cancel()
+        stopPlutoCommercialInterceptor()
     }
 }

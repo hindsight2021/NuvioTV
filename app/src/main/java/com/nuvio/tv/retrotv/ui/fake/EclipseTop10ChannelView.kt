@@ -221,7 +221,7 @@ fun EclipseTop10ChannelView(
                 }
                 true
             }
-            preloadMp.setDataSource(item.trackStreamUrl)
+            preloadMp.setDataSource(com.nuvio.tv.retrotv.cache.RetroAiChannelCache.resolvePlayableAudioSourceFast(item.trackStreamUrl))
             preloadMp.prepareAsync()
         } catch (_: Throwable) {
             releasePreloadedTrack()
@@ -238,6 +238,7 @@ fun EclipseTop10ChannelView(
             if (phase == "intro") phase = "track"
             return@LaunchedEffect
         }
+        val resolvedTargetSource = com.nuvio.tv.retrotv.cache.RetroAiChannelCache.resolvePlayableAudioSourceFast(targetUrl)
         val seekMs = initialSeekMs
         initialSeekMs = 0L
 
@@ -339,7 +340,7 @@ fun EclipseTop10ChannelView(
                 }
                 true
             }
-            mp.setDataSource(targetUrl)
+            mp.setDataSource(resolvedTargetSource)
             mp.prepareAsync()
         } catch (_: Throwable) {
             if (phase == "intro") phase = "track"
