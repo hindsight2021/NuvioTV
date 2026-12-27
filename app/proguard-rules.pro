@@ -19,6 +19,11 @@
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
 -keep class com.nuvio.tv.data.local.RandomEpisodeHistoryStore** { *; }
+-keep class com.nuvio.tv.data.local.Cached** { *; }
+-keep class com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache** { *; }
+-keep class com.nuvio.tv.data.local.SeriesRevalidationState { *; }
+-keep class com.nuvio.tv.data.local.SeriesAirStatus { *; }
+-keep class com.nuvio.tv.ambient.history.AmbientHistoryEntry { *; }
 
 # ── Retrofit ───────────────────────────────────────────────────────────────────
 # Keep generic signatures for Retrofit service methods

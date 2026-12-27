@@ -317,10 +317,12 @@ class MetaRepositoryImpl @Inject constructor(
         val prioritizedCandidates = getCandidateMetaAddons(type, id)
 
         if (prioritizedCandidates.isEmpty()) {
-            // Last resort: try addons that declare the raw type (legacy behavior).
+            // Last resort: try addons that declare the raw type AND accept this ID prefix
+            // (never blast bare numeric TMDB IDs or mismatched prefixes to Cinemeta).
             val fallbackAddons = addons.filter { addon ->
                 addon.rawTypes.any { it.equals(requestedType, ignoreCase = true) } &&
-                    addon.resources.any { it.name == "meta" }
+                    addon.resources.any { it.name == "meta" } &&
+                    addon.supportsMetaId(id)
             }
 
             for (addon in fallbackAddons) {
@@ -526,7 +528,8 @@ class MetaRepositoryImpl @Inject constructor(
         val candidate = selectPrimaryMetaCandidate(
             addons = addons,
             requestedType = requestedType,
-            inferredType = inferredType
+            inferredType = inferredType,
+            id = id
         )
 
         if (candidate == null) {
@@ -701,22 +704,23 @@ class MetaRepositoryImpl @Inject constructor(
     private fun selectPrimaryMetaCandidate(
         addons: List<Addon>,
         requestedType: String,
-        inferredType: String
+        inferredType: String,
+        id: String
     ): Pair<Addon, String>? {
         addons.forEach { addon ->
-            if (addon.supportsMetaType(requestedType)) {
+            if (addon.supportsMetaType(requestedType) && addon.supportsMetaId(id)) {
                 return addon to requestedType
             }
         }
         if (!inferredType.equals(requestedType, ignoreCase = true)) {
             addons.forEach { addon ->
-                if (addon.supportsMetaType(inferredType)) {
+                if (addon.supportsMetaType(inferredType) && addon.supportsMetaId(id)) {
                     return addon to inferredType
                 }
             }
         }
         val topMetaAddon = addons.firstOrNull { addon ->
-            addon.resources.any { it.name == "meta" }
+            addon.resources.any { it.name == "meta" } && addon.supportsMetaId(id)
         } ?: return null
         val fallbackType = topMetaAddon.supportedCandidateType(requestedType, inferredType)
             ?: return null

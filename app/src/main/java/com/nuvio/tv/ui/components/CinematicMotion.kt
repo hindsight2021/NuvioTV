@@ -17,9 +17,10 @@ import com.nuvio.tv.domain.model.AnimatedBackdropMode
 @Composable
 fun Modifier.cinematicBackdrop(
     mode: AnimatedBackdropMode,
-    key: Any? = null
+    key: Any? = null,
+    paused: Boolean = false
 ): Modifier {
-    if (mode == AnimatedBackdropMode.OFF) return this
+    if (mode == AnimatedBackdropMode.OFF || paused) return this
 
     return key(key) {
         val infiniteTransition = rememberInfiniteTransition(label = "cinematicBackdrop")

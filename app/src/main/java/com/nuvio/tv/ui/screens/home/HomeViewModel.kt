@@ -46,7 +46,9 @@ import com.nuvio.tv.domain.repository.WatchProgressRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -384,15 +386,15 @@ class HomeViewModel @Inject constructor(
                 .map { it.continueWatchingItems to it.upcomingItems }
                 .distinctUntilChanged()
                 .collect { (items, upcoming) ->
-                    Log.d("ContinueWatching", "published count=${items.size} upcomingCount=${upcoming.size} next=" + items.mapNotNull {
-                        (it as? ContinueWatchingItem.NextUp)?.info?.let { info ->
-                            "${info.contentId}:${info.season}:${info.episode}:alert=${info.isReleaseAlert}"
-                        }
-                    }.joinToString() + " upcoming=" + upcoming.mapNotNull {
-                        (it as? ContinueWatchingItem.NextUp)?.info?.let { info ->
-                            "${info.contentId}:${info.season}:${info.episode}:alert=${info.isReleaseAlert}"
-                        }
-                    }.joinToString())
+                    Log.d(
+                        "ContinueWatching",
+                        "published count=${items.size} upcomingCount=${upcoming.size} head=" +
+                            items.take(12).mapNotNull {
+                                (it as? ContinueWatchingItem.NextUp)?.info?.let { info ->
+                                    "${info.contentId}:${info.season}:${info.episode}:alert=${info.isReleaseAlert}"
+                                }
+                            }.joinToString()
+                    )
                     continueWatchingPreScrapeCoordinator?.onContinueWatchingItemsUpdated(items)
                 }
         }
@@ -893,18 +895,34 @@ class HomeViewModel @Inject constructor(
 
     private fun loadContinueWatchingFromCache() {
         val restoringProfileId = profileManager.activeProfileId.value
+        val scheduledAtMs = SystemClock.elapsedRealtime()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val cachedInProgress = runCatching { cwEnrichmentCache.getInProgressSnapshot() }.getOrDefault(emptyList())
-            val cachedNextUp = runCatching { cwEnrichmentCache.getNextUpSnapshot() }.getOrDefault(emptyList())
-            if (cachedInProgress.isEmpty() && cachedNextUp.isEmpty()) return@launch
+            val startedAtMs = SystemClock.elapsedRealtime()
+            val (cachedInProgress, cachedNextUp) = coroutineScope {
+                val ipDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { cwEnrichmentCache.getInProgressSnapshot() }.getOrDefault(emptyList())
+                }
+                val nuDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { cwEnrichmentCache.getNextUpSnapshot() }.getOrDefault(emptyList())
+                }
+                ipDeferred.await() to nuDeferred.await()
+            }
+            val diskDoneMs = SystemClock.elapsedRealtime()
+            if (cachedInProgress.isEmpty() && cachedNextUp.isEmpty()) {
+                Log.d(
+                    TAG,
+                    "CwBootTiming cache=empty dispatchDelay=${startedAtMs - scheduledAtMs}ms disk=${diskDoneMs - startedAtMs}ms"
+                )
+                return@launch
+            }
 
             val isSeparateNextUpRow = runCatching { layoutPreferenceDataStore.separateNextUpRow.value }.getOrDefault(separateNextUpRow)
             val sortMode = runCatching { layoutPreferenceDataStore.continueWatchingSortMode.value }.getOrDefault(continueWatchingSortMode)
-            val dismissedNextUp = runCatching { kotlinx.coroutines.withTimeoutOrNull(100L) { traktSettingsDataStore.dismissedNextUpKeys.first() } }.getOrNull() ?: emptySet()
-            val isPornSafe = runCatching { kotlinx.coroutines.withTimeoutOrNull(100L) { layoutPreferenceDataStore.pornSafeMode.first() } }.getOrNull() ?: pornSafeModeEnabled
+            val dismissedNextUp = runCatching { kotlinx.coroutines.withTimeoutOrNull(80L) { traktSettingsDataStore.dismissedNextUpKeys.first() } }.getOrNull() ?: emptySet()
+            val isPornSafe = runCatching { kotlinx.coroutines.withTimeoutOrNull(80L) { layoutPreferenceDataStore.pornSafeMode.first() } }.getOrNull() ?: pornSafeModeEnabled
             val adultSourceIndex = if (isPornSafe) {
                 val addons = addonsCache.ifEmpty {
-                    runCatching { kotlinx.coroutines.withTimeoutOrNull(150L) { addonRepository.getInstalledAddons().first() } }
+                    runCatching { kotlinx.coroutines.withTimeoutOrNull(120L) { addonRepository.getInstalledAddons().first() } }
                         .getOrNull()
                         .orEmpty()
                 }
@@ -912,6 +930,7 @@ class HomeViewModel @Inject constructor(
             } else {
                 com.nuvio.tv.core.util.PornSafeFilter.AdultSourceIndex.EMPTY
             }
+            val prefsDoneMs = SystemClock.elapsedRealtime()
 
             separateNextUpRow = isSeparateNextUpRow
             continueWatchingSortMode = sortMode
@@ -1015,7 +1034,13 @@ class HomeViewModel @Inject constructor(
                     )
                 }
                 _initialCwResolved.value = true
-                Log.d(TAG, "Instant CW disk cache restored: main=${mainItems.size} upcoming=${upcomingOnly.size}")
+                val doneMs = SystemClock.elapsedRealtime()
+                Log.d(
+                    TAG,
+                    "Instant CW disk cache restored: main=${mainItems.size} upcoming=${upcomingOnly.size} " +
+                        "(dispatch=${startedAtMs - scheduledAtMs}ms disk=${diskDoneMs - startedAtMs}ms " +
+                        "prefs=${prefsDoneMs - diskDoneMs}ms build=${doneMs - prefsDoneMs}ms total=${doneMs - scheduledAtMs}ms)"
+                )
             }
         }
     }

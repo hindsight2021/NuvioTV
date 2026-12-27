@@ -881,6 +881,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 debug.markPhase("build-next-up")
                 val nextUpStartMs = SystemClock.elapsedRealtime()
                 val publishedPartialNextUpCount = AtomicInteger(0)
+                val lastPartialPublishElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)
+                val immediatePublishBudget = maxOf(4, advancedSeedContentIds.size)
                 val partialPublishMutex = Mutex()
                 val nextUpItems = buildLightweightNextUpItems(
                     allProgress = recentItems,
@@ -898,8 +900,14 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     onPartialUpdate = { partialNextUpItems ->
                         partialPublishMutex.withLock {
                             val partialCount = partialNextUpItems.size
-                            if (partialCount > publishedPartialNextUpCount.get()) {
+                            val nowElapsed = SystemClock.elapsedRealtime()
+                            val hasVisibleCw = _uiState.value.continueWatchingItems.isNotEmpty() ||
+                                _uiState.value.upcomingItems.isNotEmpty()
+                            val isImmediateWindow = !hasVisibleCw || partialCount <= immediatePublishBudget
+                            val throttleElapsed = (nowElapsed - lastPartialPublishElapsedMs.get()) >= 650L
+                            if (partialCount > publishedPartialNextUpCount.get() && (isImmediateWindow || throttleElapsed)) {
                                 publishedPartialNextUpCount.set(partialCount)
+                                lastPartialPublishElapsedMs.set(nowElapsed)
                                 val freshIds = partialNextUpItems.map { it.info.contentId }.toSet()
                                 val cachedPartialNextUp = partialNextUpItems.map { nextUp ->
                                     val cached = cachedEnrichmentFromNextUp[nextUp.info.contentId]
@@ -1228,7 +1236,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             }
                             val olderSemaphore = Semaphore(CW_MAX_OLDER_SEED_CONCURRENCY)
                             val olderMutationLock = Any()
-                            val discoveriesSincePersist = AtomicInteger(0)
+                            val discoveriesSincePublish = AtomicInteger(0)
+                            val lastOlderPublishElapsedMs = java.util.concurrent.atomic.AtomicLong(0L)
                             coroutineScope {
                                 uncachedSeeds.map { seed ->
                                     async {
@@ -1294,17 +1303,24 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                                     }
                                                 }
                                                 if (partialToInject.isNotEmpty()) {
-                                                    val shouldPersistNow = discoveriesSincePersist.incrementAndGet() % 3 == 0
-                                                    applyConclusiveOlderNextUpResults(
-                                                        resolvedItems = partialToInject,
-                                                        conclusivelyProcessedContentIds =
-                                                            conclusivelyProcessedOlderContentIds.toSet(),
-                                                        dismissedNextUpKeys = dismissedNextUp,
-                                                        sortMode = continueWatchingSortMode,
-                                                        pipelineProfileId = pipelineProfileId,
-                                                        persistSnapshot = shouldPersistNow,
-                                                        activeProgressContentIds = activeProgressContentIds
-                                                    )
+                                                    val countSince = discoveriesSincePublish.incrementAndGet()
+                                                    val nowElapsed = SystemClock.elapsedRealtime()
+                                                    val shouldPublishNow = countSince >= 4 ||
+                                                        (nowElapsed - lastOlderPublishElapsedMs.get()) >= 800L
+                                                    if (shouldPublishNow) {
+                                                        discoveriesSincePublish.set(0)
+                                                        lastOlderPublishElapsedMs.set(nowElapsed)
+                                                        applyConclusiveOlderNextUpResults(
+                                                            resolvedItems = partialToInject,
+                                                            conclusivelyProcessedContentIds =
+                                                                conclusivelyProcessedOlderContentIds.toSet(),
+                                                            dismissedNextUpKeys = dismissedNextUp,
+                                                            sortMode = continueWatchingSortMode,
+                                                            pipelineProfileId = pipelineProfileId,
+                                                            persistSnapshot = false,
+                                                            activeProgressContentIds = activeProgressContentIds
+                                                        )
+                                                    }
                                                 }
                                             } else {
                                                 val seedKey = buildNextUpSeedCacheKey(seed, showUnairedNextUp)
@@ -1389,6 +1405,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                     activeProgressContentIds = activeProgressContentIds
                                 )
                             }
+                            runCatching { cwEnrichmentCache.flushMetaSummaries() }
                         }
                     }
                 }
@@ -3004,8 +3021,11 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
     }
     var currentMeta = meta
     var nextVideo = resolveNextUpVideoFromMeta(progress, currentMeta, showUnairedNextUp, dismissedKeys, watchedEpisodes, hasActiveProgress)
-    if (nextVideo == null && isSeriesTypeCW(progress.contentType)) {
-        val supplemented = withTimeoutOrNull(6000L) {
+    val currentAirStatus = resolveSeriesAirStatus(currentMeta.releaseInfo, currentMeta.status)
+    val isConcludedSeriesWithEpisodes = currentMeta.videos.isNotEmpty() &&
+        (currentAirStatus == SeriesAirStatus.ENDED || currentAirStatus == SeriesAirStatus.CANCELED)
+    if (nextVideo == null && isSeriesTypeCW(progress.contentType) && !isConcludedSeriesWithEpisodes) {
+        val supplemented = withTimeoutOrNull(4000L) {
             try {
                 val lookupId = currentMeta.id.takeIf { it.startsWith("tt") }
                     ?: cwLastShowIdSiblings[progress.contentId]?.firstOrNull { it.startsWith("tt") && it != "__ambiguous__" }
@@ -3090,22 +3110,25 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
             synchronized(cwMetaCache) {
                 cwMetaCache["${progress.contentType}:${progress.contentId}"] = supplemented
             }
+            runCatching {
+                val keys = buildList {
+                    add(progress.contentId)
+                    if (supplemented.id.isNotBlank()) add(supplemented.id)
+                }.distinct()
+                cwEnrichmentCache.putMetaSummary(keys, supplemented.toCachedEntry())
+            }
             nextVideo = resolveNextUpVideoFromMeta(progress, currentMeta, showUnairedNextUp, dismissedKeys, watchedEpisodes, hasActiveProgress)
         }
     }
     if (nextVideo == null &&
         isSeriesTypeCW(progress.contentType) &&
+        !isConcludedSeriesWithEpisodes &&
         currentTmdbSettings.enabled
     ) {
         val tmdbId = resolveTmdbIdForNextUp(progress, currentMeta, debug)
         if (tmdbId != null) {
-            val maxKnownSeason = currentMeta.videos
-                .asSequence()
-                .mapNotNull { it.season?.takeIf { s -> s > 0 } }
-                .maxOrNull() ?: 0
-
             val currentSeason = progress.season ?: 1
-            val seasonsToFetch = listOf(currentSeason, currentSeason + 1, maxKnownSeason, maxKnownSeason + 1)
+            val seasonsToFetch = listOf(currentSeason, currentSeason + 1)
                 .filter { it > 0 }
                 .distinct()
             val fetchedEpisodes = runCatching {
@@ -3153,6 +3176,13 @@ private suspend fun HomeViewModel.findNextUpEpisodeFromMetaSeed(
                     currentMeta = updatedMeta
                     synchronized(cwMetaCache) {
                         cwMetaCache["${progress.contentType}:${progress.contentId}"] = updatedMeta
+                    }
+                    runCatching {
+                        val keys = buildList {
+                            add(progress.contentId)
+                            if (updatedMeta.id.isNotBlank()) add(updatedMeta.id)
+                        }.distinct()
+                        cwEnrichmentCache.putMetaSummary(keys, updatedMeta.toCachedEntry())
                     }
                     nextVideo = resolveNextUpVideoFromMeta(progress, updatedMeta, showUnairedNextUp, dismissedKeys, watchedEpisodes, hasActiveProgress)
                 }
@@ -3433,15 +3463,15 @@ private suspend fun HomeViewModel.resolveMetaForProgress(
             } else null
         } else null
 
+    // Prefer IMDb (tt*) IDs first so Cinemeta and meta_summaries_v2 hit on the first attempt
+    // instead of wasting round-trips on tmdb:* or bare numeric IDs.
     val idCandidates = buildList {
-        add(progress.contentId)
         imdbSibling?.let { add(it) }
-        if (progress.contentId.startsWith("tmdb:")) add(progress.contentId.substringAfter(':'))
+        add(progress.contentId)
         synchronized(cwTmdbIdCache) {
             cwTmdbIdCache["${progress.contentType}:${progress.contentId}"]
         }?.let { tmdbId ->
             add("tmdb:$tmdbId")
-            add(tmdbId)
         }
         for (sib in siblings) {
             if (sib != "__ambiguous__" && !sib.startsWith("trakt:") && !(progress.contentId.startsWith("tt") && sib.startsWith("tt"))) {

@@ -72,7 +72,7 @@ class WatchedSeriesStateHolder @Inject constructor(
         private val KEY = stringSetPreferencesKey("fully_watched_ids")
         private val REVALIDATION_STATE_KEY = stringPreferencesKey("revalidation_state_v2")
         private val VALIDATION_RESET_KEY = intPreferencesKey("validation_reset_version")
-        private const val VALIDATION_RESET_VERSION = 4 // bump to force migration
+        private const val VALIDATION_RESET_VERSION = 5 // bump to force migration after R8 keep rules
         private const val MAX_DEADLINE_THRESHOLD = Long.MAX_VALUE - 1000L
     }
 
@@ -328,7 +328,10 @@ class WatchedSeriesStateHolder @Inject constructor(
         if (json.isNullOrBlank()) return emptyMap()
         return runCatching {
             val type = object : TypeToken<Map<String, SeriesRevalidationState>>() {}.type
-            gson.fromJson<Map<String, SeriesRevalidationState>>(json, type) ?: emptyMap()
+            val raw = gson.fromJson<Map<String, SeriesRevalidationState>>(json, type) ?: return emptyMap()
+            // Guard against legacy R8-obfuscated entries where Gson could leave enum fields null.
+            @Suppress("SENSELESS_COMPARISON")
+            raw.filterValues { state -> state != null && state.status != null && state.deadline > 0L }
         }.getOrDefault(emptyMap())
     }
 }

@@ -177,11 +177,18 @@ internal fun ModernHeroMediaLayer(
                     .fillMaxSize()
                     .cinematicBackdrop(
                         mode = animatedBackgroundMode(),
-                        key = displayedBackdrop
+                        key = displayedBackdrop,
+                        paused = shouldPlay && trailerRendered
                     )
                     .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        alpha = 1f - transitionProgressState.value
+                        val backdropAlpha = 1f - transitionProgressState.value
+                        // Avoid permanent full-screen offscreen FBO allocation at steady state.
+                        compositingStrategy = if (backdropAlpha in 0.001f..0.999f) {
+                            CompositingStrategy.Offscreen
+                        } else {
+                            CompositingStrategy.Auto
+                        }
+                        alpha = backdropAlpha
                     },
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
@@ -224,7 +231,6 @@ internal fun ModernHeroGradientLayer(
     Box(
         modifier = modifier
             .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
                 alpha = if (isTrailerPlayingFullScreen()) 0f else 1f
             }
             .drawWithCache {

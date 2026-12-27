@@ -3,6 +3,9 @@ package com.nuvio.tv.data.local
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import com.nuvio.tv.core.profile.ProfileManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -136,12 +139,14 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
 
     // --- Next Up snapshot cache ---
 
-    private fun nextUpFile(): File {
-        val profileId = profileManager.activeProfileId.value
+    private fun nextUpFile(profileId: Int = profileManager.activeProfileId.value): File {
         val dir = File(context.filesDir, "cw_enrichment")
         dir.mkdirs()
-        return File(dir, "nextup_${profileId}.json")
+        return File(dir, "nextup_v2_${profileId}.json")
     }
+
+    private fun legacyNextUpFile(profileId: Int = profileManager.activeProfileId.value): File =
+        File(File(context.filesDir, "cw_enrichment"), "nextup_${profileId}.json")
 
     suspend fun getNextUpSnapshot(): List<CachedNextUpItem> = withContext(Dispatchers.IO) {
         val currentProfileId = profileManager.activeProfileId.value
@@ -149,10 +154,21 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
             inMemoryNextUpSnapshot?.let { return@withContext it }
         }
         try {
-            val file = nextUpFile()
+            // Remove legacy pre-R8-keep snapshot file written by older releases.
+            runCatching { legacyNextUpFile(currentProfileId).takeIf { it.exists() }?.delete() }
+            val file = nextUpFile(currentProfileId)
             if (!file.exists()) return@withContext emptyList()
-            val parsed: List<CachedNextUpItem> = gson.fromJson(file.readText(), object : TypeToken<List<CachedNextUpItem>>() {}.type)
+            val raw: List<CachedNextUpItem> = gson.fromJson(file.readText(), object : TypeToken<List<CachedNextUpItem>>() {}.type)
                 ?: emptyList()
+            @Suppress("SENSELESS_COMPARISON")
+            val parsed = raw.filter {
+                it != null &&
+                    it.contentId != null &&
+                    it.contentType != null &&
+                    it.name != null &&
+                    it.videoId != null &&
+                    it.genres != null
+            }
             cachedProfileId = currentProfileId
             inMemoryNextUpSnapshot = parsed
             parsed
@@ -177,7 +193,7 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         inMemoryNextUpSnapshot = items
         mutex.withLock {
             try {
-                val file = nextUpFile()
+                val file = nextUpFile(currentProfileId)
                 atomicWrite(file, gson.toJson(items))
                 lastNextUpWriteMs = System.currentTimeMillis()
                 lastNextUpHash = contentHash
@@ -190,12 +206,14 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
 
     // --- In-progress snapshot cache ---
 
-    private fun inProgressFile(): File {
-        val profileId = profileManager.activeProfileId.value
+    private fun inProgressFile(profileId: Int = profileManager.activeProfileId.value): File {
         val dir = File(context.filesDir, "cw_enrichment")
         dir.mkdirs()
-        return File(dir, "inprogress_${profileId}.json")
+        return File(dir, "inprogress_v2_${profileId}.json")
     }
+
+    private fun legacyInProgressFile(profileId: Int = profileManager.activeProfileId.value): File =
+        File(File(context.filesDir, "cw_enrichment"), "inprogress_${profileId}.json")
 
     suspend fun getInProgressSnapshot(): List<CachedInProgressItem> = withContext(Dispatchers.IO) {
         val currentProfileId = profileManager.activeProfileId.value
@@ -203,10 +221,21 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
             inMemoryInProgressSnapshot?.let { return@withContext it }
         }
         try {
-            val file = inProgressFile()
+            // Remove legacy pre-R8-keep snapshot file written by older releases.
+            runCatching { legacyInProgressFile(currentProfileId).takeIf { it.exists() }?.delete() }
+            val file = inProgressFile(currentProfileId)
             if (!file.exists()) return@withContext emptyList()
-            val parsed: List<CachedInProgressItem> = gson.fromJson(file.readText(), object : TypeToken<List<CachedInProgressItem>>() {}.type)
+            val raw: List<CachedInProgressItem> = gson.fromJson(file.readText(), object : TypeToken<List<CachedInProgressItem>>() {}.type)
                 ?: emptyList()
+            @Suppress("SENSELESS_COMPARISON")
+            val parsed = raw.filter {
+                it != null &&
+                    it.contentId != null &&
+                    it.contentType != null &&
+                    it.name != null &&
+                    it.videoId != null &&
+                    it.genres != null
+            }
             cachedProfileId = currentProfileId
             inMemoryInProgressSnapshot = parsed
             parsed
@@ -231,7 +260,7 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         inMemoryInProgressSnapshot = items
         mutex.withLock {
             try {
-                val file = inProgressFile()
+                val file = inProgressFile(currentProfileId)
                 atomicWrite(file, gson.toJson(items))
                 lastInProgressWriteMs = System.currentTimeMillis()
                 lastInProgressHash = contentHash
@@ -243,30 +272,33 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
     }
 
     // --- Persistent series meta summary cache (survives close/reopen for instant Next Up) ---
+    // Uses explicit JsonObject/JsonArray serialization (zero reflection / zero TypeToken)
+    // so R8 full-mode shrinking can never break nested generic deserialization.
 
     private fun metaSummariesFile(profileId: Int = profileManager.activeProfileId.value): File {
         val dir = File(context.filesDir, "cw_enrichment")
         dir.mkdirs()
-        return File(dir, "meta_summaries_${profileId}.json")
+        return File(dir, "meta_summaries_v2_${profileId}.json")
     }
+
+    private fun legacyMetaSummariesFile(profileId: Int = profileManager.activeProfileId.value): File =
+        File(File(context.filesDir, "cw_enrichment"), "meta_summaries_${profileId}.json")
 
     private fun ensureMetaSummariesLoadedLocked(profileId: Int): LinkedHashMap<String, CachedCwMetaEntry> {
         val existing = inMemoryMetaSummaries
         if (existing != null && metaCacheProfileId == profileId) return existing
         val loaded = LinkedHashMap<String, CachedCwMetaEntry>()
         try {
+            // Delete any incompatible legacy file written by plus.162.
+            runCatching { legacyMetaSummariesFile(profileId).takeIf { it.exists() }?.delete() }
             val file = metaSummariesFile(profileId)
             if (file.exists()) {
-                val raw: Map<String, CachedCwMetaEntry>? = gson.fromJson(
-                    file.readText(),
-                    object : TypeToken<Map<String, CachedCwMetaEntry>>() {}.type
+                val decoded = decodeMetaSummariesJson(
+                    raw = file.readText(),
+                    nowMs = System.currentTimeMillis(),
+                    ttlMs = META_CACHE_TTL_MS
                 )
-                val now = System.currentTimeMillis()
-                raw?.forEach { (k, v) ->
-                    if (v != null && (now - v.savedAtMs) < META_CACHE_TTL_MS) {
-                        loaded[k] = v
-                    }
-                }
+                loaded.putAll(decoded)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to read meta summaries cache: ${e.message}")
@@ -329,7 +361,7 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         }
         mutex.withLock {
             try {
-                atomicWrite(metaSummariesFile(profileId), gson.toJson(snapshot))
+                atomicWrite(metaSummariesFile(profileId), encodeMetaSummariesJson(snapshot))
                 lastMetaWriteMs = System.currentTimeMillis()
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to write meta summaries cache: ${e.message}")
@@ -364,13 +396,17 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         }
         mutex.withLock {
             try {
-                nextUpFile().delete()
-                inProgressFile().delete()
-                metaSummariesFile().delete()
+                val pid = profileManager.activeProfileId.value
+                nextUpFile(pid).delete()
+                legacyNextUpFile(pid).delete()
+                inProgressFile(pid).delete()
+                legacyInProgressFile(pid).delete()
+                metaSummariesFile(pid).delete()
+                legacyMetaSummariesFile(pid).delete()
                 lastNextUpHash = 0
                 lastInProgressHash = 0
                 lastMetaWriteMs = 0L
-                Log.d(TAG, "Cleared CW enrichment cache for profile ${profileManager.activeProfileId.value}")
+                Log.d(TAG, "Cleared CW enrichment cache for profile $pid")
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to clear CW enrichment cache: ${e.message}")
             }
@@ -388,4 +424,160 @@ class ContinueWatchingEnrichmentCache @Inject constructor(
         }
     }
 
+}
+
+/**
+ * Reflection-free JSON serializer for [CachedCwMetaEntry] maps.
+ * Immune to R8 generic signature erasure and field obfuscation.
+ */
+internal fun encodeMetaSummariesJson(map: Map<String, CachedCwMetaEntry>): String {
+    val root = JsonObject()
+    for ((key, entry) in map) {
+        val obj = JsonObject()
+        obj.addProperty("id", entry.id)
+        obj.addProperty("name", entry.name)
+        entry.poster?.let { obj.addProperty("poster", it) }
+        entry.backdropUrl?.let { obj.addProperty("backdropUrl", it) }
+        entry.logo?.let { obj.addProperty("logo", it) }
+        entry.description?.let { obj.addProperty("description", it) }
+        if (entry.genres.isNotEmpty()) {
+            val genresArr = JsonArray()
+            entry.genres.forEach { genresArr.add(it) }
+            obj.add("genres", genresArr)
+        }
+        entry.releaseInfo?.let { obj.addProperty("releaseInfo", it) }
+        entry.status?.let { obj.addProperty("status", it) }
+        entry.imdbRating?.let { if (it.isFinite()) obj.addProperty("imdbRating", it) }
+        entry.language?.let { obj.addProperty("language", it) }
+        entry.country?.let { obj.addProperty("country", it) }
+        if (entry.videos.isNotEmpty()) {
+            val videosArr = JsonArray()
+            for (video in entry.videos) {
+                val vObj = JsonObject()
+                vObj.addProperty("id", video.id)
+                video.title?.let { vObj.addProperty("title", it) }
+                video.released?.let { vObj.addProperty("released", it) }
+                video.thumbnail?.let { vObj.addProperty("thumbnail", it) }
+                video.season?.let { vObj.addProperty("season", it) }
+                video.episode?.let { vObj.addProperty("episode", it) }
+                video.overview?.let { vObj.addProperty("overview", it) }
+                video.available?.let { vObj.addProperty("available", it) }
+                videosArr.add(vObj)
+            }
+            obj.add("videos", videosArr)
+        }
+        obj.addProperty("savedAtMs", entry.savedAtMs)
+        root.add(key, obj)
+    }
+    return root.toString()
+}
+
+/**
+ * Reflection-free JSON deserializer for [CachedCwMetaEntry] maps.
+ * Drops expired entries and skips malformed entries without failing the whole cache.
+ */
+internal fun decodeMetaSummariesJson(
+    raw: String,
+    nowMs: Long,
+    ttlMs: Long
+): LinkedHashMap<String, CachedCwMetaEntry> {
+    val result = LinkedHashMap<String, CachedCwMetaEntry>()
+    val root = runCatching { JsonParser.parseString(raw) }
+        .getOrNull()
+        ?.takeIf { it.isJsonObject }
+        ?.asJsonObject
+        ?: return result
+
+    for ((key, element) in root.entrySet()) {
+        if (!element.isJsonObject) continue
+        runCatching {
+            val obj = element.asJsonObject
+            val id = obj.optStringOrNull("id") ?: return@runCatching
+            val savedAtMs = obj.optLongOrNull("savedAtMs") ?: 0L
+            if (savedAtMs <= 0L || (nowMs - savedAtMs) >= ttlMs) return@runCatching
+
+            val genres = buildList {
+                val arr = obj.get("genres")?.takeIf { it.isJsonArray }?.asJsonArray
+                if (arr != null) {
+                    for (item in arr) {
+                        if (item.isJsonPrimitive && item.asJsonPrimitive.isString) {
+                            val value = item.asString
+                            if (value.isNotEmpty()) add(value)
+                        }
+                    }
+                }
+            }
+
+            val videos = buildList {
+                val arr = obj.get("videos")?.takeIf { it.isJsonArray }?.asJsonArray
+                if (arr != null) {
+                    for (item in arr) {
+                        if (!item.isJsonObject) continue
+                        val vObj = item.asJsonObject
+                        val vId = vObj.optStringOrNull("id") ?: ""
+                        add(
+                            CachedCwVideoEntry(
+                                id = vId,
+                                title = vObj.optStringOrNull("title"),
+                                released = vObj.optStringOrNull("released"),
+                                thumbnail = vObj.optStringOrNull("thumbnail"),
+                                season = vObj.optIntOrNull("season"),
+                                episode = vObj.optIntOrNull("episode"),
+                                overview = vObj.optStringOrNull("overview"),
+                                available = vObj.optBooleanOrNull("available")
+                            )
+                        )
+                    }
+                }
+            }
+
+            result[key] = CachedCwMetaEntry(
+                id = id,
+                name = obj.optStringOrNull("name") ?: "",
+                poster = obj.optStringOrNull("poster"),
+                backdropUrl = obj.optStringOrNull("backdropUrl"),
+                logo = obj.optStringOrNull("logo"),
+                description = obj.optStringOrNull("description"),
+                genres = genres,
+                releaseInfo = obj.optStringOrNull("releaseInfo"),
+                status = obj.optStringOrNull("status"),
+                imdbRating = obj.optFloatOrNull("imdbRating"),
+                language = obj.optStringOrNull("language"),
+                country = obj.optStringOrNull("country"),
+                videos = videos,
+                savedAtMs = savedAtMs
+            )
+        }
+    }
+    return result
+}
+
+private fun JsonObject.optStringOrNull(key: String): String? {
+    val el = get(key) ?: return null
+    if (!el.isJsonPrimitive) return null
+    return runCatching { el.asString }.getOrNull()
+}
+
+private fun JsonObject.optIntOrNull(key: String): Int? {
+    val el = get(key) ?: return null
+    if (!el.isJsonPrimitive || !el.asJsonPrimitive.isNumber) return null
+    return runCatching { el.asInt }.getOrNull()
+}
+
+private fun JsonObject.optLongOrNull(key: String): Long? {
+    val el = get(key) ?: return null
+    if (!el.isJsonPrimitive || !el.asJsonPrimitive.isNumber) return null
+    return runCatching { el.asLong }.getOrNull()
+}
+
+private fun JsonObject.optFloatOrNull(key: String): Float? {
+    val el = get(key) ?: return null
+    if (!el.isJsonPrimitive || !el.asJsonPrimitive.isNumber) return null
+    return runCatching { el.asFloat }.getOrNull()?.takeIf { it.isFinite() }
+}
+
+private fun JsonObject.optBooleanOrNull(key: String): Boolean? {
+    val el = get(key) ?: return null
+    if (!el.isJsonPrimitive || !el.asJsonPrimitive.isBoolean) return null
+    return runCatching { el.asBoolean }.getOrNull()
 }
