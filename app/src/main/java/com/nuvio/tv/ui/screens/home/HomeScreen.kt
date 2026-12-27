@@ -357,11 +357,14 @@ fun HomeScreen(
         }
     }
 
+    val hasCachedCw = uiState.continueWatchingItems.isNotEmpty() || uiState.upcomingItems.isNotEmpty()
+
     LaunchedEffect(
         uiState.isLoading,
         hasCatalogContent,
         hasCollectionContent,
         hasHeroContent,
+        hasCachedCw,
         initialCwResolved,
         modernPresentationReady
     ) {
@@ -372,7 +375,6 @@ fun HomeScreen(
         // Wait until catalog loading has completed with content AND the CW
         // pipeline has completed its first emission, OR release immediately if CW is cached.
         if (!homeStableGateReleased) {
-            val hasCachedCw = uiState.continueWatchingItems.isNotEmpty() || uiState.upcomingItems.isNotEmpty()
             if ((hasCachedCw && modernPresentationReady) ||
                 (catalogLoadingStarted &&
                     !uiState.isLoading &&

@@ -132,12 +132,19 @@ class AuthManager @Inject constructor(
                             if (user.email.isNullOrBlank()) {
                                 clearInvalidRemoteSession()
                                 finishStartupAuthDiagnostics("signed_out", "authenticated_session_missing_email")
-                            } else if (!validateAuthenticatedSession(force = false)) {
-                                finishStartupAuthDiagnostics("signed_out", "authenticated_session_invalid")
                             } else {
+                                // Unblock cold-start UI immediately from the cached authenticated
+                                // session (avoids up to 10s splash stall when api.nuvio.tv is slow
+                                // or unreachable) and validate the remote session asynchronously.
                                 _authState.value = AuthState.FullAccount(userId = user.id, email = user.email!!)
                                 authSessionNoticeDataStore.markNuvioAuthenticated()
-                                finishStartupAuthDiagnostics("success", "authenticated_session_validated")
+                                scope.launch {
+                                    if (!validateAuthenticatedSession(force = false)) {
+                                        finishStartupAuthDiagnostics("signed_out", "authenticated_session_invalid")
+                                    } else {
+                                        finishStartupAuthDiagnostics("success", "authenticated_session_validated")
+                                    }
+                                }
                             }
                         } else {
                             clearInvalidRemoteSession()
