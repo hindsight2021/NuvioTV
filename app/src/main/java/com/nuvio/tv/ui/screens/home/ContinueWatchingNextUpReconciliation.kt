@@ -206,6 +206,9 @@ internal fun selectPreferredContinueWatchingDuplicate(
 
 /**
  * Deduplicates Continue Watching items so that each logical show/movie appears at most once.
+ * Uses hash indices for O(N) lookup across contentId, sibling map, canonical cluster key,
+ * embedded IMDb IDs, and normalized series titles (preserving exact equivalence to pairwise
+ * [areContinueWatchingDuplicates] without O(N^2) regex/normalization overhead).
  */
 fun deduplicateContinueWatchingItems(
     items: List<ContinueWatchingItem>,
@@ -214,17 +217,81 @@ fun deduplicateContinueWatchingItems(
     if (items.size <= 1) return items
 
     val result = ArrayList<ContinueWatchingItem>(items.size)
+    val indexByContentId = HashMap<String, Int>(items.size * 2)
+    val indexBySiblingTarget = HashMap<String, Int>(items.size * 2)
+    val indexByCanonicalKey = HashMap<String, Int>(items.size)
+    val indexByImdbId = HashMap<String, Int>(items.size * 2)
+    val indicesByTitle = HashMap<String, MutableList<Int>>(items.size)
+
+    fun indexItem(idx: Int, entry: ContinueWatchingItem) {
+        val id = entry.contentId()
+        indexByContentId.putIfAbsent(id, idx)
+        siblingsMap[id]?.forEach { sib ->
+            if (sib != "__ambiguous__") {
+                indexBySiblingTarget.putIfAbsent(sib, idx)
+            }
+        }
+        val canonical = resolveCanonicalClusterKey(id, siblingsMap)
+        if (canonical != id) {
+            indexByCanonicalKey.putIfAbsent(canonical, idx)
+        }
+        for (imdb in extractAllItemImdbIds(entry)) {
+            indexByImdbId.putIfAbsent(imdb, idx)
+        }
+        val isSeries = entry.isSeries() || entry is ContinueWatchingItem.NextUp ||
+            entry.season() != null || entry.episode() != null
+        if (isSeries) {
+            val normTitle = normalizeShowTitleForGrouping(entry.title())
+            if (normTitle.length >= 2) {
+                val bucket = indicesByTitle.getOrPut(normTitle) { ArrayList(2) }
+                if (idx !in bucket) bucket.add(idx)
+            }
+        }
+    }
 
     for (item in items) {
-        val duplicateIndex = result.indexOfFirst { existing ->
-            areContinueWatchingDuplicates(existing, item, siblingsMap)
+        val id = item.contentId()
+        var duplicateIndex = Int.MAX_VALUE
+
+        indexByContentId[id]?.let { if (it < duplicateIndex) duplicateIndex = it }
+        indexBySiblingTarget[id]?.let { if (it < duplicateIndex) duplicateIndex = it }
+        siblingsMap[id]?.forEach { sib ->
+            indexByContentId[sib]?.let { if (it < duplicateIndex) duplicateIndex = it }
+        }
+        val canonical = resolveCanonicalClusterKey(id, siblingsMap)
+        if (canonical != id) {
+            indexByCanonicalKey[canonical]?.let { if (it < duplicateIndex) duplicateIndex = it }
+        }
+        for (imdb in extractAllItemImdbIds(item)) {
+            indexByImdbId[imdb]?.let { if (it < duplicateIndex) duplicateIndex = it }
+        }
+        val isSeries = item.isSeries() || item is ContinueWatchingItem.NextUp ||
+            item.season() != null || item.episode() != null
+        if (isSeries) {
+            val normTitle = normalizeShowTitleForGrouping(item.title())
+            if (normTitle.length >= 2) {
+                indicesByTitle[normTitle]?.forEach { candidateIdx ->
+                    if (candidateIdx < duplicateIndex &&
+                        areContinueWatchingDuplicates(result[candidateIdx], item, siblingsMap)
+                    ) {
+                        duplicateIndex = candidateIdx
+                    }
+                }
+            }
         }
 
-        if (duplicateIndex == -1) {
+        if (duplicateIndex == Int.MAX_VALUE) {
+            val newIdx = result.size
             result.add(item)
+            indexItem(newIdx, item)
         } else {
             val existing = result[duplicateIndex]
-            result[duplicateIndex] = selectPreferredContinueWatchingDuplicate(existing, item)
+            val preferred = selectPreferredContinueWatchingDuplicate(existing, item)
+            result[duplicateIndex] = preferred
+            indexItem(duplicateIndex, preferred)
+            if (preferred !== item) {
+                indexItem(duplicateIndex, item)
+            }
         }
     }
 

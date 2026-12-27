@@ -294,6 +294,8 @@ private val LEADING_ARTICLE_REGEX = Regex("""^(the|a|an)\s+""", RegexOption.IGNO
 private val NON_ALPHANUMERIC_REGEX = Regex("""[^a-z0-9]+""")
 private val WHITESPACE_REGEX = Regex("""\s+""")
 private val DIACRITICS_REGEX = Regex("""\p{Mn}+""")
+private const val NORMALIZED_TITLE_CACHE_MAX_SIZE = 512
+private val normalizedShowTitleCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 private val COUNTRY_EDITION_TAGS = setOf(
     "us", "uk", "au", "nz", "ca", "canada", "gb", "usa", "australia", "new zealand"
@@ -307,6 +309,7 @@ private val COUNTRY_EDITION_TAGS = setOf(
  */
 fun normalizeShowTitleForGrouping(name: String?): String {
     if (name.isNullOrBlank()) return ""
+    normalizedShowTitleCache[name]?.let { return it }
     var result = name.trim().lowercase(Locale.ROOT)
     result = Normalizer.normalize(result, Normalizer.Form.NFD).replace(DIACRITICS_REGEX, "")
 
@@ -338,7 +341,12 @@ fun normalizeShowTitleForGrouping(name: String?): String {
     if (keptTags.isNotEmpty()) {
         normalizedBase = (listOf(normalizedBase) + keptTags).joinToString(" ")
     }
-    return WHITESPACE_REGEX.replace(normalizedBase, " ").trim()
+    val finalNormalized = WHITESPACE_REGEX.replace(normalizedBase, " ").trim()
+    if (normalizedShowTitleCache.size >= NORMALIZED_TITLE_CACHE_MAX_SIZE) {
+        normalizedShowTitleCache.clear()
+    }
+    normalizedShowTitleCache[name] = finalNormalized
+    return finalNormalized
 }
 
 /**
