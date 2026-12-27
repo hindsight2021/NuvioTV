@@ -727,7 +727,7 @@ internal fun ModernRowSection(
                     ImageRequest.Builder(context)
                         .data(url)
                         .crossfade(false)
-                        .precision(coil3.size.Precision.EXACT)
+                        .precision(coil3.size.Precision.INEXACT)
                         .memoryCacheKey(cacheKey)
                         .size(width = widthPx, height = heightPx)
                         .apply {
@@ -1192,7 +1192,7 @@ private fun ModernCarouselCard(
             val builder = ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(false)
-                .precision(coil3.size.Precision.EXACT)
+                .precision(coil3.size.Precision.INEXACT)
                 .memoryCacheKey(cacheKey)
                 .size(width = requestWidthPx, height = requestHeightPx)
             if (revalidationKey > 0) {
@@ -1214,7 +1214,7 @@ private fun ModernCarouselCard(
             ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(false)
-                .precision(coil3.size.Precision.EXACT)
+                .precision(coil3.size.Precision.INEXACT)
                 .memoryCacheKey("${it}_${maxLogoWidthPx}x${logoHeightPx}")
                 .size(width = maxLogoWidthPx, height = logoHeightPx)
                 .build()

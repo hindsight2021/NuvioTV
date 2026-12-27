@@ -53,6 +53,7 @@ internal fun HomeViewModel.invalidateDueContinueWatchingMetadata(
     }
     cwNextUpNegativeCacheTimestamps.keys.removeAll { it.substringBefore('|') in expanded }
     expanded.forEach(metaRepository::clearCacheForId)
+    runCatching { cwEnrichmentCache.invalidateMetaSummaries(expanded) }
     cwLastBadgeEpisodeKeys = emptySet()
     Log.d("ContinueWatching", "revalidate ids=${expanded.joinToString()}")
 }

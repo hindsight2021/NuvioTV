@@ -42,16 +42,19 @@ fun HomeClockWithDate(
     var currentTime by remember { mutableStateOf(LocalDateTime.now()) }
     val weatherState by HomeAssistantWeatherService.weatherState.collectAsState()
 
-    // Clock update loop
+    // Align clock updates to minute boundaries instead of recomposing every second.
     LaunchedEffect(Unit) {
         while (true) {
             currentTime = LocalDateTime.now()
-            delay(1000L)
+            val millisIntoMinute = System.currentTimeMillis() % 60_000L
+            val delayMs = (60_000L - millisIntoMinute).coerceIn(500L, 60_000L) + 50L
+            delay(delayMs)
         }
     }
 
-    // Home Assistant weather refresh loop
+    // Home Assistant weather refresh loop (brief startup grace so Home/CW get network priority)
     LaunchedEffect(Unit) {
+        delay(3_500L)
         while (true) {
             HomeAssistantWeatherService.refresh()
             delay(60_000L)
@@ -63,24 +66,39 @@ fun HomeClockWithDate(
         DateFormat.is24HourFormat(context)
     }
 
-    val timeDigits = remember(currentTime, is24Hour, locale) {
-        val pattern = if (is24Hour) "HH:mm" else "h:mm"
-        currentTime.format(DateTimeFormatter.ofPattern(pattern, locale))
+    val timeFormatter = remember(is24Hour, locale) {
+        DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm", locale)
+    }
+    val amPmFormatter = remember(locale) {
+        DateTimeFormatter.ofPattern("a", locale)
+    }
+    val dateFormatter = remember(locale) {
+        val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEMMMd")
+        DateTimeFormatter.ofPattern(pattern, locale)
     }
 
-    val amPmIndicator = remember(currentTime, is24Hour, locale) {
+    val minuteKey = remember(currentTime) {
+        (currentTime.year * 1000 + currentTime.dayOfYear) * 1440 + currentTime.hour * 60 + currentTime.minute
+    }
+    val dayKey = remember(currentTime) {
+        currentTime.year * 1000 + currentTime.dayOfYear
+    }
+
+    val timeDigits = remember(minuteKey, timeFormatter) {
+        currentTime.format(timeFormatter)
+    }
+
+    val amPmIndicator = remember(minuteKey, is24Hour, amPmFormatter) {
         if (is24Hour) "" else {
-            currentTime.format(DateTimeFormatter.ofPattern("a", locale))
+            currentTime.format(amPmFormatter)
                 .uppercase()
                 .replace(".", "")
                 .trim()
         }
     }
 
-    val dateString = remember(currentTime, locale) {
-        val skeleton = "EEEEMMMd"
-        val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
-        currentTime.format(DateTimeFormatter.ofPattern(pattern, locale))
+    val dateString = remember(dayKey, dateFormatter) {
+        currentTime.format(dateFormatter)
     }
 
     val scandiShadow = remember {

@@ -5,9 +5,16 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.util.Log
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.isNewYearSplashPeriod
+import com.nuvio.tv.ui.components.resolveHolidaySeasonMode
+import java.util.concurrent.Executors
 
 object StartupSoundPlayer {
     private const val TAG = "StartupSoundPlayer"
+
+    private val soundExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "NuvioStartupSound").apply { isDaemon = true }
+    }
 
     @Volatile
     private var activePlayer: MediaPlayer? = null
@@ -15,9 +22,29 @@ object StartupSoundPlayer {
     val isPlaying: Boolean
         get() = activePlayer?.runCatching { isPlaying }?.getOrDefault(false) ?: false
 
+    internal fun resolveStartupSoundRes(
+        holidayThemeEnabled: Boolean,
+        date: java.time.LocalDate = java.time.LocalDate.now()
+    ): Int {
+        val mode = resolveHolidaySeasonMode(enabled = holidayThemeEnabled, date = date)
+        return when {
+            isNewYearSplashPeriod(mode) -> R.raw.nuvio_startup_newyear
+            holidayThemeEnabled -> R.raw.nuvio_startup_holiday
+            else -> R.raw.nuvio_startup
+        }
+    }
+
     fun play(context: Context) {
+        val appContext = context.applicationContext ?: context
+        // Run off Main Thread so cold-start MediaPlayer.prepare() never stalls Activity.onCreate().
+        soundExecutor.execute {
+            playInternal(appContext)
+        }
+    }
+
+    private fun playInternal(appContext: Context) {
         try {
-            val prefs = context.getSharedPreferences("nuvio_plus_prefs", Context.MODE_PRIVATE)
+            val prefs = appContext.getSharedPreferences("nuvio_plus_prefs", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("enable_startup_sound", true)) {
                 Log.d(TAG, "Startup sound disabled in preferences")
                 return
@@ -32,13 +59,12 @@ object StartupSoundPlayer {
 
             stop()
 
-            val appContext = context.applicationContext
             val splashPrefs = appContext.getSharedPreferences("startup_splash", Context.MODE_PRIVATE)
             val holidayThemeEnabled = splashPrefs.getBoolean(
                 "holiday_theme_enabled",
                 com.nuvio.tv.data.local.ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
             )
-            val soundRes = if (holidayThemeEnabled) R.raw.nuvio_startup_holiday else R.raw.nuvio_startup
+            val soundRes = resolveStartupSoundRes(holidayThemeEnabled)
             val afd = appContext.resources.openRawResourceFd(soundRes) ?: run {
                 Log.w(TAG, "Could not open raw resource for startup chime")
                 return

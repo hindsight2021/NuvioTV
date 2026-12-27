@@ -1,5 +1,8 @@
 package com.nuvio.tv.data.simkl
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import javax.inject.Inject
 
 class SimklSyncEngine internal constructor(
@@ -48,16 +51,18 @@ class SimklSyncEngine internal constructor(
         ).reconcileWatchedPlayback()
     }
 
-    private suspend fun initialSync(): SimklSyncSnapshot {
-        val entries = buildList {
-            SimklMediaType.entries.forEach { type ->
-                addAll(remote.fetchAllItems(SimklAllItemsRequest.Bootstrap(type)).entriesFor(type))
-            }
+    private suspend fun initialSync(): SimklSyncSnapshot = coroutineScope {
+        val entriesDeferred = SimklMediaType.entries.map { type ->
+            async { remote.fetchAllItems(SimklAllItemsRequest.Bootstrap(type)).entriesFor(type) }
         }
-        val playback = remote.fetchPlayback()
-        val activities = remote.fetchActivities()
+        val playbackDeferred = async { remote.fetchPlayback() }
+        val activitiesDeferred = async { remote.fetchActivities() }
+
+        val entries = entriesDeferred.awaitAll().flatten()
+        val playback = playbackDeferred.await()
+        val activities = activitiesDeferred.await()
         val now = nowEpochMs()
-        return SimklSyncSnapshot(
+        SimklSyncSnapshot(
             isInitialized = true,
             watermark = activities.all,
             activities = activities,

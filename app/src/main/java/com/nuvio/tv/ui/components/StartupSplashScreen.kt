@@ -70,7 +70,19 @@ fun StartupSplashScreen(
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         if (holidayThemeEnabled) {
-            // Holiday Cinema Edition splash: bespoke frosted obsidian/gold/ice-cyan Titanium Lotus + live snow/fireworks
+            val effectiveSeasonMode = if (holidaySeasonMode == HolidaySeasonMode.OFF) {
+                HolidaySeasonMode.HOLIDAY
+            } else {
+                holidaySeasonMode
+            }
+            val useNewYearEdition = isNewYearSplashPeriod(effectiveSeasonMode)
+            val splashRes = if (useNewYearEdition) {
+                R.drawable.splash_newyear_nuvio
+            } else {
+                R.drawable.splash_holiday_nuvio
+            }
+
+            // Seasonal Cinema Edition splash: Titanium Lotus + live fireworks (Dec 26–Jan 1) or snow
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -80,7 +92,7 @@ fun StartupSplashScreen(
                     }
             ) {
                 Image(
-                    painter = painterResource(R.drawable.splash_holiday_nuvio),
+                    painter = painterResource(splashRes),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
@@ -90,11 +102,9 @@ fun StartupSplashScreen(
             HolidayAtmosphereOverlay(
                 enabled = true,
                 showTopLights = false,
-                seasonMode = if (holidaySeasonMode == HolidaySeasonMode.OFF) {
-                    HolidaySeasonMode.HOLIDAY
-                } else {
-                    holidaySeasonMode
-                }
+                seasonMode = effectiveSeasonMode,
+                fireworksIntensity = if (useNewYearEdition) 1.0f else 0f,
+                isSplashMode = true
             )
 
             Column(
@@ -105,7 +115,7 @@ fun StartupSplashScreen(
                 verticalArrangement = Arrangement.Bottom
             ) {
                 Text(
-                    text = if (holidaySeasonMode == HolidaySeasonMode.NEW_YEAR) {
+                    text = if (useNewYearEdition) {
                         "NEW YEAR CINEMA EDITION"
                     } else {
                         "HOLIDAY CINEMA EDITION"
@@ -114,14 +124,14 @@ fun StartupSplashScreen(
                         letterSpacing = 4.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color(0xE6FFE099)
+                    color = Color(0xF0FFE3A3)
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 LoadingIndicator(
                     modifier = Modifier.size(36.dp),
-                    color = Color(0xFFFFD678)
+                    color = Color(0xFFFFD873)
                 )
             }
         } else if (hasProfileBackground) {

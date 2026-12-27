@@ -175,11 +175,6 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
             .collectLatest { installedAddons ->
                 val addons = installedAddons.enabledAddons()
                 addonsCache = addons
-                if (!_initialCwResolved.value) {
-                    withTimeoutOrNull(300L) {
-                        _initialCwResolved.first { it }
-                    }
-                }
                 loadAllCatalogsPipeline(addons)
             }
     }

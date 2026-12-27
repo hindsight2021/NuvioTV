@@ -397,13 +397,17 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     && old.rpdbApiKey == new.rpdbApiKey
             }
             .debounce { input ->
-                // Initial startup with cached CW: build immediately with 0ms delay.
-                if (_modernHomePresentation.value.rows.list.isEmpty() && (input.continueWatchingItems.isNotEmpty() || input.upcomingItems.isNotEmpty())) {
+                // Initial startup: build immediately with 0ms delay as soon as CW or any catalog row exists.
+                if (_modernHomePresentation.value.rows.list.isEmpty() &&
+                    (input.continueWatchingItems.isNotEmpty() ||
+                        input.upcomingItems.isNotEmpty() ||
+                        input.catalogRows.any { it.items.isNotEmpty() })
+                ) {
                     0L
                 } else if (catalogsLoadInProgress) {
-                    300L
+                    180L
                 } else {
-                    80L
+                    60L
                 }
             }
             .collectLatest { input ->

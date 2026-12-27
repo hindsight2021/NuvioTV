@@ -219,7 +219,7 @@ internal fun ModernHomeRowsList(
                                 ImageRequest.Builder(context)
                                     .data(url)
                                     .crossfade(false)
-                                    .precision(coil3.size.Precision.EXACT)
+                                    .precision(coil3.size.Precision.INEXACT)
                                     .memoryCacheKey(cacheKey)
                                     .size(width = wPx, height = hPx)
                                     .build()
@@ -429,7 +429,7 @@ internal fun ModernHomeRowsList(
 
             itemsIndexed(
                 items = carouselRows.list,
-                key = { index, row -> "${row.key}_$index" },
+                key = { _, row -> row.key },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
             ) { index, row ->
                 val upFocusTarget = if (index == 0) {

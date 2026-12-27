@@ -1,9 +1,9 @@
 package com.nuvio.tv.core.image
 
+import android.os.SystemClock
 import android.util.Log
 import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
-import coil3.memory.MemoryCache
 import coil3.network.CacheStrategy
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
@@ -23,8 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - Stale cache -> serve immediately, revalidate in background.
  * - No cache -> normal network fetch.
  *
- * On background 200 (new image), evicts memory cache and notifies
- * [ImageInvalidationBus] so visible composables reload in-place.
+ * Defers background revalidations during the initial startup window and bounds
+ * concurrency so image checks never compete with CW/Next Up or catalog startup.
  */
 @OptIn(ExperimentalCoilApi::class)
 class StaleWhileRevalidateCacheStrategy(
@@ -35,8 +37,12 @@ class StaleWhileRevalidateCacheStrategy(
     companion object {
         private const val TAG = "NuvioSWR"
         private const val REVALIDATION_COOLDOWN_MS = 10L * 60 * 1000 // 10 min
+        private const val STARTUP_GRACE_PERIOD_MS = 10_000L
+        private const val MAX_CONCURRENT_REVALIDATIONS = 3
+        private val createdAtElapsedMs = SystemClock.elapsedRealtime()
         private val revalidatingUrls = ConcurrentHashMap.newKeySet<String>()
         private val revalidatedAt = ConcurrentHashMap<String, Long>()
+        private val revalidationSemaphore = Semaphore(MAX_CONCURRENT_REVALIDATIONS)
     }
 
     private val revalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -53,7 +59,8 @@ class StaleWhileRevalidateCacheStrategy(
         val url = networkRequest.url
         val lastRevalidated = revalidatedAt[url]
         val now = System.currentTimeMillis()
-        if (lastRevalidated == null || (now - lastRevalidated) > REVALIDATION_COOLDOWN_MS) {
+        val pastStartupGrace = (SystemClock.elapsedRealtime() - createdAtElapsedMs) >= STARTUP_GRACE_PERIOD_MS
+        if (pastStartupGrace && (lastRevalidated == null || (now - lastRevalidated) > REVALIDATION_COOLDOWN_MS)) {
             scheduleBackgroundRevalidation(url, cacheResponse)
         }
         return CacheStrategy.ReadResult(cacheResponse)
@@ -73,27 +80,30 @@ class StaleWhileRevalidateCacheStrategy(
 
         revalidationScope.launch {
             try {
-                val client = revalidationClient()
-                val requestBuilder = Request.Builder().url(url)
-                cachedResponse.headers["etag"]?.let {
-                    requestBuilder.addHeader("If-None-Match", it)
-                }
-                cachedResponse.headers["last-modified"]?.let {
-                    requestBuilder.addHeader("If-Modified-Since", it)
-                }
-
-                val response = client.newCall(requestBuilder.build()).execute()
-                try {
-                    when (response.code) {
-                        304 -> { /* unchanged */ }
-                        in 200..299 -> {
-                            evictFromDiskCache(url)
-                            ImageInvalidationBus.notifyInvalidated(url)
-                        }
-                        else -> Log.w(TAG, "Revalidation ${response.code}: ${url.take(80)}")
+                revalidationSemaphore.withPermit {
+                    val client = revalidationClient()
+                    val requestBuilder = Request.Builder().url(url)
+                    cachedResponse.headers["etag"]?.let {
+                        requestBuilder.addHeader("If-None-Match", it)
                     }
-                } finally {
-                    response.close()
+                    cachedResponse.headers["last-modified"]?.let {
+                        requestBuilder.addHeader("If-Modified-Since", it)
+                    }
+
+                    val response = client.newCall(requestBuilder.build()).execute()
+                    try {
+                        when (response.code) {
+                            304 -> { /* unchanged */ }
+                            in 200..299 -> {
+                                evictFromMemoryCache(url)
+                                evictFromDiskCache(url)
+                                ImageInvalidationBus.notifyInvalidated(url)
+                            }
+                            else -> Log.w(TAG, "Revalidation ${response.code}: ${url.take(80)}")
+                        }
+                    } finally {
+                        response.close()
+                    }
                 }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {

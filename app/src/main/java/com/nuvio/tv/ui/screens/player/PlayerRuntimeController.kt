@@ -363,6 +363,8 @@ class PlayerRuntimeController(
     internal var firstFrameWatchdogJob: Job? = null
     internal var startupWatchdogJob: Job? = null
     internal var stallWatchdogJob: Job? = null
+    internal var stallRebuildStreamUrl: String? = null
+    internal var stallRebuildPositionMs: Long = 0L
     internal var hideControlsJob: Job? = null
     internal var hideSeekOverlayJob: Job? = null
     internal var watchProgressSaveJob: Job? = null

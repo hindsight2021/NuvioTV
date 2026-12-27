@@ -37,6 +37,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -150,6 +152,7 @@ private enum class RestoreTarget {
     COMPANY_OR_NETWORK
 }
 
+private const val LOADING_SKELETON_DELAY_MS = 300L
 private enum class PeopleSectionTab {
     CAST,
     RATINGS,
@@ -627,6 +630,11 @@ fun MetaDetailsScreen(
     ) {
         when {
             uiState.isLoading -> {
+                var showLoadingSkeleton by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(LOADING_SKELETON_DELAY_MS)
+                    showLoadingSkeleton = true
+                }
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
                     PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl)
                 } else {
@@ -655,7 +663,20 @@ fun MetaDetailsScreen(
                             alignment = Alignment.TopEnd
                         )
                     }
-                    MetaDetailsSkeleton(backdropAware = !heroBackdropUrl.isNullOrBlank())
+                    if (showLoadingSkeleton) {
+                        val skeletonAlpha = remember { Animatable(0f) }
+                        LaunchedEffect(Unit) {
+                            skeletonAlpha.animateTo(1f, tween(durationMillis = NuvioMotion.tokens.durations.overlay))
+                        }
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = skeletonAlpha.value
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                        ) {
+                            MetaDetailsSkeleton(backdropAware = !heroBackdropUrl.isNullOrBlank())
+                        }
+                    }
                 }
             }
             uiState.error != null -> {

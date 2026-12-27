@@ -208,8 +208,13 @@ fun HomeScreen(
 
     val context = LocalContext.current
     val homeCoroutineScope = rememberCoroutineScope()
-    val aiManager = remember { com.nuvio.tv.core.ai.AiManager(okhttp3.OkHttpClient()) }
-    val chicCriticReviewService = remember(aiManager) { com.nuvio.tv.core.ai.ChicCriticReviewService(aiManager) }
+    val chicCriticReviewService by remember {
+        lazy(LazyThreadSafetyMode.NONE) {
+            com.nuvio.tv.core.ai.ChicCriticReviewService(
+                com.nuvio.tv.core.ai.AiManager(okhttp3.OkHttpClient())
+            )
+        }
+    }
     var showChicReviewDialog by remember { mutableStateOf(false) }
     var chicReview by remember { mutableStateOf<com.nuvio.tv.core.ai.ChicCriticReview?>(null) }
     var isChicReviewLoading by remember { mutableStateOf(false) }

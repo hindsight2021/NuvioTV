@@ -400,21 +400,6 @@ class HomeViewModel @Inject constructor(
             profileManager.activeProfileReady.first { it }
             observeLayoutPreferences()
             observeModernHomePresentation()
-            watchedSeriesStateHolder.loadFromDisk()
-            runCatching {
-                val simpsonsIds = setOf("tt0096697", "series:tt0096697", "456", "tmdb:456")
-                val currentProgress = watchProgressRepository.allProgress.first()
-                val hasSimpsonsProgress = currentProgress.any { it.contentId in simpsonsIds }
-                if (!hasSimpsonsProgress) {
-                    for (id in simpsonsIds) {
-                        traktSettingsDataStore.addDismissedNextUpKey(id)
-                        traktSettingsDataStore.addDismissedNextUpKey(
-                            com.nuvio.tv.domain.model.nextUpSeriesDeleteDismissKey(id)
-                        )
-                    }
-                }
-            }
-            loadContinueWatching()
             observeExternalMetaPrefetchPreference()
             observeContinueWatchingSortMode()
             loadHomeCatalogOrderPreference()
@@ -432,6 +417,13 @@ class HomeViewModel @Inject constructor(
             observeInstalledAddons()
             observeManualAddonRefresh()
             loadSimklTrending()
+
+            // Load persisted air-state before starting the live CW pipeline (preserves Plus 80
+            // cold-start priority ordering) without blocking catalog or layout startup.
+            launch {
+                watchedSeriesStateHolder.loadFromDisk()
+                loadContinueWatchingPipeline()
+            }
 
             // Clear CW state when profile changes so items don't leak between profiles.
             var previousProfileId = profileManager.activeProfileId.value
@@ -948,7 +940,8 @@ class HomeViewModel @Inject constructor(
                         episodeDescription = cached.episodeDescription,
                         episodeImdbRating = cached.episodeImdbRating,
                         genres = cached.genres,
-                        releaseInfo = cached.releaseInfo
+                        releaseInfo = cached.releaseInfo,
+                        contentLanguage = cached.contentLanguage
                     )
                 }
                 .filterNot { isPornSafe && com.nuvio.tv.core.util.PornSafeFilter.isAdultContinueWatchingItem(it, adultSourceIndex) }
@@ -978,6 +971,7 @@ class HomeViewModel @Inject constructor(
                             airDateLabel = cached.airDateLabel,
                             lastWatched = cached.lastWatched,
                             imdbRating = cached.imdbRating,
+                            tmdbRating = cached.tmdbRating,
                             genres = cached.genres,
                             releaseInfo = cached.releaseInfo,
                             sortTimestamp = cached.sortTimestamp,

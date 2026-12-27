@@ -54,6 +54,11 @@ class AmbientIdleController @Inject constructor(
     /** True once the idle timeout has fired and the screensaver is considered active. */
     private var idleTriggered: Boolean = false
 
+    /** Cached ambient settings updated reactively instead of polling DataStore every second. */
+    @Volatile
+    private var cachedSettings: com.nuvio.tv.ambient.settings.AmbientSettings? = null
+    private var settingsObserverJob: Job? = null
+
     /** The currently running monitoring job, if any. */
     private var monitoringJob: Job? = null
 
@@ -109,6 +114,18 @@ class AmbientIdleController @Inject constructor(
             idleTriggered = false
 
             monitoringJob?.cancel()
+            settingsObserverJob?.cancel()
+            settingsObserverJob = scope.launch {
+                try {
+                    settingsDataStore.settings.collect { settings ->
+                        cachedSettings = settings
+                    }
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                    throw kotlinx.coroutines.CancellationException()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed collecting ambient settings", t)
+                }
+            }
             monitoringJob = scope.launch {
                 Log.d(TAG, "Idle monitoring loop started.")
                 runMonitoringLoop(onIdleTimeout)
@@ -121,37 +138,39 @@ class AmbientIdleController @Inject constructor(
         synchronized(lock) {
             monitoringJob?.cancel()
             monitoringJob = null
+            settingsObserverJob?.cancel()
+            settingsObserverJob = null
         }
         Log.d(TAG, "Idle monitoring loop stopped.")
     }
 
     /**
-     * Core monitoring loop. Polls every [POLL_INTERVAL_MS] and evaluates whether the
-     * configured idle timeout has elapsed.
+     * Core monitoring loop. Evaluates cached settings without hitting DataStore every tick.
      */
     private suspend fun runMonitoringLoop(onIdleTimeout: () -> Unit) {
         while (kotlin.coroutines.coroutineContext.isActive) {
             try {
-                delay(POLL_INTERVAL_MS)
-
                 // Playback takes precedence: never trigger while content is playing.
                 if (isPlaybackActive()) {
                     resetIdleTimer()
+                    delay(5_000L)
                     continue
                 }
 
-                val settings = try {
-                    settingsDataStore.settings.first()
+                val settings = cachedSettings ?: try {
+                    settingsDataStore.settings.first().also { cachedSettings = it }
                 } catch (ce: kotlinx.coroutines.CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
                     Log.w(TAG, "Failed to read ambient settings; skipping tick.", t)
+                    delay(5_000L)
                     continue
                 }
 
-                // Feature disabled or invalid timeout: nothing to do.
+                // Feature disabled or invalid timeout: sleep longer and avoid 1s churn.
                 if (!settings.isEnabled || settings.idleTimeoutMinutes <= 0) {
                     resetIdleTimer()
+                    delay(10_000L)
                     continue
                 }
 
@@ -170,6 +189,10 @@ class AmbientIdleController @Inject constructor(
                             Log.e(TAG, "onIdleTimeout callback threw an exception.", t)
                         }
                     }
+                    delay(5_000L)
+                } else {
+                    val remainingMs = (timeoutMs - elapsedMs).coerceIn(POLL_INTERVAL_MS, 5_000L)
+                    delay(remainingMs)
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce

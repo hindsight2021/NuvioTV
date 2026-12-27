@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -601,7 +602,7 @@ fun ContinueWatchingCard(
         ImageRequest.Builder(context)
             .data(effectiveImageModel)
             .crossfade(false)
-            .precision(coil3.size.Precision.EXACT)
+            .precision(coil3.size.Precision.INEXACT)
             .memoryCacheKey(
                 continueWatchingImageCacheKey(
                     effectiveImageModel, requestWidthPx, requestHeightPx, shouldBlur
@@ -797,19 +798,11 @@ fun ContinueWatchingCard(
                         contentDescription = titleText,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                compositingStrategy =
-                                    CompositingStrategy.Offscreen
-                            }
                             .clip(cwClipShape)
-
                             // Gradient overlay for text legibility, only needed when text sits on the artwork.
-                            .drawWithContent {
-                                drawContent()
-                                if (textBelowArtwork) return@drawWithContent
-
+                            .drawWithCache {
                                 val startYPos = size.height * 0.45f
-                                val gradient = Brush.verticalGradient(
+                                val gradient = if (textBelowArtwork) null else Brush.verticalGradient(
                                     colorStops = arrayOf(
                                         0.0f to Color.Transparent,
                                         0.6f to bgColor.copy(alpha = 0.7f),
@@ -818,12 +811,16 @@ fun ContinueWatchingCard(
                                     startY = startYPos,
                                     endY = size.height
                                 )
-
-                                drawRect(
-                                    brush = gradient,
-                                    topLeft = Offset(-2f, startYPos),
-                                    size = Size(size.width + 4f, (size.height - startYPos) + 4f)
-                                )
+                                onDrawWithContent {
+                                    drawContent()
+                                    if (gradient != null) {
+                                        drawRect(
+                                            brush = gradient,
+                                            topLeft = Offset(-2f, startYPos),
+                                            size = Size(size.width + 4f, (size.height - startYPos) + 4f)
+                                        )
+                                    }
+                                }
                             },
                         placeholder = backgroundPainter,
                         error = backgroundPainter,

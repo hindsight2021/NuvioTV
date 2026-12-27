@@ -55,10 +55,49 @@ object AudioFeedbackManager {
     private var lastNavSoundTimestamp = 0L
     private const val NAV_SOUND_MIN_INTERVAL_MS = 45L
 
-    fun init(context: Context) {
-        if (soundPool != null) return
+    // In-memory cache of sound preferences so dispatchKeyEvent never hits SharedPreferences synchronously.
+    @Volatile
+    private var prefsInitialized = false
+    @Volatile
+    private var cachedRemoteClickEnabled = true
+    @Volatile
+    private var cachedNavClickEnabled = true
+    @Volatile
+    private var cachedPlaybackSoundsEnabled = true
+    @Volatile
+    private var cachedClickProfile: ClickSoundProfile = ClickSoundProfile.APPLE_TV
+    private var registeredPrefs: android.content.SharedPreferences? = null
+    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, _ ->
+        syncPrefsFrom(prefs)
+    }
+
+    private fun syncPrefsFrom(prefs: android.content.SharedPreferences) {
+        cachedRemoteClickEnabled = prefs.getBoolean(PREF_REMOTE_CLICK_ENABLED, true)
+        cachedNavClickEnabled = prefs.getBoolean(PREF_NAVIGATION_CLICK_ENABLED, true)
+        cachedPlaybackSoundsEnabled = prefs.getBoolean(PREF_PLAYBACK_SOUNDS_ENABLED, true)
+        cachedClickProfile = ClickSoundProfile.fromId(
+            prefs.getString(PREF_CLICK_SOUND_PROFILE, ClickSoundProfile.APPLE_TV.id)
+        )
+        prefsInitialized = true
+    }
+
+    private fun ensurePrefsCached(context: Context) {
+        if (prefsInitialized) return
         val appContext = context.applicationContext ?: context
+        synchronized(poolLock) {
+            if (prefsInitialized) return
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            syncPrefsFrom(prefs)
+            registeredPrefs = prefs
+            prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        }
+    }
+
+    fun init(context: Context) {
+        val appContext = context.applicationContext ?: context
+        if (soundPool != null && prefsInitialized) return
         activeExecutor.execute {
+            ensurePrefsCached(appContext)
             synchronized(poolLock) {
                 initLocked(appContext)
             }
@@ -106,17 +145,26 @@ object AudioFeedbackManager {
     }
 
     fun playClick(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(PREF_REMOTE_CLICK_ENABLED, true)) return
-
-        val profileId = prefs.getString(PREF_CLICK_SOUND_PROFILE, ClickSoundProfile.APPLE_TV.id)
-        val profile = ClickSoundProfile.fromId(profileId)
-        playSound(context, profile.rawRes, volume = 0.85f)
+        if (soundPlayerOverrideForTesting != null) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(PREF_REMOTE_CLICK_ENABLED, true)) return
+            val profile = ClickSoundProfile.fromId(prefs.getString(PREF_CLICK_SOUND_PROFILE, ClickSoundProfile.APPLE_TV.id))
+            playSound(context, profile.rawRes, volume = 0.85f)
+            return
+        }
+        ensurePrefsCached(context)
+        if (!cachedRemoteClickEnabled) return
+        playSound(context, cachedClickProfile.rawRes, volume = 0.85f)
     }
 
     fun playNavigation(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(PREF_NAVIGATION_CLICK_ENABLED, true)) return
+        if (soundPlayerOverrideForTesting != null) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(PREF_NAVIGATION_CLICK_ENABLED, true)) return
+        } else {
+            ensurePrefsCached(context)
+            if (!cachedNavClickEnabled) return
+        }
 
         val now = SystemClock.uptimeMillis()
         if (now - lastNavSoundTimestamp < NAV_SOUND_MIN_INTERVAL_MS) {
@@ -128,8 +176,13 @@ object AudioFeedbackManager {
     }
 
     fun playPlaybackAction(context: Context, action: PlaybackSoundAction) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(PREF_PLAYBACK_SOUNDS_ENABLED, true)) return
+        if (soundPlayerOverrideForTesting != null) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(PREF_PLAYBACK_SOUNDS_ENABLED, true)) return
+        } else {
+            ensurePrefsCached(context)
+            if (!cachedPlaybackSoundsEnabled) return
+        }
 
         val rawRes = when (action) {
             PlaybackSoundAction.PLAY -> R.raw.sound_playback_play

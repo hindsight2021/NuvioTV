@@ -90,9 +90,11 @@ private fun PlaybackNavHost(
             route == Screen.Search.route ||
             route.startsWith("search") ||
             route == Screen.Library.route ||
+            route == Screen.Calendar.route ||
             route == Screen.Settings.route ||
             route == Screen.AddonManager.route ||
             route == Screen.LiveTv.route ||
+            route == "retro_tv" ||
             route == Screen.Music.route
     }
 

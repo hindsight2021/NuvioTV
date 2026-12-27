@@ -88,8 +88,8 @@ class ContinueWatchingPreScrapeCoordinator(
     )
     companion object {
         private const val TAG = "CWPreScrape"
-        private const val DEBOUNCE_MS = 2500L
-        private const val ITEM_DELAY_MS = 1000L
+        private const val DEBOUNCE_MS = 7500L
+        private const val ITEM_DELAY_MS = 1500L
         private const val SCRAPE_TIMEOUT_MS = 12_000L
     }
 

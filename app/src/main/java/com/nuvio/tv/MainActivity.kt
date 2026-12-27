@@ -773,12 +773,15 @@ open class MainActivity : ComponentActivity() {
                         .putBoolean("holiday_theme_enabled", holidayThemeEnabled)
                         .apply()
                 }
-                val holidaySeasonDate = java.time.LocalDate.now()
+                val holidaySeasonDate = remember { java.time.LocalDate.now() }
                 val holidaySeasonMode = remember(holidayThemeEnabled, holidaySeasonDate) {
                     com.nuvio.tv.ui.components.resolveHolidaySeasonMode(
                         enabled = holidayThemeEnabled,
                         date = holidaySeasonDate
                     )
+                }
+                val holidayFireworksIntensity = remember(holidaySeasonDate) {
+                    com.nuvio.tv.ui.components.resolveNewYearFireworksIntensity(holidaySeasonDate)
                 }
                 val isPlaybackActiveForHoliday by com.nuvio.tv.core.recommendations.TvRecommendationManager.isPlaybackActive.collectAsState()
                 val ambientUiState by ambientCoordinator.uiState.collectAsState()
@@ -1488,19 +1491,22 @@ open class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            if (
-                                com.nuvio.tv.ui.components.shouldRenderHolidayAtmosphere(
-                                    enabled = holidayThemeEnabled,
-                                    isPlaybackActive = isPlaybackActiveForHoliday,
-                                    currentRoute = currentRoute,
-                                    isAmbientActive = ambientUiState.isAmbientActive,
-                                    isTransparentPlayerBackdrop = transparentPlayerBackdrop
-                                )
-                            ) {
+                            val showHolidayOnActiveUi =
+                                (startupLoadingState.complete || !startupSplashEnabled) &&
+                                    com.nuvio.tv.ui.components.shouldRenderHolidayAtmosphere(
+                                        enabled = holidayThemeEnabled,
+                                        isPlaybackActive = isPlaybackActiveForHoliday,
+                                        currentRoute = currentRoute,
+                                        isAmbientActive = ambientUiState.isAmbientActive,
+                                        isTransparentPlayerBackdrop = transparentPlayerBackdrop
+                                    )
+                            if (showHolidayOnActiveUi) {
                                 com.nuvio.tv.ui.components.HolidayAtmosphereOverlay(
                                     enabled = holidayThemeEnabled,
                                     showTopLights = com.nuvio.tv.ui.components.shouldRenderHomeHolidayLights(currentRoute),
                                     seasonMode = holidaySeasonMode,
+                                    fireworksIntensity = holidayFireworksIntensity,
+                                    isSplashMode = false,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

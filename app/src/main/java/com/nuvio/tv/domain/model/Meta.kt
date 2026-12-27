@@ -2,6 +2,8 @@ package com.nuvio.tv.domain.model
 
 import androidx.compose.runtime.Immutable
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
+import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
+import java.time.Instant
 
 @Immutable
 data class Meta(
@@ -53,27 +55,45 @@ data class Meta(
     val backdropUrl: String?
         get() = background ?: landscapePoster ?: poster
 
+    @Volatile
+    private var watchableEpisodesMemo: WatchableEpisodesMemo? = null
+
     /**
      * Returns the list of watchable episodes — non-special (season > 0),
      * excluding entire seasons where the first episode is not yet available
      * (either via the `available` flag or because its release date is in the future).
      */
     fun watchableEpisodes(): List<Video> {
-        val candidates = videos.filter {
-            it.season != null && it.episode != null && (it.season ?: 0) > 0
-        }
-        fun isFutureRelease(raw: String?): Boolean = isEpisodeReleaseAired(raw) == false
-        val unavailableSeasons = candidates.groupBy { it.season }
-            .filter { (_, eps) ->
-                val first = eps.minByOrNull { it.episode ?: Int.MAX_VALUE }
-                    ?: return@filter false
-                if (first.available == false) return@filter true
-                isFutureRelease(first.released)
-            }.keys
-        return candidates
-            .filter { it.season !in unavailableSeasons }
-            .filter { it.available != false && !isFutureRelease(it.released) }
+        val now = Instant.now()
+        watchableEpisodesMemo?.takeIf { now.isBefore(it.validUntil) }?.let { return it.episodes }
+        val episodes = videos.watchableEpisodes()
+        val validUntil = videos
+            .mapNotNull { parseEpisodeReleaseInstant(it.released) }
+            .filter { it.isAfter(now) }
+            .minOrNull()
+            ?: Instant.MAX
+        watchableEpisodesMemo = WatchableEpisodesMemo(episodes, validUntil)
+        return episodes
     }
+}
+
+private class WatchableEpisodesMemo(val episodes: List<Video>, val validUntil: Instant)
+
+fun List<Video>.watchableEpisodes(): List<Video> {
+    val candidates = filter {
+        it.season != null && it.episode != null && (it.season ?: 0) > 0
+    }
+    fun isFutureRelease(raw: String?): Boolean = isEpisodeReleaseAired(raw) == false
+    val unavailableSeasons = candidates.groupBy { it.season }
+        .filter { (_, eps) ->
+            val first = eps.minByOrNull { it.episode ?: Int.MAX_VALUE }
+                ?: return@filter false
+            if (first.available == false) return@filter true
+            isFutureRelease(first.released)
+        }.keys
+    return candidates
+        .filter { it.season !in unavailableSeasons }
+        .filter { it.available != false && !isFutureRelease(it.released) }
 }
 
 /**

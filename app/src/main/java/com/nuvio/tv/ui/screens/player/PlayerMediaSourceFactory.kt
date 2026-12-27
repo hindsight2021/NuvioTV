@@ -163,6 +163,12 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             // DefaultDataSource, LocalhostZeroCopyDataSource intercepts 127.0.0.1 and drops
             // the socket on every container seek with Connection: close, aborting streaming contexts.
             PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders)
+        } else if (!isHls && !isDash && RedirectPinningDataSource.isHttpUrl(url)) {
+            RedirectPinningDataSource.Factory(
+                upstream = httpDataSourceFactory,
+                requestedUrl = url,
+                requestHeaders = sanitizedHeaders
+            )
         } else {
             httpDataSourceFactory
         }
