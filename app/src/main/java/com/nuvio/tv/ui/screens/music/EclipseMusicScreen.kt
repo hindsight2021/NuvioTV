@@ -283,9 +283,8 @@ fun EclipseMusicScreen(
                     tracks = if (pid == null) detailTracks else null,
                     includeSurprises = uiState.includeDjSurprises,
                     fallbackTracks = detailTracks,
-                ) {
-                    onOpenDjMixer()
-                }
+                )
+                onOpenDjMixer()
             },
             onToggleSurprises = { viewModel.toggleDjSurprises() },
             onQueueNext = {
@@ -461,13 +460,12 @@ fun EclipseMusicScreen(
             onToggleSurprises = { viewModel.toggleDjSurprises() },
             onVoicePrompt = { fill -> launchVoice(fill) },
             onStart = { prompt ->
+                showUmbraDialog = false
                 viewModel.startProDjSet(
                     prompt = prompt,
                     includeSurprises = uiState.includeDjSurprises,
-                ) {
-                    showUmbraDialog = false
-                    onOpenDjMixer()
-                }
+                )
+                onOpenDjMixer()
             },
             onCancelStartup = {
                 viewModel.cancelUmbraDj()

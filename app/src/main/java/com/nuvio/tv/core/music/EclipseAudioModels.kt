@@ -271,6 +271,18 @@ data class EclipseAudioTelemetry(
 
 enum class DjDeckId { A, B }
 
+enum class DjLightMode(val label: String) {
+    LASER_SHOW("LASERS"),
+    CLUB_PULSE("CLUB"),
+    DEEP_HAZE("HAZE"),
+}
+
+enum class DjMixStyle(val label: String) {
+    AUTO("AUTO"),
+    CLUB_BLEND("BLEND"),
+    ECHO_DROP("ECHO DROP"),
+}
+
 @Immutable
 data class DjDeckSnapshot(
     val deck: DjDeckId = DjDeckId.A,
@@ -286,34 +298,53 @@ data class DjDeckSnapshot(
     val lowGain: Float = 1.0f,
     val midGain: Float = 1.0f,
     val highGain: Float = 1.0f,
+    val colorFilter: Float = 0f,
+    val echoMix: Float = 0f,
     val volume: Float = 1.0f,
     val vuLevel: Float = 0f,
+    val peakHold: Float = 0f,
+    val subBassEnergy: Float = 0f,
     val bassEnergy: Float = 0f,
     val midEnergy: Float = 0f,
     val highEnergy: Float = 0f,
+    val snareTransient: Float = 0f,
+    val hiHatShimmer: Float = 0f,
     val beatPhase: Float = 0f,
     val beatPulse: Float = 0f,
     val waveform: List<Float> = emptyList(),
     val liveWaveform: List<Float> = emptyList(),
+    val spectrumBands: List<Float> = emptyList(),
 )
 
 @Immutable
 data class DjConsoleTelemetry(
     val isActive: Boolean = false,
+    val isPreparing: Boolean = false,
+    val bootStatus: String? = null,
     val isMixing: Boolean = false,
+    val quantizePending: Boolean = false,
     val activeDeck: DjDeckId = DjDeckId.A,
     val deckA: DjDeckSnapshot = DjDeckSnapshot(deck = DjDeckId.A),
     val deckB: DjDeckSnapshot = DjDeckSnapshot(deck = DjDeckId.B),
     /** Crossfader position from `0f` (full Deck A) to `1f` (full Deck B). */
     val crossfader: Float = 0f,
     val mixProgress: Float = 0f,
+    val mixPhaseLabel: String? = null,
     val djSessionId: String? = null,
     val commentary: String? = null,
     val mood: String? = null,
     val activeTransitionNote: String? = null,
     val masterBpm: Float = 122f,
     val beatNumber: Int = 1,
+    val phraseBar: Int = 1,
+    val beatPhase: Float = 0f,
     val clubLightPulse: Float = 0f,
+    val subBassEnergy: Float = 0f,
+    val snareTransient: Float = 0f,
+    val hiHatShimmer: Float = 0f,
+    val spectrumBands: List<Float> = emptyList(),
+    val mixStyle: DjMixStyle = DjMixStyle.AUTO,
+    val lightMode: DjLightMode = DjLightMode.LASER_SHOW,
     val queue: List<EclipseTrack> = emptyList(),
     val currentIndex: Int = -1,
     val nextTrack: EclipseTrack? = null,

@@ -53,22 +53,28 @@ class EclipseMusicClient @Inject constructor(
     private val gson = Gson()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
+    private val fastClient: OkHttpClient = okHttpClient.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .build()
+
     private val client: OkHttpClient = okHttpClient.newBuilder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(12, TimeUnit.SECONDS)
         .build()
 
     private val djCurateClient: OkHttpClient = okHttpClient.newBuilder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(35, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .writeTimeout(12, TimeUnit.SECONDS)
         .build()
 
     private val longReadClient: OkHttpClient = okHttpClient.newBuilder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(22, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     suspend fun health(): Result<EclipseHealthStatus> = withContext(Dispatchers.IO) {
@@ -246,7 +252,7 @@ class EclipseMusicClient @Inject constructor(
             ?: return@withContext null
         runCatching {
             val req = Request.Builder().url(httpUrl).applyAuth(settings).get().build()
-            longReadClient.newCall(req).execute().use { resp ->
+            client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 gson.fromJson(resp.body?.string().orEmpty(), DjAudioAnalysisResult::class.java)
             }
@@ -289,6 +295,7 @@ class EclipseMusicClient @Inject constructor(
         postJsonObject(
             "/api/eclipse/radio",
             mapOf("kind" to kind, "query" to query, "mix_index" to mixIndex),
+            httpClient = fastClient,
         ).mapCatching { json ->
             parseTracks(json)
         }
@@ -300,7 +307,7 @@ class EclipseMusicClient @Inject constructor(
         postJsonObject(
             "/api/eclipse/resolve-queue",
             mapOf("tracks" to tracks, "include_lyrics" to includeLyrics),
-            httpClient = longReadClient,
+            httpClient = if (!includeLyrics && tracks.size <= 4) fastClient else longReadClient,
         ).mapCatching { json ->
             parseTracks(json)
         }

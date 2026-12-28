@@ -1474,13 +1474,22 @@ open class MainActivity : ComponentActivity() {
                             val miniAudioScope = rememberCoroutineScope()
                             val showMiniNowPlaying = eclipseAudioTelemetry.isActive &&
                                 currentRoute != Screen.NowPlaying.route &&
+                                currentRoute != Screen.DjMixer.route &&
                                 currentRoute?.startsWith("player/") != true &&
                                 currentRoute?.startsWith("stream") != true
                             if (showMiniNowPlaying) {
                                 com.nuvio.tv.ui.screens.music.MiniNowPlayingBar(
                                     telemetry = eclipseAudioTelemetry,
                                     onOpenNowPlaying = {
-                                        navController.navigate(Screen.NowPlaying.route) {
+                                        val targetRoute = if (
+                                            eclipseAudioTelemetry.source == "eclipse_dj" ||
+                                            eclipseAudioPlayer.djTelemetry.value.isActive
+                                        ) {
+                                            Screen.DjMixer.route
+                                        } else {
+                                            Screen.NowPlaying.route
+                                        }
+                                        navController.navigate(targetRoute) {
                                             launchSingleTop = true
                                         }
                                     },

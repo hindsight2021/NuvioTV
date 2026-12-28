@@ -379,6 +379,42 @@ class EclipseMusicViewModelProDjTest {
     }
 
     @Test
+    fun startProDjSet_progressiveFastStart_startsAfterFirst3Tracks_andPatchesTailInBackground() = runTest {
+        stubDefaults()
+        coEvery { audioPlayer.patchDjQueueTracks(any()) } returns Unit
+
+        val rawTracks = (1..6).map { i -> track("p$i", streamUrl = "") }
+        coEvery { musicClient.startProDjSet(any(), any(), any(), any(), any()) } returns
+            Result.success(startResult(tracks = rawTracks))
+        coEvery { musicClient.resolveQueue(any(), false) } answers {
+            val batch = firstArg<List<EclipseTrack>>()
+            Result.success(batch.map { it.copy(streamUrl = "http://resolved/${it.id}") })
+        }
+
+        val viewModel = EclipseMusicViewModel(musicClient, audioPlayer, settingsDataStore)
+        runCurrent()
+
+        var started = false
+        viewModel.startProDjSet(prompt = "club house", onStarted = { started = true })
+        runCurrent()
+
+        assertTrue(started)
+        coVerify(exactly = 1) {
+            audioPlayer.startDjMixSet(
+                match { it.size == 3 && it[0].id == "p1" && it[2].id == "p3" },
+                "s1",
+                "commentary",
+                "mood",
+            )
+        }
+        coVerify(exactly = 1) {
+            audioPlayer.patchDjQueueTracks(
+                match { it.size == 3 && it[0].id == "p4" && it[2].id == "p6" },
+            )
+        }
+    }
+
+    @Test
     fun eclipseMusicClient_handlesNullTracks_andSurfacesFastApiDetailError() = runBlocking {
         val nullTracksClient = OkHttpClient.Builder()
             .addInterceptor(

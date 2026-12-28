@@ -18,6 +18,7 @@ import com.nuvio.tv.data.local.EclipseSettingsDataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 /**
@@ -73,6 +75,7 @@ class EclipseMusicViewModel @Inject constructor(
     val djTelemetry: StateFlow<DjConsoleTelemetry> = audioPlayer.djTelemetry
 
     private var djJob: Job? = null
+    private var djBackgroundResolveJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -336,11 +339,26 @@ class EclipseMusicViewModel @Inject constructor(
     fun cancelUmbraDj() {
         djJob?.cancel()
         djJob = null
+        djBackgroundResolveJob?.cancel()
+        djBackgroundResolveJob = null
+        audioPlayer.setDjBootState(isPreparing = false, statusMessage = null, error = null)
         _uiState.update { it.copy(isDjBusy = false, djStatusMessage = null) }
     }
 
     fun toggleDjSurprises() {
         _uiState.update { it.copy(includeDjSurprises = !it.includeDjSurprises) }
+    }
+
+    fun cycleDjMixStyle() {
+        audioPlayer.cycleDjMixStyle()
+    }
+
+    fun cycleDjLightMode() {
+        audioPlayer.cycleDjLightMode()
+    }
+
+    fun triggerLiveFxBurst() {
+        audioPlayer.triggerLiveFxBurst()
     }
 
     private fun simplifyTopicSearchQuery(prompt: String): String {
@@ -360,13 +378,14 @@ class EclipseMusicViewModel @Inject constructor(
         val queries = linkedSetOf(prompt.trim()).apply {
             val simplified = simplifyTopicSearchQuery(prompt)
             if (simplified.isNotBlank()) add(simplified)
-            // Also try individual strong keywords if full phrase yields nothing
-            simplified.split(" ").firstOrNull { it.length >= 3 }?.let { add(it) }
-        }
+        }.take(2)
         var lastError: String? = null
         for (query in queries) {
             if (query.isBlank()) continue
-            musicClient.search(query = query, source = "auto", limit = 20).fold(
+            val searchResult = runWithStageTimeout(6_000L) {
+                musicClient.search(query = query, source = "auto", limit = 20)
+            }
+            searchResult.fold(
                 onSuccess = { searchResp ->
                     var candidateTracks = searchResp.tracks
                     if (candidateTracks.isEmpty()) {
@@ -374,15 +393,14 @@ class EclipseMusicViewModel @Inject constructor(
                         val topArtist = searchResp.artists.firstOrNull()
                         val topAlbum = searchResp.albums.firstOrNull()
                         candidateTracks = when {
-                            topPlaylist != null -> musicClient.fetchPlaylist(topPlaylist.id).getOrNull()?.tracks.orEmpty()
-                            topArtist != null -> musicClient.fetchArtist(topArtist.artistId.ifBlank { topArtist.id }).getOrNull()?.topSongs.orEmpty()
-                            topAlbum != null -> musicClient.fetchAlbum(topAlbum.albumId.ifBlank { topAlbum.id }).getOrNull()?.tracks.orEmpty()
+                            topPlaylist != null -> runWithStageTimeout(5_000L) { musicClient.fetchPlaylist(topPlaylist.id) }.getOrNull()?.tracks.orEmpty()
+                            topArtist != null -> runWithStageTimeout(5_000L) { musicClient.fetchArtist(topArtist.artistId.ifBlank { topArtist.id }) }.getOrNull()?.topSongs.orEmpty()
+                            topAlbum != null -> runWithStageTimeout(5_000L) { musicClient.fetchAlbum(topAlbum.albumId.ifBlank { topAlbum.id }) }.getOrNull()?.tracks.orEmpty()
                             else -> emptyList()
                         }
                     }
-                    val playable = resolvePlayableDjTracks(candidateTracks)
-                    if (playable.isNotEmpty()) {
-                        return playable to null
+                    if (candidateTracks.isNotEmpty()) {
+                        return candidateTracks to null
                     }
                 },
                 onFailure = { t ->
@@ -410,8 +428,7 @@ class EclipseMusicViewModel @Inject constructor(
             }
         } else null
         (matchedMix ?: mixesWithTracks.firstOrNull())?.let { mix ->
-            val playable = resolvePlayableDjTracks(mix.tracks)
-            if (playable.isNotEmpty()) return playable
+            if (mix.tracks.isNotEmpty()) return mix.tracks
         }
 
         // 2. Try matching user Playlist (or first playlist if none match)
@@ -422,30 +439,29 @@ class EclipseMusicViewModel @Inject constructor(
             }
         } else null
         (matchedPlaylist ?: state.playlists.firstOrNull())?.let { pl ->
-            val detail = musicClient.fetchPlaylist(pl.id).getOrNull()
+            val detail = runWithStageTimeout(4_500L) { musicClient.fetchPlaylist(pl.id) }.getOrNull()
             if (detail != null && detail.tracks.isNotEmpty()) {
-                val playable = resolvePlayableDjTracks(detail.tracks)
-                if (playable.isNotEmpty()) return playable
+                return detail.tracks
             }
         }
         return emptyList()
     }
 
-    private suspend fun resolvePlayableDjTracks(rawTracks: List<EclipseTrack>): List<EclipseTrack> {
-        if (rawTracks.isEmpty()) return emptyList()
-        val subset = rawTracks.take(12)
-        val resolved = if (subset.any { it.streamUrl.isBlank() }) {
-            // Skip slow bulk lyrics lookup during DJ startup (lyrics load lazily per playing track).
-            musicClient.resolveQueue(subset, includeLyrics = false).getOrElse {
-                // Retry a smaller quick batch if resolving 12 tracks timed out so Deck A & B still launch fast.
-                val quickBatch = subset.take(6)
-                musicClient.resolveQueue(quickBatch, includeLyrics = false).getOrElse { subset }
-            }
-        } else {
-            subset
-        }
+    private suspend fun <T> runWithStageTimeout(
+        timeoutMs: Long,
+        block: suspend () -> Result<T>,
+    ): Result<T> = try {
+        withTimeout(timeoutMs) { block() }
+    } catch (e: TimeoutCancellationException) {
+        Result.failure(java.net.SocketTimeoutException("Request timed out after ${timeoutMs / 1000}s"))
+    }
+
+    private fun mergeResolvedTrackMetadata(
+        originals: List<EclipseTrack>,
+        resolved: List<EclipseTrack>,
+    ): List<EclipseTrack> {
         val resolvedById = resolved.filter { it.id.isNotBlank() }.associateBy { it.id }
-        return subset.mapIndexed { index, original ->
+        return originals.mapIndexed { index, original ->
             val match = resolvedById[original.id] ?: resolved.getOrNull(index)
             if (match == null) {
                 original
@@ -461,6 +477,77 @@ class EclipseMusicViewModel @Inject constructor(
         }.filter { it.streamUrl.isNotBlank() }
     }
 
+    private suspend fun resolvePlayableDjTracks(rawTracks: List<EclipseTrack>): List<EclipseTrack> {
+        if (rawTracks.isEmpty()) return emptyList()
+        val subset = rawTracks.take(12)
+        val resolved = if (subset.any { it.streamUrl.isBlank() }) {
+            runWithStageTimeout(10_000L) {
+                musicClient.resolveQueue(subset, includeLyrics = false)
+            }.getOrElse {
+                val quickBatch = subset.take(3)
+                runWithStageTimeout(8_000L) {
+                    musicClient.resolveQueue(quickBatch, includeLyrics = false)
+                }.getOrElse { subset }
+            }
+        } else {
+            subset
+        }
+        return mergeResolvedTrackMetadata(subset, resolved)
+    }
+
+    /**
+     * Progressive fast-start resolver: resolves ONLY the opening 3 tracks (Deck A + Deck B + cue)
+     * so audio starts in ~1-3s, returning any remaining tracks to hydrate asynchronously in background.
+     */
+    private suspend fun resolveFastStartDjTracks(
+        rawTracks: List<EclipseTrack>,
+    ): Pair<List<EclipseTrack>, List<EclipseTrack>> {
+        if (rawTracks.isEmpty()) return emptyList<EclipseTrack>() to emptyList()
+        val capped = rawTracks.take(14)
+        val alreadyPlayable = capped.filter { it.streamUrl.isNotBlank() }
+        if (alreadyPlayable.size >= 3 || capped.none { it.streamUrl.isBlank() }) {
+            val needResolve = capped.filter { it.streamUrl.isBlank() }
+            return alreadyPlayable to needResolve
+        }
+
+        val initialSlice = capped.take(3)
+        val tailSlice = capped.drop(3)
+        val resolvedHead = if (initialSlice.any { it.streamUrl.isBlank() }) {
+            runWithStageTimeout(9_000L) {
+                musicClient.resolveQueue(initialSlice, includeLyrics = false)
+            }.getOrElse { initialSlice }
+        } else {
+            initialSlice
+        }
+        val playableHead = mergeResolvedTrackMetadata(initialSlice, resolvedHead)
+        return playableHead to tailSlice
+    }
+
+    private fun hydrateRemainingDjTracksInBackground(remaining: List<EclipseTrack>) {
+        if (remaining.isEmpty()) return
+        djBackgroundResolveJob?.cancel()
+        djBackgroundResolveJob = viewModelScope.launch {
+            for (chunk in remaining.chunked(4)) {
+                val resolvedChunk = if (chunk.any { it.streamUrl.isBlank() }) {
+                    runWithStageTimeout(12_000L) {
+                        musicClient.resolveQueue(chunk, includeLyrics = false)
+                    }.getOrElse { emptyList() }
+                } else {
+                    chunk
+                }
+                val playable = mergeResolvedTrackMetadata(chunk, resolvedChunk)
+                if (playable.isNotEmpty()) {
+                    audioPlayer.patchDjQueueTracks(playable)
+                }
+            }
+        }
+    }
+
+    private fun updateDjBootStatus(message: String) {
+        _uiState.update { it.copy(djStatusMessage = message) }
+        audioPlayer.setDjBootState(isPreparing = true, statusMessage = message)
+    }
+
     fun startProDjSet(
         playlistId: String? = null,
         tracks: List<EclipseTrack>? = null,
@@ -471,18 +558,21 @@ class EclipseMusicViewModel @Inject constructor(
     ) {
         val cleanPrompt = prompt?.trim()?.takeIf { it.isNotBlank() }
         djJob?.cancel()
+        djBackgroundResolveJob?.cancel()
         djJob = viewModelScope.launch {
+            val initialMsg = if (cleanPrompt != null) {
+                "Spinning up Pro DJ for \"$cleanPrompt\"…"
+            } else {
+                "Locking harmonic crate & beatgrid…"
+            }
             _uiState.update {
                 it.copy(
                     isDjBusy = true,
-                    djStatusMessage = if (cleanPrompt != null) {
-                        "Curating Pro AI DJ beatmix for \"$cleanPrompt\"…"
-                    } else {
-                        "Curating Pro AI DJ beatmix…"
-                    },
+                    djStatusMessage = initialMsg,
                     error = null,
                 )
             }
+            audioPlayer.setDjBootState(isPreparing = true, statusMessage = initialMsg, error = null)
             try {
                 var bannerMessage: String? = null
                 var commentary: String? = null
@@ -490,21 +580,31 @@ class EclipseMusicViewModel @Inject constructor(
                 var sessionId: String? = null
                 var lastFailure: String? = null
                 var playable: List<EclipseTrack> = emptyList()
+                var backgroundTail: List<EclipseTrack> = emptyList()
 
-                // Tier 1: Pro AI DJ server curation & beatmix planning.
-                musicClient.startProDjSet(
-                    playlistId = playlistId,
-                    tracks = tracks,
-                    prompt = cleanPrompt,
-                    includeSurprises = includeSurprises,
-                    surpriseCount = if (includeSurprises) 2 else 0,
-                ).fold(
+                val hasLocalSeed = !tracks.isNullOrEmpty() || !fallbackTracks.isNullOrEmpty()
+
+                // Tier 1: Pro AI DJ server curation & beatmix planning (tight budget so it never stalls).
+                runWithStageTimeout(if (hasLocalSeed) 6_500L else 10_000L) {
+                    musicClient.startProDjSet(
+                        playlistId = playlistId,
+                        tracks = tracks,
+                        prompt = cleanPrompt,
+                        includeSurprises = includeSurprises,
+                        surpriseCount = if (includeSurprises) 2 else 0,
+                    )
+                }.fold(
                     onSuccess = { result ->
                         bannerMessage = result.commentary ?: result.message ?: "Pro AI DJ Beatmix Active"
                         commentary = result.commentary ?: result.message
                         mood = result.mood
                         sessionId = result.sessionId
-                        playable = resolvePlayableDjTracks(result.tracks)
+                        if (result.tracks.isNotEmpty()) {
+                            updateDjBootStatus("Cueing Deck A & Deck B…")
+                            val (head, tail) = resolveFastStartDjTracks(result.tracks)
+                            playable = head
+                            backgroundTail = tail
+                        }
                     },
                     onFailure = { t ->
                         if (t is CancellationException) throw t
@@ -512,7 +612,7 @@ class EclipseMusicViewModel @Inject constructor(
                     },
                 )
 
-                // Tier 2: Seed tracks / fallback playlist tracks / active playback queue.
+                // Tier 2: Seed tracks / fallback playlist tracks / active playback queue (instant local harmonic sort!).
                 if (playable.isEmpty()) {
                     val seed = tracks?.takeIf { it.isNotEmpty() }
                         ?: fallbackTracks?.takeIf { it.isNotEmpty() }
@@ -523,32 +623,33 @@ class EclipseMusicViewModel @Inject constructor(
                             emptyList()
                         }
                     if (seed.isNotEmpty()) {
-                        _uiState.update { it.copy(djStatusMessage = "Resolving tracks for beatmix…") }
-                        playable = resolvePlayableDjTracks(seed)
+                        updateDjBootStatus("Fast-cueing your tracks onto Decks A & B…")
+                        val (head, tail) = resolveFastStartDjTracks(seed)
+                        playable = head
+                        backgroundTail = tail
                         if (playable.isNotEmpty()) {
                             bannerMessage = bannerMessage ?: "Pro AI DJ Beatmix Active"
-                            commentary = commentary ?: "Dual-deck beatmix engaged from your current set"
+                            commentary = commentary ?: "Dual-deck harmonic beatmix engaged from your crate"
                         }
                     }
                 }
 
-                // Tier 3: Classic Umbra AI DJ endpoint.
+                // Tier 3: Classic Umbra AI DJ endpoint (tight 7.5s cap).
                 if (playable.isEmpty()) {
-                    _uiState.update {
-                        it.copy(
-                            djStatusMessage = if (cleanPrompt != null) {
-                                "Switching to Umbra AI DJ for \"$cleanPrompt\"…"
-                            } else {
-                                "Switching to Umbra AI DJ…"
-                            },
+                    updateDjBootStatus(
+                        if (cleanPrompt != null) "Switching to Umbra DJ for \"$cleanPrompt\"…"
+                        else "Pulling fresh Umbra DJ crate…",
+                    )
+                    runWithStageTimeout(7_500L) {
+                        musicClient.startUmbraDj(
+                            prompt = cleanPrompt,
+                            fresh = true,
                         )
-                    }
-                    musicClient.startUmbraDj(
-                        prompt = cleanPrompt,
-                        fresh = true,
-                    ).fold(
+                    }.fold(
                         onSuccess = { result ->
-                            playable = resolvePlayableDjTracks(result.tracks)
+                            val (head, tail) = resolveFastStartDjTracks(result.tracks)
+                            playable = head
+                            backgroundTail = tail
                             if (playable.isNotEmpty()) {
                                 bannerMessage = result.commentary ?: result.message ?: "Umbra AI DJ is on air"
                                 commentary = result.commentary ?: result.message
@@ -563,16 +664,20 @@ class EclipseMusicViewModel @Inject constructor(
                     )
                 }
 
-                // Tier 4: AI Playlist Generator for spoken / custom topics when DJ curation endpoints time out.
+                // Tier 4: AI Playlist Generator for custom topics (tight 7.5s cap).
                 if (playable.isEmpty() && cleanPrompt != null) {
-                    _uiState.update { it.copy(djStatusMessage = "Generating AI set for \"$cleanPrompt\"…") }
-                    musicClient.generatePlaylist(
-                        prompt = cleanPrompt,
-                        count = 15,
-                        save = false,
-                    ).fold(
+                    updateDjBootStatus("Generating instant AI set for \"$cleanPrompt\"…")
+                    runWithStageTimeout(7_500L) {
+                        musicClient.generatePlaylist(
+                            prompt = cleanPrompt,
+                            count = 15,
+                            save = false,
+                        )
+                    }.fold(
                         onSuccess = { generated ->
-                            playable = resolvePlayableDjTracks(generated)
+                            val (head, tail) = resolveFastStartDjTracks(generated)
+                            playable = head
+                            backgroundTail = tail
                             if (playable.isNotEmpty()) {
                                 bannerMessage = "AI DJ Beatmix • $cleanPrompt"
                                 commentary = "Dual-deck beatmix generated for \"$cleanPrompt\""
@@ -586,30 +691,38 @@ class EclipseMusicViewModel @Inject constructor(
                     )
                 }
 
-                // Tier 5: Instant Eclipse Search fallback for spoken topics (full phrase + simplified keywords).
+                // Tier 5: Instant Eclipse Search fallback for spoken topics.
                 if (playable.isEmpty() && cleanPrompt != null) {
-                    _uiState.update { it.copy(djStatusMessage = "Building instant DJ mix for \"$cleanPrompt\"…") }
-                    val (searchedTracks, searchErr) = searchTracksForTopic(cleanPrompt)
-                    if (searchedTracks.isNotEmpty()) {
-                        playable = searchedTracks
-                        bannerMessage = "Instant AI DJ • $cleanPrompt"
-                        commentary = "Live dual-deck beatmix spun from Eclipse tracks matching \"$cleanPrompt\""
-                        mood = cleanPrompt
+                    updateDjBootStatus("Matching live Eclipse tracks for \"$cleanPrompt\"…")
+                    val (searchedRaw, searchErr) = searchTracksForTopic(cleanPrompt)
+                    if (searchedRaw.isNotEmpty()) {
+                        val (head, tail) = resolveFastStartDjTracks(searchedRaw)
+                        playable = head
+                        backgroundTail = tail
+                        if (playable.isNotEmpty()) {
+                            bannerMessage = "Instant AI DJ • $cleanPrompt"
+                            commentary = "Live dual-deck beatmix spun from Eclipse tracks matching \"$cleanPrompt\""
+                            mood = cleanPrompt
+                        }
                     } else if (lastFailure.isNullOrBlank() && !searchErr.isNullOrBlank()) {
                         lastFailure = searchErr
                     }
                 }
 
-                // Tier 6: Eclipse Radio mix fallback.
+                // Tier 6: Eclipse Radio mix fallback (tight 5s cap).
                 if (playable.isEmpty()) {
-                    _uiState.update { it.copy(djStatusMessage = "Loading Eclipse Radio beatmix…") }
-                    musicClient.playRadio(
-                        kind = if (cleanPrompt == null) "daily_mix" else "mix",
-                        query = cleanPrompt ?: "",
-                        mixIndex = 0,
-                    ).fold(
+                    updateDjBootStatus("Loading Eclipse Radio beatmix…")
+                    runWithStageTimeout(5_000L) {
+                        musicClient.playRadio(
+                            kind = if (cleanPrompt == null) "daily_mix" else "mix",
+                            query = cleanPrompt ?: "",
+                            mixIndex = 0,
+                        )
+                    }.fold(
                         onSuccess = { radioTracks ->
-                            playable = resolvePlayableDjTracks(radioTracks)
+                            val (head, tail) = resolveFastStartDjTracks(radioTracks)
+                            playable = head
+                            backgroundTail = tail
                             if (playable.isNotEmpty()) {
                                 bannerMessage = bannerMessage ?: "AI DJ Radio Beatmix Active"
                                 commentary = commentary ?: "Dual-deck beatmix engaged from Eclipse Radio"
@@ -622,15 +735,19 @@ class EclipseMusicViewModel @Inject constructor(
                     )
                 }
 
-                // Tier 7: Local Eclipse library Daily Mixes / Playlists safety net so DJ never dead-ends on upstream AI errors.
+                // Tier 7: Local Eclipse library Daily Mixes / Playlists safety net.
                 if (playable.isEmpty()) {
-                    _uiState.update { it.copy(djStatusMessage = "Engaging beatmix from your Eclipse library…") }
-                    val libTracks = fallbackFromLibraryForTopic(cleanPrompt)
-                    if (libTracks.isNotEmpty()) {
-                        playable = libTracks
-                        bannerMessage = if (cleanPrompt != null) "AI DJ Library Mix • $cleanPrompt" else "Eclipse Library Beatmix"
-                        commentary = "Dual-deck beatmix engaged from your Eclipse library"
-                        mood = cleanPrompt
+                    updateDjBootStatus("Engaging beatmix from your Eclipse library…")
+                    val libRaw = fallbackFromLibraryForTopic(cleanPrompt)
+                    if (libRaw.isNotEmpty()) {
+                        val (head, tail) = resolveFastStartDjTracks(libRaw)
+                        playable = head
+                        backgroundTail = tail
+                        if (playable.isNotEmpty()) {
+                            bannerMessage = if (cleanPrompt != null) "AI DJ Library Mix • $cleanPrompt" else "Eclipse Library Beatmix"
+                            commentary = "Dual-deck beatmix engaged from your Eclipse library"
+                            mood = cleanPrompt
+                        }
                     }
                 }
 
@@ -649,23 +766,29 @@ class EclipseMusicViewModel @Inject constructor(
                         commentary = commentary,
                         mood = mood,
                     )
+                    hydrateRemainingDjTracksInBackground(backgroundTail)
                     onStarted?.invoke()
                 } else {
+                    val errText = lastFailure?.takeIf { m -> m.isNotBlank() }
+                        ?: "Pro AI DJ returned no playable tracks."
+                    audioPlayer.setDjBootState(isPreparing = false, statusMessage = null, error = errText)
                     _uiState.update {
                         it.copy(
                             isDjBusy = false,
                             djStatusMessage = null,
-                            error = lastFailure?.takeIf { m -> m.isNotBlank() }
-                                ?: "Pro AI DJ returned no playable tracks.",
+                            error = errText,
                         )
                     }
                 }
             } catch (t: CancellationException) {
+                audioPlayer.setDjBootState(isPreparing = false, statusMessage = null, error = null)
                 _uiState.update { it.copy(isDjBusy = false, djStatusMessage = null) }
                 throw t
             } catch (t: Throwable) {
+                val errText = t.message ?: "Pro AI DJ set failed"
+                audioPlayer.setDjBootState(isPreparing = false, statusMessage = null, error = errText)
                 _uiState.update {
-                    it.copy(isDjBusy = false, djStatusMessage = null, error = t.message ?: "Pro AI DJ set failed")
+                    it.copy(isDjBusy = false, djStatusMessage = null, error = errText)
                 }
             }
         }
@@ -774,12 +897,14 @@ class EclipseMusicViewModel @Inject constructor(
     fun stopUmbraDj() {
         djJob?.cancel()
         djJob = null
+        djBackgroundResolveJob?.cancel()
+        djBackgroundResolveJob = null
         viewModelScope.launch {
             val sessionId = audioTelemetry.value.djSessionId ?: djTelemetry.value.djSessionId
             musicClient.stopUmbraDj(sessionId = sessionId)
             audioPlayer.stopDjMix()
             audioPlayer.control("stop")
-            _uiState.update { it.copy(isDjBusy = false, djBannerMessage = null) }
+            _uiState.update { it.copy(isDjBusy = false, djStatusMessage = null, djBannerMessage = null) }
         }
     }
 
@@ -827,9 +952,9 @@ class EclipseMusicViewModel @Inject constructor(
                 // Tier 3: Instant Eclipse Search fallback (full phrase + simplified keywords)
                 if (playable.isEmpty()) {
                     _uiState.update { it.copy(djStatusMessage = "Matching Eclipse tracks for \"$trimmed\"…") }
-                    val (searched, searchErr) = searchTracksForTopic(trimmed)
-                    if (searched.isNotEmpty()) {
-                        playable = searched
+                    val (searchedRaw, searchErr) = searchTracksForTopic(trimmed)
+                    if (searchedRaw.isNotEmpty()) {
+                        playable = resolvePlayableDjTracks(searchedRaw)
                     } else if (lastFailure.isNullOrBlank() && !searchErr.isNullOrBlank()) {
                         lastFailure = searchErr
                     }
@@ -842,7 +967,8 @@ class EclipseMusicViewModel @Inject constructor(
                     }
                 }
                 if (playable.isEmpty()) {
-                    playable = fallbackFromLibraryForTopic(trimmed)
+                    val libRaw = fallbackFromLibraryForTopic(trimmed)
+                    if (libRaw.isNotEmpty()) playable = resolvePlayableDjTracks(libRaw)
                 }
 
                 if (playable.isNotEmpty()) {

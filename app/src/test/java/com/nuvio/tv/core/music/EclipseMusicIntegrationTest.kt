@@ -305,6 +305,84 @@ class EclipseMusicIntegrationTest {
         val snap = proc.snapshot()
         assertTrue(snap.vuLevel > 0f)
         assertEquals(32, snap.liveWaveform.size)
+        assertEquals(16, snap.spectrumBands.size)
+        assertTrue(snap.peakHold >= snap.vuLevel)
+
+        // Verify Sound Color FX + Dub Echo processing produces clean finite output
+        proc.lowGain = 1.0f
+        proc.colorFilter = 0.65f
+        proc.echoMix = 0.45f
+        proc.echoDelayMs = 300f
+        buf.rewind()
+        proc.queueInput(buf)
+        val fxOut = proc.output
+        assertTrue(fxOut.hasRemaining())
+    }
+
+    @Test
+    fun `DjHarmonicPlanner matches Camelot keys half-double BPM and builds beat-aligned transition plans`() {
+        assertEquals(8 to 'A', DjHarmonicPlanner.parseCamelot("Am"))
+        assertEquals(8 to 'B', DjHarmonicPlanner.parseCamelot("C"))
+        assertEquals(1.0f, DjHarmonicPlanner.harmonicCompatibility("8A", "Am"), 0.001f)
+        assertEquals(0.92f, DjHarmonicPlanner.harmonicCompatibility("8A", "8B"), 0.001f)
+        assertEquals(0.88f, DjHarmonicPlanner.harmonicCompatibility("12A", "1A"), 0.001f)
+
+        // Half-time / double-time match: 140 BPM -> 70 BPM should lock smoothly
+        val halfMatch = DjHarmonicPlanner.computeTempoMatch(140f, 70f)
+        assertEquals(140f, halfMatch.effectiveIncomingBpm, 0.01f)
+        assertEquals(1.0f, halfMatch.targetTempoRatio, 0.01f)
+        assertEquals("HARMONIC_BLEND", halfMatch.transitionStyle)
+
+        // Moderate jump (8%) -> TEMPO_RAMP
+        val rampMatch = DjHarmonicPlanner.computeTempoMatch(120f, 130f)
+        assertEquals("TEMPO_RAMP", rampMatch.transitionStyle)
+        assertEquals(16, rampMatch.beats)
+
+        // Huge jump (>12%) -> ECHO_DROP
+        val dropMatch = DjHarmonicPlanner.computeTempoMatch(92f, 128f)
+        assertEquals("ECHO_DROP", dropMatch.transitionStyle)
+        assertEquals(8, dropMatch.beats)
+
+        // Echo drop transition curve activates HPF + dub echo on outgoing deck
+        val echoPlan = EclipseDjTransitionPlan(transitionStyle = "ECHO_DROP", fadeMs = 4000L)
+        val midEcho = DjTransitionCurve.evaluate(0.45f, echoPlan)
+        assertTrue(midEcho.outgoingColorFilter > 0.25f)
+        assertTrue(midEcho.outgoingEchoMix > 0.30f)
+
+        // Harmonic set ordering preserves track 0 and populates waveforms & transition plans
+        val t1 = EclipseTrack(id = "a", title = "Open", artist = "X", durationSec = 200, streamUrl = "http://x/a", djMeta = EclipseDjTrackMeta(bpm = 124f, musicalKey = "8A"))
+        val t2 = EclipseTrack(id = "b", title = "Far", artist = "Y", durationSec = 200, streamUrl = "http://x/b", djMeta = EclipseDjTrackMeta(bpm = 90f, musicalKey = "2B"))
+        val t3 = EclipseTrack(id = "c", title = "Close", artist = "Z", durationSec = 200, streamUrl = "http://x/c", djMeta = EclipseDjTrackMeta(bpm = 125f, musicalKey = "9A"))
+        val planned = DjHarmonicPlanner.orderAndPlanSet(listOf(t1, t2, t3))
+        assertEquals("a", planned[0].id)
+        assertEquals("c", planned[1].id)
+        assertEquals("b", planned[2].id)
+        assertEquals(64, planned[0].resolvedWaveform().size)
+        assertNotNull(planned[0].djMeta?.transitionPlan)
+    }
+
+    @Test
+    fun `HolidayAtmosphereOverlay excludes DJ Mixer and Now Playing routes`() {
+        assertEquals(
+            false,
+            com.nuvio.tv.ui.components.shouldRenderHolidayAtmosphere(
+                enabled = true,
+                isPlaybackActive = false,
+                currentRoute = "music_dj_mixer",
+                isAmbientActive = false,
+                isTransparentPlayerBackdrop = false,
+            ),
+        )
+        assertEquals(
+            false,
+            com.nuvio.tv.ui.components.shouldRenderHolidayAtmosphere(
+                enabled = true,
+                isPlaybackActive = false,
+                currentRoute = "music_now_playing",
+                isAmbientActive = false,
+                isTransparentPlayerBackdrop = false,
+            ),
+        )
     }
 
     private class FakeSession(

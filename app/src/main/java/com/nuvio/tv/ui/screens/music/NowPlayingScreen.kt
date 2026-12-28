@@ -200,8 +200,8 @@ fun NowPlayingScreen(
                                 viewModel.startProDjSet(
                                     tracks = telemetry.queue.ifEmpty { null },
                                     includeSurprises = true,
-                                    onStarted = onOpenDjMixer,
                                 )
+                                onOpenDjMixer()
                             }
                         },
                         colors = ButtonDefaults.colors(

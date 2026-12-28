@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
@@ -49,47 +50,77 @@ data class DjTransitionCurveFrame(
     val incomingMidGain: Float,
     val incomingHighGain: Float,
     val crossfader: Float,
+    val outgoingColorFilter: Float = 0f,
+    val incomingColorFilter: Float = 0f,
+    val outgoingEchoMix: Float = 0f,
+    val incomingEchoMix: Float = 0f,
+    val phaseLabel: String = "HARMONIC BLEND",
 )
 
 /**
- * Pure equal-power crossfade + Bass Swap + Filter Sweep curve math for Pro DJ transitions.
+ * Pro club transition curve engine: equal-power crossfade, crisp 12 dB/oct Bass Swap,
+ * Sound Color FX (LPF/HPF) sweeps, and beat-synced Dub Echo tails.
  */
 object DjTransitionCurve {
     fun evaluate(progress: Float, plan: EclipseDjTransitionPlan?): DjTransitionCurveFrame {
         val p = progress.coerceIn(0f, 1f)
-        val angle = p * (PI.toFloat() / 2f)
+        val style = plan?.transitionStyle?.uppercase().orEmpty()
+
+        if (style == "ECHO_DROP") {
+            return evaluateEchoDrop(p)
+        }
+
+        // Smooth equal-power crossfade (gentle S-curve avoids mid-transition energy spike)
+        val easedP = smoothStep(0f, 1f, p)
+        val angle = easedP * (PI.toFloat() / 2f)
         val outVol = cos(angle).coerceIn(0f, 1f)
         val inVol = sin(angle).coerceIn(0f, 1f)
 
         val bassSwap = plan?.bassSwap ?: true
-        val swapAt = (plan?.bassSwapFraction ?: 0.58f).coerceIn(0.25f, 0.85f)
+        val swapAt = (plan?.bassSwapFraction ?: 0.52f).coerceIn(0.28f, 0.78f)
         val sweepMode = plan?.filterSweep?.lowercase() ?: "lowpass"
 
         val outLow: Float
         val inLow: Float
         if (bassSwap) {
-            val swapHalfWindow = 0.14f
-            val swapT = ((p - (swapAt - swapHalfWindow)) / (2f * swapHalfWindow)).coerceIn(0f, 1f)
-            outLow = lerp(0.95f, 0.18f, swapT)
-            inLow = lerp(0.20f, 1.0f, swapT)
+            // Crisp 2-beat Bass Swap window (tighter than before so kicks never clash)
+            val swapHalfWindow = 0.08f
+            val swapT = smoothStep(swapAt - swapHalfWindow, swapAt + swapHalfWindow, p)
+            outLow = lerp(1.0f, 0.06f, swapT)
+            inLow = lerp(0.06f, 1.0f, swapT)
         } else {
-            outLow = lerp(1.0f, 0.35f, p)
-            inLow = lerp(0.45f, 1.0f, p)
+            outLow = lerp(1.0f, 0.25f, p)
+            inLow = lerp(0.30f, 1.0f, p)
         }
 
-        val inMid = lerp(0.55f, 1.0f, (p * 1.35f).coerceIn(0f, 1f))
-        val inHigh = lerp(0.65f, 1.0f, (p * 1.5f).coerceIn(0f, 1f))
+        val inMid = lerp(0.58f, 1.0f, smoothStep(0f, 0.55f, p))
+        val inHigh = lerp(0.68f, 1.0f, smoothStep(0f, 0.48f, p))
+        // Subtle incoming HPF breath-in during first 28% of transition
+        val inColor = lerp(0.22f, 0f, smoothStep(0f, 0.28f, p))
 
         val outMid: Float
         val outHigh: Float
+        val outColor: Float
+        val outEcho: Float
         if (sweepMode == "highpass") {
-            outMid = lerp(1.0f, 0.70f, p)
-            outHigh = lerp(1.0f, 0.88f, p)
+            val sweepT = smoothStep(0.35f, 1.0f, p)
+            outMid = lerp(1.0f, 0.58f, sweepT)
+            outHigh = lerp(1.0f, 0.42f, sweepT)
+            outColor = lerp(0f, 0.56f, sweepT)
+            outEcho = lerp(0f, 0.34f, smoothStep(0.55f, 0.92f, p))
         } else {
-            // Smooth lowpass-style sweep rolls off outgoing highs during late mix
-            val sweepT = ((p - 0.30f) / 0.70f).coerceIn(0f, 1f)
-            outMid = lerp(1.0f, 0.55f, sweepT)
-            outHigh = lerp(1.0f, 0.25f, sweepT)
+            val sweepT = smoothStep(0.34f, 1.0f, p)
+            outMid = lerp(1.0f, 0.48f, sweepT)
+            outHigh = lerp(1.0f, 0.18f, sweepT)
+            outColor = lerp(0f, -0.54f, smoothStep(0.45f, 1.0f, p))
+            outEcho = lerp(0f, 0.26f, smoothStep(0.62f, 0.94f, p))
+        }
+
+        val phase = when {
+            p < (swapAt - 0.10f) -> "PHRASE IN"
+            p <= (swapAt + 0.10f) -> "BASS SWAP"
+            p < 0.80f -> if (sweepMode == "highpass") "HPF SWEEP" else "LPF SWEEP"
+            else -> "ECHO FEATHER"
         }
 
         return DjTransitionCurveFrame(
@@ -101,11 +132,64 @@ object DjTransitionCurve {
             incomingLowGain = inLow,
             incomingMidGain = inMid,
             incomingHighGain = inHigh,
-            crossfader = p,
+            crossfader = easedP,
+            outgoingColorFilter = outColor,
+            incomingColorFilter = inColor,
+            outgoingEchoMix = outEcho,
+            incomingEchoMix = 0f,
+            phaseLabel = phase,
+        )
+    }
+
+    private fun evaluateEchoDrop(p: Float): DjTransitionCurveFrame {
+        val buildT = smoothStep(0f, 0.50f, p)
+        val dropT = smoothStep(0.46f, 0.58f, p)
+        val tailT = smoothStep(0.56f, 1.0f, p)
+
+        val outVol = (lerp(1.0f, 0.72f, buildT) * lerp(1.0f, 0.28f, dropT) * lerp(1.0f, 0f, tailT)).coerceIn(0f, 1f)
+        val inVol = lerp(0.10f, 1.0f, smoothStep(0.38f, 0.56f, p)).coerceIn(0f, 1f)
+
+        val outLow = lerp(1.0f, 0.08f, buildT)
+        val outMid = lerp(1.0f, 0.45f, tailT)
+        val outHigh = lerp(1.0f, 0.32f, tailT)
+        val outColor = lerp(0f, 0.68f, smoothStep(0.10f, 0.65f, p))
+        val outEcho = lerp(0.05f, 0.56f, buildT) * lerp(1.0f, 0.35f, tailT)
+
+        val inLow = lerp(0.15f, 1.0f, dropT)
+        val inMid = lerp(0.60f, 1.0f, dropT)
+        val inHigh = lerp(0.75f, 1.0f, dropT)
+
+        val phase = when {
+            p < 0.45f -> "ECHO BUILD"
+            p < 0.62f -> "DROP CUT"
+            else -> "ECHO TAIL"
+        }
+
+        return DjTransitionCurveFrame(
+            outgoingVolume = outVol,
+            incomingVolume = inVol,
+            outgoingLowGain = outLow,
+            outgoingMidGain = outMid,
+            outgoingHighGain = outHigh,
+            incomingLowGain = inLow,
+            incomingMidGain = inMid,
+            incomingHighGain = inHigh,
+            crossfader = smoothStep(0.35f, 0.65f, p),
+            outgoingColorFilter = outColor,
+            incomingColorFilter = 0f,
+            outgoingEchoMix = outEcho.coerceIn(0f, 0.62f),
+            incomingEchoMix = 0f,
+            phaseLabel = phase,
         )
     }
 
     private fun lerp(start: Float, end: Float, t: Float): Float = start + (end - start) * t.coerceIn(0f, 1f)
+
+    private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+        if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
 }
 
 /**
@@ -147,8 +231,18 @@ class EclipseAudioPlayer @Inject constructor(
     private var djMixDurationMs: Long = 14_000L
     private var djMixTargetDeck: DjDeckId = DjDeckId.B
     private var djMixActivePlan: EclipseDjTransitionPlan? = null
+    private var djMixOutStartSpeed: Float = 1.0f
+    private var djMixOutEndSpeed: Float = 1.0f
+    private var djMixInStartSpeed: Float = 1.0f
+    private var djMixInEndSpeed: Float = 1.0f
     private var djLastMixCompletedWallMs: Long = 0L
     private var djMasterVolume: Float = 1.0f
+    private var djPendingMixIndex: Int = -1
+    private var djPendingMixManual: Boolean = false
+    private var djPendingMixQueuedWallMs: Long = 0L
+    private var djLiveFxEndWallMs: Long = 0L
+    private var djMixStyle: DjMixStyle = DjMixStyle.AUTO
+    private var djLightMode: DjLightMode = DjLightMode.LASER_SHOW
 
     private fun ensurePlayerOnMain(): ExoPlayer {
         player?.let { return it }
@@ -486,8 +580,14 @@ class EclipseAudioPlayer @Inject constructor(
         commentary: String? = null,
         mood: String? = null,
     ) = withContext(Dispatchers.Main.immediate) {
-        val playable = tracks.filter { it.streamUrl.isNotBlank() }
-        if (playable.isEmpty()) return@withContext
+        val rawPlayable = tracks.filter { it.streamUrl.isNotBlank() }
+        if (rawPlayable.isEmpty()) return@withContext
+
+        val playable = DjHarmonicPlanner.orderAndPlanSet(
+            tracks = rawPlayable,
+            preferredStyle = djMixStyle,
+            preserveFirst = true,
+        )
 
         // Tear down standard single-deck queue cleanly before activating dual DJ decks
         player?.let {
@@ -505,8 +605,10 @@ class EclipseAudioPlayer @Inject constructor(
         djDeckATrackIndex = 0
         djDeckBTrackIndex = if (playable.size > 1) 1 else -1
         djMixInProgress = false
+        djPendingMixIndex = -1
         djMixActivePlan = null
         djLastMixCompletedWallMs = 0L
+        djLiveFxEndWallMs = 0L
 
         val first = playable[0]
         val second = playable.getOrNull(1)
@@ -514,18 +616,26 @@ class EclipseAudioPlayer @Inject constructor(
 
         _djTelemetry.value = DjConsoleTelemetry(
             isActive = true,
+            isPreparing = false,
+            bootStatus = null,
             isMixing = false,
+            quantizePending = false,
             activeDeck = DjDeckId.A,
             deckA = buildInitialDeckSnapshot(DjDeckId.A, first, isPlaying = true),
             deckB = buildInitialDeckSnapshot(DjDeckId.B, second, isPlaying = false, isCued = second != null),
             crossfader = 0f,
+            mixPhaseLabel = null,
             djSessionId = djSessionId,
             commentary = commentary ?: "Pro AI DJ engaged — harmonic beatmatching & bass swap active",
             mood = mood,
             activeTransitionNote = firstCuePlan?.djNote,
             masterBpm = first.resolvedBpm(),
             beatNumber = 1,
+            phraseBar = 1,
+            beatPhase = 0f,
             clubLightPulse = 0.6f,
+            mixStyle = djMixStyle,
+            lightMode = djLightMode,
             queue = playable,
             currentIndex = 0,
             nextTrack = second,
@@ -541,7 +651,7 @@ class EclipseAudioPlayer @Inject constructor(
             autoPlay = true,
         )
         if (second != null) {
-            val cueMs = firstCuePlan?.incomingCueMs ?: second.djMeta?.mixInMs ?: 10_000L
+            val cueMs = firstCuePlan?.incomingCueMs ?: second.djMeta?.mixInMs ?: 8_000L
             prepareDjDeck(
                 deckId = DjDeckId.B,
                 track = second,
@@ -561,11 +671,160 @@ class EclipseAudioPlayer @Inject constructor(
         scheduleUpcomingWaveformAnalysis(startIdx = 0)
     }
 
+    fun setDjBootState(
+        isPreparing: Boolean,
+        statusMessage: String? = null,
+        error: String? = null,
+    ) {
+        _djTelemetry.update { current ->
+            current.copy(
+                isPreparing = isPreparing,
+                bootStatus = statusMessage,
+                error = error ?: if (isPreparing) null else current.error,
+                mixStyle = djMixStyle,
+                lightMode = djLightMode,
+            )
+        }
+    }
+
+    /**
+     * Merges background-resolved tracks into the active DJ queue without interrupting playback.
+     */
+    suspend fun patchDjQueueTracks(resolvedTracks: List<EclipseTrack>) = withContext(Dispatchers.Main.immediate) {
+        val valid = resolvedTracks.filter { it.streamUrl.isNotBlank() }
+        if (valid.isEmpty()) return@withContext
+        val state = _djTelemetry.value
+        if (!state.isActive) return@withContext
+
+        val existingIds = state.queue.map { it.id }.toHashSet()
+        val updatedQueue = state.queue.toMutableList()
+        var addedAny = false
+        for (incoming in valid) {
+            val existingIdx = updatedQueue.indexOfFirst { it.id == incoming.id && incoming.id.isNotBlank() }
+            if (existingIdx >= 0) {
+                val prev = updatedQueue[existingIdx]
+                if (prev.streamUrl.isBlank()) {
+                    updatedQueue[existingIdx] = prev.copy(
+                        streamUrl = incoming.streamUrl,
+                        artworkUrl = incoming.artworkUrl.ifBlank { prev.artworkUrl },
+                        backdropUrl = incoming.backdropUrl.ifBlank { prev.backdropUrl },
+                        durationSec = incoming.durationSec.takeIf { it > 0 } ?: prev.durationSec,
+                    )
+                    addedAny = true
+                }
+            } else if (incoming.id.isBlank() || incoming.id !in existingIds) {
+                updatedQueue.add(incoming)
+                if (incoming.id.isNotBlank()) existingIds.add(incoming.id)
+                addedAny = true
+            }
+        }
+        if (!addedAny) return@withContext
+
+        // Re-plan transitions cleanly for upcoming tracks while keeping current playing track locked
+        val currentIdx = state.currentIndex.coerceIn(0, updatedQueue.lastIndex)
+        val prefix = updatedQueue.subList(0, currentIdx)
+        val tailPlanned = DjHarmonicPlanner.orderAndPlanSet(
+            tracks = updatedQueue.subList(currentIdx, updatedQueue.size),
+            preferredStyle = djMixStyle,
+            preserveFirst = true,
+        )
+        val merged = ArrayList<EclipseTrack>(updatedQueue.size).apply {
+            addAll(prefix)
+            addAll(tailPlanned)
+        }
+        val nextTrack = merged.getOrNull(currentIdx + 1)
+        val currentTrack = merged.getOrNull(currentIdx)
+
+        _djTelemetry.update {
+            it.copy(
+                queue = merged,
+                nextTrack = nextTrack,
+                activeTransitionNote = currentTrack?.djMeta?.transitionPlan?.djNote ?: it.activeTransitionNote,
+            )
+        }
+        _telemetry.update {
+            it.copy(
+                queue = merged,
+                queueSize = merged.size,
+            )
+        }
+
+        // If standby deck had no track cued yet, cue it immediately!
+        val standbyDeck = if (djActiveDeck == DjDeckId.A) DjDeckId.B else DjDeckId.A
+        val standbyIdx = if (standbyDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
+        if (!djMixInProgress && standbyIdx < 0 && nextTrack != null) {
+            val cueMs = currentTrack?.djMeta?.transitionPlan?.incomingCueMs ?: nextTrack.djMeta?.mixInMs ?: 8_000L
+            prepareDjDeck(
+                deckId = standbyDeck,
+                track = nextTrack,
+                trackIndex = currentIdx + 1,
+                cueMs = cueMs,
+                volume = 0f,
+                autoPlay = false,
+            )
+        }
+    }
+
+    fun cycleDjMixStyle() {
+        val all = DjMixStyle.entries
+        djMixStyle = all[(all.indexOf(djMixStyle) + 1) % all.size]
+        val state = _djTelemetry.value
+        val updatedQueue = if (state.isActive && state.currentIndex in state.queue.indices) {
+            val idx = state.currentIndex
+            val cur = state.queue[idx]
+            val next = state.queue.getOrNull(idx + 1)
+            if (next != null) {
+                val replanned = DjHarmonicPlanner.buildTransitionPlan(cur, next, djMixStyle)
+                val updatedCur = cur.copy(djMeta = (cur.djMeta ?: EclipseDjTrackMeta()).copy(transitionPlan = replanned))
+                state.queue.toMutableList().apply { set(idx, updatedCur) }
+            } else {
+                state.queue
+            }
+        } else {
+            state.queue
+        }
+        val activeNote = updatedQueue.getOrNull(state.currentIndex)?.djMeta?.transitionPlan?.djNote
+        _djTelemetry.update {
+            it.copy(
+                mixStyle = djMixStyle,
+                queue = updatedQueue,
+                activeTransitionNote = activeNote ?: it.activeTransitionNote,
+                commentary = "Mix Style: ${djMixStyle.label}",
+            )
+        }
+    }
+
+    fun cycleDjLightMode() {
+        val all = DjLightMode.entries
+        djLightMode = all[(all.indexOf(djLightMode) + 1) % all.size]
+        _djTelemetry.update { it.copy(lightMode = djLightMode) }
+    }
+
+    fun triggerLiveFxBurst() {
+        if (!_djTelemetry.value.isActive || djMixInProgress) return
+        djLiveFxEndWallMs = System.currentTimeMillis() + 2_400L
+        _djTelemetry.update { it.copy(mixPhaseLabel = "DUB ECHO FX") }
+    }
+
     suspend fun triggerDjMixNow(): Boolean = withContext(Dispatchers.Main.immediate) {
         val state = _djTelemetry.value
         if (!state.isActive || djMixInProgress) return@withContext false
         val incomingIdx = (state.currentIndex + 1).takeIf { it in state.queue.indices } ?: return@withContext false
-        beginMixTransition(outgoingDeck = djActiveDeck, incomingTrackIndex = incomingIdx, manualTrigger = true)
+        val activePlayer = getDeckPlayer(djActiveDeck)
+        if (activePlayer?.isPlaying == true) {
+            // Quantize to the next beat boundary (snappy < 550ms) so kicks align cleanly!
+            djPendingMixIndex = incomingIdx
+            djPendingMixManual = true
+            djPendingMixQueuedWallMs = System.currentTimeMillis()
+            _djTelemetry.update {
+                it.copy(
+                    quantizePending = true,
+                    mixPhaseLabel = "BEAT LOCK…",
+                )
+            }
+        } else {
+            beginMixTransition(outgoingDeck = djActiveDeck, incomingTrackIndex = incomingIdx, manualTrigger = true)
+        }
         true
     }
 
@@ -582,19 +841,41 @@ class EclipseAudioPlayer @Inject constructor(
         }
         val insertAt = (state.currentIndex + 1).coerceIn(0, state.queue.size)
         val updated = state.queue.toMutableList().apply { addAll(insertAt, valid) }
+        val currentTrack = updated.getOrNull(state.currentIndex)
+        val nextTrack = updated.getOrNull(insertAt)?.let { tr ->
+            val meta = tr.djMeta ?: EclipseDjTrackMeta(isWildcard = true)
+            tr.copy(
+                djMeta = meta.copy(
+                    isWildcard = true,
+                    waveform = meta.waveform.ifEmpty {
+                        DjHarmonicPlanner.synthesizeContourWaveform("${tr.id}|${tr.title}", meta.energy)
+                    },
+                ),
+            )
+        }
+        if (nextTrack != null) {
+            updated[insertAt] = nextTrack
+        }
+        if (currentTrack != null && nextTrack != null) {
+            val plan = DjHarmonicPlanner.buildTransitionPlan(currentTrack, nextTrack, djMixStyle)
+            updated[state.currentIndex] = currentTrack.copy(
+                djMeta = (currentTrack.djMeta ?: EclipseDjTrackMeta()).copy(transitionPlan = plan),
+            )
+        }
         val standbyDeck = if (djActiveDeck == DjDeckId.A) DjDeckId.B else DjDeckId.A
-        val nextTrack = updated.getOrNull(insertAt)
 
         _djTelemetry.update {
             it.copy(
                 queue = updated,
                 nextTrack = nextTrack,
+                activeTransitionNote = updated.getOrNull(state.currentIndex)?.djMeta?.transitionPlan?.djNote
+                    ?: it.activeTransitionNote,
                 commentary = commentary ?: "Wildcard surprise crate pick dropped onto Deck ${standbyDeck.name}!",
             )
         }
         if (!djMixInProgress && nextTrack != null) {
             val outTrack = updated.getOrNull(state.currentIndex)
-            val cueMs = outTrack?.djMeta?.transitionPlan?.incomingCueMs ?: nextTrack.djMeta?.mixInMs ?: 10_000L
+            val cueMs = outTrack?.djMeta?.transitionPlan?.incomingCueMs ?: nextTrack.djMeta?.mixInMs ?: 8_000L
             prepareDjDeck(
                 deckId = standbyDeck,
                 track = nextTrack,
@@ -683,7 +964,18 @@ class EclipseAudioPlayer @Inject constructor(
                     .build()
             }
         }
+        // Low-latency audio buffer thresholds for instant DJ deck launch & cueing
+        val fastLoadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 10_000,
+                /* maxBufferMs = */ 30_000,
+                /* bufferForPlaybackMs = */ 500,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_000,
+            )
+            .build()
+
         val created = ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(fastLoadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -761,10 +1053,20 @@ class EclipseAudioPlayer @Inject constructor(
         val inPlayer = ensureDjDeckPlayer(targetDeck)
         val outPlayer = getDeckPlayer(outgoingDeck)
 
-        val plan = outTrack?.djMeta?.transitionPlan
+        djPendingMixIndex = -1
+        djLiveFxEndWallMs = 0L
+
+        val basePlan = outTrack?.djMeta?.transitionPlan
+            ?: outTrack?.let { DjHarmonicPlanner.buildTransitionPlan(it, inTrack, djMixStyle) }
+        val plan = if (djMixStyle != DjMixStyle.AUTO && outTrack != null) {
+            DjHarmonicPlanner.buildTransitionPlan(outTrack, inTrack, djMixStyle)
+        } else {
+            basePlan
+        }
+
         val currentAssignedIdx = if (targetDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
         if (currentAssignedIdx != incomingTrackIndex) {
-            val cueMs = plan?.incomingCueMs ?: inTrack.djMeta?.mixInMs ?: 10_000L
+            val cueMs = plan?.incomingCueMs ?: inTrack.djMeta?.mixInMs ?: 8_000L
             prepareDjDeck(
                 deckId = targetDeck,
                 track = inTrack,
@@ -775,32 +1077,70 @@ class EclipseAudioPlayer @Inject constructor(
             )
         }
 
-        // Tempo-lock incoming track toward outgoing BPM (bounded smooth range)
-        val tempoRatio = (plan?.targetTempoRatio ?: 1.0f).coerceIn(0.92f, 1.08f)
-        inPlayer.playbackParameters = PlaybackParameters(tempoRatio, 1.0f)
+        val outBpm = (outTrack?.resolvedBpm() ?: 122f) * (outPlayer?.playbackParameters?.speed ?: 1f)
+        val tempoMatch = DjHarmonicPlanner.computeTempoMatch(outBpm, inTrack.resolvedBpm(), djMixStyle)
+        val tempoRatio = (plan?.targetTempoRatio ?: tempoMatch.targetTempoRatio).coerceIn(0.92f, 1.08f)
+        val style = (plan?.transitionStyle ?: tempoMatch.transitionStyle).uppercase()
+
+        // Configure tempo sync & optional dual-deck TEMPO_RAMP
+        djMixOutStartSpeed = outPlayer?.playbackParameters?.speed ?: 1.0f
+        djMixInStartSpeed = tempoRatio
+        if (style == "TEMPO_RAMP") {
+            val targetOutSpeed = (tempoMatch.effectiveIncomingBpm / (outTrack?.resolvedBpm() ?: 122f)).coerceIn(0.92f, 1.08f)
+            djMixOutEndSpeed = targetOutSpeed
+            djMixInEndSpeed = 1.0f
+        } else {
+            djMixOutEndSpeed = djMixOutStartSpeed
+            djMixInEndSpeed = tempoRatio
+        }
+
+        // Beat-synced 3/4-beat (dotted eighth) Dub Echo delay time
+        val beatMs = (60_000f / outBpm.coerceIn(65f, 190f))
+        val echoDelay = (beatMs * 0.75f).coerceIn(180f, 750f)
+        getDeckProcessor(outgoingDeck).apply {
+            echoDelayMs = echoDelay
+            echoFeedback = if (style == "ECHO_DROP") 0.62f else 0.48f
+        }
+
+        inPlayer.playbackParameters = PlaybackParameters(djMixInStartSpeed, 1.0f)
         inPlayer.volume = 0f
         getDeckProcessor(targetDeck).apply {
-            lowGain = if (plan?.bassSwap != false) 0.22f else 0.45f
-            midGain = 0.55f
-            highGain = 0.65f
+            lowGain = if (plan?.bassSwap != false) 0.06f else 0.30f
+            midGain = 0.58f
+            highGain = 0.68f
+            colorFilter = if (style == "ECHO_DROP") 0f else 0.22f
+            echoMix = 0f
         }
         inPlayer.playWhenReady = true
         inPlayer.play()
 
         djMixInProgress = true
         djMixStartWallMs = System.currentTimeMillis()
-        djMixDurationMs = if (manualTrigger) {
-            (plan?.fadeMs ?: 10_000L).coerceIn(6_000L, 12_000L)
-        } else {
-            (plan?.fadeMs ?: 14_000L).coerceIn(6_000L, 20_000L)
+        val beatsForFade = when {
+            style == "ECHO_DROP" -> 8
+            manualTrigger -> 16
+            else -> tempoMatch.beats
         }
+        val beatQuantizedDuration = DjHarmonicPlanner.beatAlignedFadeMs(
+            bpm = outBpm,
+            beats = beatsForFade,
+            minMs = if (style == "ECHO_DROP") 3_600L else 6_500L,
+            maxMs = if (manualTrigger) 12_000L else 20_000L,
+        )
+        djMixDurationMs = plan?.fadeMs?.takeIf { !manualTrigger && style != "ECHO_DROP" }?.coerceIn(6_500L, 20_000L)
+            ?: beatQuantizedDuration
+
         djMixTargetDeck = targetDeck
         djMixActivePlan = plan ?: EclipseDjTransitionPlan(
             fadeMs = djMixDurationMs,
-            outgoingBpm = outTrack?.resolvedBpm() ?: 122f,
+            outgoingBpm = outBpm,
             incomingBpm = inTrack.resolvedBpm(),
             targetTempoRatio = tempoRatio,
-            djNote = "16-Beat Beatmix • ${outTrack?.resolvedBpm()?.roundToInt() ?: 122}→${inTrack.resolvedBpm().roundToInt()} BPM",
+            bassSwap = tempoMatch.bassSwap,
+            bassSwapFraction = tempoMatch.bassSwapFraction,
+            filterSweep = tempoMatch.filterSweep,
+            transitionStyle = style,
+            djNote = "$beatsForFade-Beat $style • ${outBpm.roundToInt()}→${inTrack.resolvedBpm().roundToInt()} BPM",
         )
 
         if (outPlayer?.isPlaying != true && outPlayer != null) {
@@ -810,7 +1150,9 @@ class EclipseAudioPlayer @Inject constructor(
         _djTelemetry.update {
             it.copy(
                 isMixing = true,
+                quantizePending = false,
                 mixProgress = 0f,
+                mixPhaseLabel = if (style == "ECHO_DROP") "ECHO BUILD" else "PHRASE IN",
                 activeTransitionNote = djMixActivePlan?.djNote,
                 commentary = inTrack.djMeta?.djWhy ?: it.commentary,
             )
@@ -837,6 +1179,7 @@ class EclipseAudioPlayer @Inject constructor(
 
         djActiveDeck = incomingDeck
         djMixInProgress = false
+        djPendingMixIndex = -1
         djLastMixCompletedWallMs = System.currentTimeMillis()
 
         val state = _djTelemetry.value
@@ -847,9 +1190,11 @@ class EclipseAudioPlayer @Inject constructor(
         _djTelemetry.update {
             it.copy(
                 isMixing = false,
+                quantizePending = false,
                 activeDeck = incomingDeck,
                 crossfader = if (incomingDeck == DjDeckId.A) 0f else 1f,
                 mixProgress = 0f,
+                mixPhaseLabel = null,
                 currentIndex = incomingIdx,
                 nextTrack = afterTrack,
                 masterBpm = currentTrack?.resolvedBpm() ?: it.masterBpm,
@@ -860,7 +1205,7 @@ class EclipseAudioPlayer @Inject constructor(
             syncStandardTelemetryFromDj(currentTrack, state.queue, incomingIdx, state.djSessionId)
         }
         if (afterTrack != null) {
-            val cueMs = currentTrack?.djMeta?.transitionPlan?.incomingCueMs ?: afterTrack.djMeta?.mixInMs ?: 10_000L
+            val cueMs = currentTrack?.djMeta?.transitionPlan?.incomingCueMs ?: afterTrack.djMeta?.mixInMs ?: 8_000L
             prepareDjDeck(
                 deckId = outgoingDeck,
                 track = afterTrack,
@@ -878,7 +1223,7 @@ class EclipseAudioPlayer @Inject constructor(
         djTickerJob = scope.launch {
             while (isActive && _djTelemetry.value.isActive) {
                 tickDjEngine()
-                delay(65L)
+                delay(20L)
             }
         }
     }
@@ -887,9 +1232,10 @@ class EclipseAudioPlayer @Inject constructor(
         val state = _djTelemetry.value
         if (!state.isActive) return
         val activePlayer = getDeckPlayer(djActiveDeck) ?: return
+        val nowMs = System.currentTimeMillis()
 
         if (djMixInProgress) {
-            val elapsed = (System.currentTimeMillis() - djMixStartWallMs).coerceAtLeast(0L)
+            val elapsed = (nowMs - djMixStartWallMs).coerceAtLeast(0L)
             val progress = (elapsed.toFloat() / djMixDurationMs.toFloat()).coerceIn(0f, 1f)
             val incomingPlayer = getDeckPlayer(djMixTargetDeck)
             val outProc = getDeckProcessor(djActiveDeck)
@@ -901,9 +1247,22 @@ class EclipseAudioPlayer @Inject constructor(
             outProc.lowGain = curve.outgoingLowGain
             outProc.midGain = curve.outgoingMidGain
             outProc.highGain = curve.outgoingHighGain
+            outProc.colorFilter = curve.outgoingColorFilter
+            outProc.echoMix = curve.outgoingEchoMix
+
             inProc.lowGain = curve.incomingLowGain
             inProc.midGain = curve.incomingMidGain
             inProc.highGain = curve.incomingHighGain
+            inProc.colorFilter = curve.incomingColorFilter
+            inProc.echoMix = curve.incomingEchoMix
+
+            // Smooth dual-deck TEMPO_RAMP interpolation when BPM delta is 6%..12%
+            if (abs(djMixOutEndSpeed - djMixOutStartSpeed) > 0.003f || abs(djMixInEndSpeed - djMixInStartSpeed) > 0.003f) {
+                val outSpeed = (djMixOutStartSpeed + (djMixOutEndSpeed - djMixOutStartSpeed) * progress).coerceIn(0.92f, 1.08f)
+                val inSpeed = (djMixInStartSpeed + (djMixInEndSpeed - djMixInStartSpeed) * progress).coerceIn(0.92f, 1.08f)
+                activePlayer.playbackParameters = PlaybackParameters(outSpeed, 1.0f)
+                incomingPlayer?.playbackParameters = PlaybackParameters(inSpeed, 1.0f)
+            }
 
             val visualCrossfader = if (djMixTargetDeck == DjDeckId.B) curve.crossfader else (1f - curve.crossfader)
             _djTelemetry.update {
@@ -911,6 +1270,7 @@ class EclipseAudioPlayer @Inject constructor(
                     isMixing = true,
                     crossfader = visualCrossfader,
                     mixProgress = progress,
+                    mixPhaseLabel = curve.phaseLabel,
                 )
             }
 
@@ -918,30 +1278,80 @@ class EclipseAudioPlayer @Inject constructor(
                 completeMixTransition()
             }
         } else {
+            // Momentary Live Dub-Echo + HPF FX burst if user pressed FX pad
+            val activeProc = getDeckProcessor(djActiveDeck)
+            if (djLiveFxEndWallMs > 0L) {
+                val remaining = djLiveFxEndWallMs - nowMs
+                if (remaining > 0L) {
+                    val t = 1f - (remaining.toFloat() / 2_400f).coerceIn(0f, 1f)
+                    val env = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val beatMs = (60_000f / state.masterBpm.coerceIn(65f, 190f))
+                    activeProc.echoDelayMs = (beatMs * 0.75f).coerceIn(180f, 750f)
+                    activeProc.echoFeedback = 0.58f
+                    activeProc.echoMix = env * 0.52f
+                    activeProc.colorFilter = env * 0.44f
+                } else {
+                    djLiveFxEndWallMs = 0L
+                    activeProc.colorFilter = 0f
+                    activeProc.echoMix = 0f
+                    _djTelemetry.update { it.copy(mixPhaseLabel = null) }
+                }
+            }
+
             // Gradually relax incoming track pitch back to 1.0x after completing a transition
-            val sinceMix = System.currentTimeMillis() - djLastMixCompletedWallMs
+            val sinceMix = nowMs - djLastMixCompletedWallMs
             val currentRatio = activePlayer.playbackParameters.speed
             if (abs(currentRatio - 1.0f) > 0.002f && sinceMix > 500L) {
                 val relaxT = ((sinceMix - 500L) / 8_000f).coerceIn(0f, 1f)
-                val nextSpeed = currentRatio + (1.0f - currentRatio) * relaxT * 0.25f
+                val nextSpeed = currentRatio + (1.0f - currentRatio) * relaxT * 0.14f
                 activePlayer.playbackParameters = PlaybackParameters(
                     if (relaxT >= 0.98f) 1.0f else nextSpeed,
                     1.0f,
                 )
             }
 
-            // Auto-trigger next beatmix when reaching the planned mix-out cue point
-            if (activePlayer.isPlaying) {
+            // Quantized beat-locked launch if a transition is pending
+            if (djPendingMixIndex in state.queue.indices) {
+                val bpm = state.masterBpm.coerceIn(65f, 190f)
+                val beatMs = (60_000.0 / bpm.toDouble()).coerceAtLeast(280.0)
+                val posMs = activePlayer.currentPosition.coerceAtLeast(0L)
+                val beatFrac = ((posMs.toDouble() % beatMs) / beatMs).toFloat()
+                val beatIdx = ((posMs.toDouble() / beatMs).toInt() % 4) + 1
+                val waitMs = nowMs - djPendingMixQueuedWallMs
+                val maxWait = if (djPendingMixManual) 620L else 2_200L
+                val onBeatWindow = beatFrac < 0.14f || beatFrac > 0.90f
+                val readyToFire = if (djPendingMixManual) {
+                    (onBeatWindow && waitMs >= 40L) || waitMs >= maxWait
+                } else {
+                    (beatIdx == 1 && onBeatWindow) || waitMs >= maxWait
+                }
+                if (readyToFire) {
+                    val idxToFire = djPendingMixIndex
+                    val wasManual = djPendingMixManual
+                    beginMixTransition(djActiveDeck, idxToFire, manualTrigger = wasManual)
+                }
+            } else if (activePlayer.isPlaying) {
+                // Auto-trigger beat-quantized transition when reaching planned mix-out cue point
                 val posMs = activePlayer.currentPosition.coerceAtLeast(0L)
                 val durMs = activePlayer.duration.takeIf { it > 0L }
                     ?: (state.queue.getOrNull(state.currentIndex)?.durationSec?.times(1000L) ?: 0L)
                 val nextIdx = state.currentIndex + 1
                 if (nextIdx in state.queue.indices && durMs > 25_000L) {
                     val outTrack = state.queue.getOrNull(state.currentIndex)
-                    val plannedStart = outTrack?.djMeta?.transitionPlan?.transitionStartMs ?: (durMs - 16_000L)
+                    val plannedStart = outTrack?.djMeta?.transitionPlan?.transitionStartMs
+                        ?: outTrack?.djMeta?.mixOutMs
+                        ?: (durMs - 16_000L)
                     val triggerAtMs = plannedStart.coerceIn(20_000L, (durMs - 8_000L).coerceAtLeast(20_000L))
                     if (posMs >= triggerAtMs) {
-                        beginMixTransition(djActiveDeck, nextIdx, manualTrigger = false)
+                        djPendingMixIndex = nextIdx
+                        djPendingMixManual = false
+                        djPendingMixQueuedWallMs = nowMs
+                        _djTelemetry.update {
+                            it.copy(
+                                quantizePending = true,
+                                mixPhaseLabel = "SYNC DOWNBEAT…",
+                            )
+                        }
                     }
                 }
             }
@@ -957,13 +1367,30 @@ class EclipseAudioPlayer @Inject constructor(
         val snapB = captureDeckSnapshot(DjDeckId.B, state.queue.getOrNull(djDeckBTrackIndex))
         val activeSnap = if (djActiveDeck == DjDeckId.A) snapA else snapB
 
-        val masterBpm = activeSnap.bpm.coerceIn(60f, 190f)
+        val masterBpm = activeSnap.bpm.coerceIn(60f, 195f)
         val beatMs = (60_000.0 / masterBpm.toDouble()).coerceAtLeast(250.0)
-        val totalBeats = (activeSnap.positionMs.toDouble() / beatMs).toInt()
+        val posDouble = activeSnap.positionMs.toDouble()
+        val totalBeats = (posDouble / beatMs).toInt()
         val beatNum = (totalBeats % 4) + 1
-        val beatPulse = (activeSnap.beatPulse * 0.65f +
-            (1.0f - ((activeSnap.positionMs % beatMs) / beatMs).toFloat()).coerceIn(0f, 1f).let { it * it } * 0.35f)
-            .coerceIn(0f, 1f)
+        val phraseBar = ((totalBeats / 4) % 8) + 1
+        val beatPhase = ((posDouble % beatMs) / beatMs).toFloat().coerceIn(0f, 1f)
+
+        // Blend live audio energies from both decks during active transitions so club lasers react to the full mix!
+        val playingAny = snapA.isPlaying || snapB.isPlaying
+        val subBass = if (djMixInProgress) maxOf(snapA.subBassEnergy, snapB.subBassEnergy) else activeSnap.subBassEnergy
+        val snare = if (djMixInProgress) maxOf(snapA.snareTransient, snapB.snareTransient) else activeSnap.snareTransient
+        val hiHat = if (djMixInProgress) maxOf(snapA.hiHatShimmer, snapB.hiHatShimmer) else activeSnap.hiHatShimmer
+        val audioKick = if (djMixInProgress) maxOf(snapA.beatPulse, snapB.beatPulse) else activeSnap.beatPulse
+        val gridPulse = (1.0f - beatPhase).let { it * it * it }
+        val combinedPulse = (audioKick * 0.72f + gridPulse * 0.28f).coerceIn(0f, 1f)
+
+        val mergedSpectrum = if (djMixInProgress && snapA.spectrumBands.size == snapB.spectrumBands.size && snapA.spectrumBands.isNotEmpty()) {
+            List(snapA.spectrumBands.size) { i ->
+                maxOf(snapA.spectrumBands[i], snapB.spectrumBands[i])
+            }
+        } else {
+            activeSnap.spectrumBands
+        }
 
         _djTelemetry.update {
             it.copy(
@@ -971,7 +1398,13 @@ class EclipseAudioPlayer @Inject constructor(
                 deckB = snapB,
                 masterBpm = masterBpm,
                 beatNumber = beatNum,
-                clubLightPulse = if (activeSnap.isPlaying) beatPulse else 0.1f,
+                phraseBar = phraseBar,
+                beatPhase = beatPhase,
+                clubLightPulse = if (playingAny) combinedPulse else 0.08f,
+                subBassEnergy = if (playingAny) subBass else 0f,
+                snareTransient = if (playingAny) snare else 0f,
+                hiHatShimmer = if (playingAny) hiHat else 0f,
+                spectrumBands = mergedSpectrum,
             )
         }
         val activeTrack = state.queue.getOrNull(state.currentIndex)
@@ -1001,28 +1434,40 @@ class EclipseAudioPlayer @Inject constructor(
         val durationMs = p?.duration?.takeIf { it > 0L }
             ?: track?.durationSec?.takeIf { it > 0 }?.times(1000L)
             ?: 0L
+        val posMs = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val bpm = (track?.resolvedBpm() ?: 122f) * (p?.playbackParameters?.speed ?: 1f)
+        val beatMs = (60_000.0 / bpm.coerceIn(60f, 195f).toDouble()).coerceAtLeast(250.0)
+        val phase = ((posMs.toDouble() % beatMs) / beatMs).toFloat().coerceIn(0f, 1f)
         return DjDeckSnapshot(
             deck = deckId,
             track = track,
             isPlaying = p?.isPlaying == true,
             isBuffering = p?.playbackState == Player.STATE_BUFFERING,
             isCued = track != null && p?.isPlaying != true,
-            positionMs = p?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+            positionMs = posMs,
             durationMs = durationMs,
-            bpm = (track?.resolvedBpm() ?: 122f) * (p?.playbackParameters?.speed ?: 1f),
+            bpm = bpm,
             musicalKey = track?.resolvedKey() ?: "8A",
             tempoRatio = p?.playbackParameters?.speed ?: 1f,
             lowGain = proc.lowGain,
             midGain = proc.midGain,
             highGain = proc.highGain,
+            colorFilter = proc.colorFilter,
+            echoMix = proc.echoMix,
             volume = p?.volume ?: 0f,
             vuLevel = meter.vuLevel,
+            peakHold = meter.peakHold,
+            subBassEnergy = meter.subBassEnergy,
             bassEnergy = meter.bassEnergy,
             midEnergy = meter.midEnergy,
             highEnergy = meter.highEnergy,
+            snareTransient = meter.snareTransient,
+            hiHatShimmer = meter.hiHatShimmer,
+            beatPhase = phase,
             beatPulse = meter.beatPulse,
             waveform = track?.resolvedWaveform().orEmpty(),
             liveWaveform = meter.liveWaveform,
+            spectrumBands = meter.spectrumBands,
         )
     }
 
@@ -1065,9 +1510,26 @@ class EclipseAudioPlayer @Inject constructor(
                     )
                     val updatedTrack = existing.copy(djMeta = mergedMeta)
                     val updatedQueue = state.queue.toMutableList().apply { set(idx, updatedTrack) }
+                    // Recompute transition plans adjacent to this newly analyzed track
+                    updatedQueue.getOrNull(idx + 1)?.let { nextTr ->
+                        val newPlan = DjHarmonicPlanner.buildTransitionPlan(updatedTrack, nextTr, djMixStyle)
+                        updatedQueue[idx] = updatedTrack.copy(
+                            djMeta = mergedMeta.copy(transitionPlan = newPlan),
+                        )
+                    }
+                    if (idx > 0) {
+                        updatedQueue.getOrNull(idx - 1)?.let { prevTr ->
+                            val prevPlan = DjHarmonicPlanner.buildTransitionPlan(prevTr, updatedQueue[idx], djMixStyle)
+                            updatedQueue[idx - 1] = prevTr.copy(
+                                djMeta = (prevTr.djMeta ?: EclipseDjTrackMeta()).copy(transitionPlan = prevPlan),
+                            )
+                        }
+                    }
                     state.copy(
                         queue = updatedQueue,
-                        nextTrack = if (state.currentIndex + 1 == idx) updatedTrack else state.nextTrack,
+                        nextTrack = if (state.currentIndex + 1 == idx) updatedQueue[idx] else state.nextTrack,
+                        activeTransitionNote = updatedQueue.getOrNull(state.currentIndex)?.djMeta?.transitionPlan?.djNote
+                            ?: state.activeTransitionNote,
                     )
                 }
             }
@@ -1104,6 +1566,8 @@ class EclipseAudioPlayer @Inject constructor(
         djAnalyzeJob?.cancel()
         djAnalyzeJob = null
         djMixInProgress = false
+        djPendingMixIndex = -1
+        djLiveFxEndWallMs = 0L
         djActiveDeck = DjDeckId.A
         djDeckATrackIndex = -1
         djDeckBTrackIndex = -1
@@ -1120,7 +1584,10 @@ class EclipseAudioPlayer @Inject constructor(
         deckAProcessor.resetEq()
         deckBProcessor.resetEq()
         if (resetTelemetry) {
-            _djTelemetry.value = DjConsoleTelemetry()
+            _djTelemetry.value = DjConsoleTelemetry(
+                mixStyle = djMixStyle,
+                lightMode = djLightMode,
+            )
         }
     }
 
