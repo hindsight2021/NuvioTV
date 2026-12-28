@@ -40,13 +40,16 @@ class RetroAiPrewarmer @Inject constructor(
     fun startOnAppLaunch() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
+            // Brief stagger so cold-start Home/Continue Watching gets full flash I/O priority first
+            delay(STARTUP_HYDRATE_DELAY_MS)
+
             // Phase 1: Immediate (<10 ms) disk -> RAM hydration so even instant RetroTV launch has cached shows
             runCatching {
                 weatherRepository.hydrateFromDiskCache()
                 extraChannelsRepository.hydrateFromDiskCache()
             }
 
-            // Defer network warm-up by 2 seconds so Home screen & Continue Watching get 100% bandwidth first
+            // Defer network warm-up so Home screen & Continue Watching get 100% bandwidth first
             delay(STARTUP_NETWORK_DELAY_MS)
 
             while (isActive) {
@@ -81,8 +84,9 @@ class RetroAiPrewarmer @Inject constructor(
 
     private companion object {
         const val TAG = "RetroAiPrewarmer"
-        const val STARTUP_NETWORK_DELAY_MS = 2_000L
+        const val STARTUP_HYDRATE_DELAY_MS = 2_500L
+        const val STARTUP_NETWORK_DELAY_MS = 15_000L
         const val PERIODIC_REFRESH_MS = 20L * 60L * 1000L // 20 minutes
-        const val MAX_CONCURRENT_WARMUPS = 3
+        const val MAX_CONCURRENT_WARMUPS = 2
     }
 }

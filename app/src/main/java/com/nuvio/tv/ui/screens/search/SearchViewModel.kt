@@ -71,8 +71,8 @@ class SearchViewModel @Inject constructor(
     private var aiTtsPlayer: com.nuvio.tv.core.ai.AiTtsPlayer? = null
     private var aiJob: Job? = null
 
-    init {
-        aiTtsPlayer = com.nuvio.tv.core.ai.AiTtsPlayer(context)
+    private fun getOrCreateAiTtsPlayer(): com.nuvio.tv.core.ai.AiTtsPlayer {
+        return aiTtsPlayer ?: com.nuvio.tv.core.ai.AiTtsPlayer(context).also { aiTtsPlayer = it }
     }
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -1434,7 +1434,7 @@ class SearchViewModel @Inject constructor(
                 }
 
                 if (aiPreferences.isSearchTtsEnabled) {
-                    aiTtsPlayer?.speak(response.spokenResponse)
+                    getOrCreateAiTtsPlayer().speak(response.spokenResponse)
                 }
 
                 enrichAiCatalogRow(response)
@@ -1465,7 +1465,7 @@ class SearchViewModel @Inject constructor(
 
     fun speakAiResponse() {
         val text = _uiState.value.aiResponse?.spokenResponse ?: return
-        aiTtsPlayer?.speak(text)
+        getOrCreateAiTtsPlayer().speak(text)
     }
 
     fun stopAiTts() {

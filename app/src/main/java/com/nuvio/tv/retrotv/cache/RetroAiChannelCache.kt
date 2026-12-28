@@ -47,10 +47,6 @@ class RetroAiChannelCache private constructor(
     private val evictionMutex = Mutex()
 
     init {
-        runCatching {
-            jsonDir.mkdirs()
-            audioDir.mkdirs()
-        }
         activeInstance = this
     }
 

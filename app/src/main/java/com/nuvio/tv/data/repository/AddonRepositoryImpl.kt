@@ -129,6 +129,7 @@ class AddonRepositoryImpl(
     private val manifestCache = mutableMapOf<String, Addon>()
     private val manifestCacheLock = Any()
     private val manifestCacheRevision = MutableStateFlow(0L)
+    private val manifestCacheLoaded = kotlinx.coroutines.CompletableDeferred<Unit>()
     @Volatile
     private var lastManifestRefreshAttemptTime = 0L
     private var manifestRefreshJob: Job? = null
@@ -226,6 +227,8 @@ class AddonRepositoryImpl(
             Log.d(TAG, "Loaded ${cached.size} cached manifests from disk")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load manifest cache from disk", e)
+        } finally {
+            manifestCacheLoaded.complete(Unit)
         }
     }
 
@@ -252,6 +255,7 @@ class AddonRepositoryImpl(
         .flatMapLatest { (rawUrls, userNames, enabledStates) ->
             val urls = rawUrls.filterNot(::isDeprecatedDeadAddonUrl)
             flow {
+                manifestCacheLoaded.await()
                 if (urls.isEmpty()) {
                     emit(emptyList())
                     return@flow

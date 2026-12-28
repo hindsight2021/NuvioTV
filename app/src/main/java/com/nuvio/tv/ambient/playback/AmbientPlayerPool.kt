@@ -62,20 +62,22 @@ class AmbientPlayerPool @Inject constructor(
 
     @Volatile
     private var cachedForceNative: Boolean = false
+    @Volatile
+    private var forceNativeLoaded: Boolean = false
 
     private val yielded = AtomicBoolean(false)
     private val released = AtomicBoolean(false)
 
-    init {
-        Thread {
-            try {
-                cachedForceNative = runBlocking(Dispatchers.IO) {
-                    playerSettingsDataStore.nuvioPerformanceModeEnabled.first()
-                }
-            } catch (_: Exception) {
-                cachedForceNative = false
+    private fun ensureForceNativeLoaded() {
+        if (forceNativeLoaded) return
+        forceNativeLoaded = true
+        try {
+            cachedForceNative = runBlocking(Dispatchers.IO) {
+                playerSettingsDataStore.nuvioPerformanceModeEnabled.first()
             }
-        }.start()
+        } catch (_: Exception) {
+            cachedForceNative = false
+        }
     }
 
     /**
@@ -93,6 +95,7 @@ class AmbientPlayerPool @Inject constructor(
 
         synchronized(lock) {
             if (released.get()) return null
+            ensureForceNativeLoaded()
 
             val existing = when (slot) {
                 PlayerSlot.SLOT_A -> playerA

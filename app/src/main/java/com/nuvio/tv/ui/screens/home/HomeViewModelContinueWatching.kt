@@ -57,10 +57,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val CW_MAX_RECENT_PROGRESS_ITEMS = 300
-private const val CW_MAX_NEXT_UP_LOOKUPS = 96
-private const val CW_MAX_NEXT_UP_CONCURRENCY = 6
-private const val CW_MAX_OLDER_SEED_CONCURRENCY = 3
-private const val CW_MAX_ENRICHMENT_CONCURRENCY = 4
+private const val CW_MAX_NEXT_UP_LOOKUPS = 40
+private const val CW_MAX_NEXT_UP_CONCURRENCY = 3
+private const val CW_MAX_OLDER_SEED_CONCURRENCY = 2
+private const val CW_MAX_ENRICHMENT_CONCURRENCY = 2
 private const val CW_PROGRESS_DEBOUNCE_MS = 350L
 private const val CW_META_ATTEMPT_TIMEOUT_MS = 2_500L
 private const val CW_META_SEED_BUDGET_MS = 4_500L

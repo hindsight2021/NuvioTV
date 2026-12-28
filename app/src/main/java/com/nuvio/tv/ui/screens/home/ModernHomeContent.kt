@@ -668,11 +668,22 @@ fun ModernHomeContent(
             val posterCardCornerRadius = remember(uiState.posterCardCornerRadiusDp) { uiState.posterCardCornerRadiusDp.dp }
             val rowHorizontalPadding = 52.dp
 
-            val effectiveHeroList = if (uiState.heroInLandscapeEnabled) {
-                uiState.landscapeHeroItems
-            } else {
-                uiState.prioritizedHeroItems
+            val effectiveHeroList = remember(
+                uiState.heroInLandscapeEnabled,
+                uiState.heroPrioritizeNewEpisodes,
+                uiState.separateMoviesTvEnabled,
+                uiState.selectedHomeTab,
+                uiState.trendingHeroItems,
+                uiState.heroItems,
+                uiState.continueWatchingItems
+            ) {
+                if (uiState.heroInLandscapeEnabled) {
+                    uiState.landscapeHeroItems
+                } else {
+                    uiState.prioritizedHeroItems
+                }
             }
+            val stableEffectiveHeroList = remember(effectiveHeroList) { effectiveHeroList.asStable() }
             var activeHeroBannerItem by remember(effectiveHeroList.firstOrNull()?.id) {
                 mutableStateOf(effectiveHeroList.firstOrNull())
             }
@@ -1115,6 +1126,9 @@ fun ModernHomeContent(
                     }
                 }
             } else {
+                val pauseBackdropMotionLambda = remember(isVerticalRowsScrollingState) {
+                    { isVerticalRowsScrollingState.value || isRapidHorizontalNav.value }
+                }
                 ModernHeroSection(
                     heroSceneState = heroSceneStateLambda,
                     isFullScreen = isFullScreenLambda,
@@ -1122,7 +1136,8 @@ fun ModernHomeContent(
                     heroMediaHeightPx = heroMediaHeightPx,
                     modifier = heroMediaModifier,
                     onTrailerEnded = onTrailerEndedLambda,
-                    onFirstFrameRendered = onFirstFrameRenderedLambda
+                    onFirstFrameRendered = onFirstFrameRenderedLambda,
+                    pauseBackdropMotion = pauseBackdropMotionLambda
                 )
 
                 HeroTitleBlock(
@@ -1184,7 +1199,9 @@ fun ModernHomeContent(
             val stableExpandedTrailerPreviewUrl = remember(heroTrailerUrlsState) { { heroTrailerUrlsState.value.first } }
             val stableExpandedTrailerPreviewAudioUrl = remember(heroTrailerUrlsState) { { heroTrailerUrlsState.value.second } }
             val stableEnrichedPreviews = remember { androidx.compose.runtime.mutableStateOf(enrichedPreviews.asStable()) }
-                .apply { value = enrichedPreviews.asStable() }
+            LaunchedEffect(enrichedPreviews) {
+                stableEnrichedPreviews.value = enrichedPreviews.asStable()
+            }
             val stableTrailerPreviewUrls = remember(trailerPreviewUrls) { trailerPreviewUrls.asStable() }
             val stableTrailerPreviewAudioUrls = remember(trailerPreviewAudioUrls) { trailerPreviewAudioUrls.asStable() }
 
@@ -1193,6 +1210,23 @@ fun ModernHomeContent(
             }
             val stableOnItemFocus = remember(onItemFocus) { { item: MetaPreview -> onItemFocus(item) } }
             val stableOnPreloadAdjacentItem = remember(onPreloadAdjacentItem) { { item: MetaPreview -> onPreloadAdjacentItem(item) } }
+
+            val onActiveHeroItemChangeLambda = remember { { item: MetaPreview? -> activeHeroBannerItem = item } }
+            val onHeroItemClickLambda = remember(onNavigateToDetail) {
+                { item: MetaPreview -> onNavigateToDetail(item.id, item.apiType, item.sourceAddonBaseUrl.orEmpty()) }
+            }
+            val rowsListUseFillMaxSize = uiState.heroInLandscapeEnabled && effectiveHeroList.isNotEmpty()
+            val rowsListModifier = remember(rowsListUseFillMaxSize) {
+                if (rowsListUseFillMaxSize) {
+                    Modifier
+                        .fillMaxSize()
+                        .onFocusChanged { contentHasFocus.value = it.hasFocus }
+                } else {
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .onFocusChanged { contentHasFocus.value = it.hasFocus }
+                }
+            }
 
             ModernHomeRowsList(
                 carouselRows = carouselRows,
@@ -1265,22 +1299,14 @@ fun ModernHomeContent(
                 blockLeftOnFirstExpandedItem = blockLeftOnFirstExpandedItem,
                 isVerticalRowsScrollingState = isVerticalRowsScrollingState,
                 heroInLandscapeEnabled = uiState.heroInLandscapeEnabled,
-                heroItems = effectiveHeroList.asStable(),
+                heroItems = stableEffectiveHeroList,
                 heroFocusRequester = heroFocusRequester,
                 topTabRowFocusRequester = topTabRowFocusRequester,
-                onActiveHeroItemChange = { activeHeroBannerItem = it },
-                onHeroItemClick = { item -> onNavigateToDetail(item.id, item.apiType, item.sourceAddonBaseUrl.orEmpty()) },
+                onActiveHeroItemChange = onActiveHeroItemChangeLambda,
+                onHeroItemClick = onHeroItemClickLambda,
                 showImdbRatings = uiState.homeImdbRatingsVisibility.showRatings,
                 animatedBackgroundMode = uiState.animatedBackgroundMode,
-                modifier = if (uiState.heroInLandscapeEnabled && effectiveHeroList.isNotEmpty()) {
-                    Modifier
-                        .fillMaxSize()
-                        .onFocusChanged { contentHasFocus.value = it.hasFocus }
-                } else {
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .onFocusChanged { contentHasFocus.value = it.hasFocus }
-                }
+                modifier = rowsListModifier
             )
     }
 
@@ -1343,7 +1369,8 @@ private fun ModernHeroSection(
     heroMediaHeightPx: Int,
     modifier: Modifier,
     onTrailerEnded: () -> Unit,
-    onFirstFrameRendered: () -> Unit
+    onFirstFrameRendered: () -> Unit,
+    pauseBackdropMotion: () -> Boolean = { false }
 ) {
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
     val bgColor = NuvioTheme.colors.Background
@@ -1356,5 +1383,6 @@ private fun ModernHeroSection(
         requestHeightPx = heroMediaHeightPx,
         onTrailerEnded = onTrailerEnded,
         onFirstFrameRendered = onFirstFrameRendered,
+        pauseBackdropMotion = pauseBackdropMotion
     )
 }

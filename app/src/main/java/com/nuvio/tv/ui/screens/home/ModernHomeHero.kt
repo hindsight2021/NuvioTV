@@ -82,7 +82,8 @@ internal fun ModernHeroScene(
     requestWidthPx: Int,
     requestHeightPx: Int,
     onTrailerEnded: () -> Unit,
-    onFirstFrameRendered: () -> Unit
+    onFirstFrameRendered: () -> Unit,
+    pauseBackdropMotion: () -> Boolean = { false }
 ) {
     ModernHeroMediaLayer(
         heroBackdrop = { state().heroBackdrop },
@@ -94,6 +95,7 @@ internal fun ModernHeroScene(
         heroTrailerPlaybackKey = { state().trailerPlaybackKey },
         muted = { state().trailerMuted },
         animatedBackgroundMode = { state().animatedBackgroundMode },
+        pauseBackdropMotion = pauseBackdropMotion,
         onTrailerEnded = onTrailerEnded,
         onFirstFrameRendered = onFirstFrameRendered,
         modifier = modifier,
@@ -123,6 +125,7 @@ internal fun ModernHeroMediaLayer(
     heroTrailerPlaybackKey: () -> String?,
     muted: () -> Boolean,
     animatedBackgroundMode: () -> AnimatedBackdropMode = { AnimatedBackdropMode.KEN_BURNS },
+    pauseBackdropMotion: () -> Boolean = { false },
     onTrailerEnded: () -> Unit,
     onFirstFrameRendered: () -> Unit,
     modifier: Modifier,
@@ -178,7 +181,7 @@ internal fun ModernHeroMediaLayer(
                     .cinematicBackdrop(
                         mode = animatedBackgroundMode(),
                         key = displayedBackdrop,
-                        paused = shouldPlay && trailerRendered
+                        paused = (shouldPlay && trailerRendered) || pauseBackdropMotion()
                     )
                     .graphicsLayer {
                         val backdropAlpha = 1f - transitionProgressState.value

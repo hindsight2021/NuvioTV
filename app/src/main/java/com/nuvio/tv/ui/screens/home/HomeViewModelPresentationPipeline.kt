@@ -625,14 +625,19 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
                 addEnrichedPreview(item.id, enriched)
             }
             if (_enrichingItemId.value == item.id) setEnrichingItemId(null)
-            // Still prefetch full meta in background for instant detail screen.
+            // Still prefetch full meta in background for instant detail screen (debounced & cancellable on IO).
             if (item.id !in backgroundMetaPrefetchedIds) {
-                backgroundMetaPrefetchedIds.add(item.id)
-                viewModelScope.launch {
-                    metaRepository.getMetaFromAllAddons(
-                        type = item.apiType,
-                        id = item.id
-                    ).first { it !is NetworkResult.Loading }
+                tmdbEnrichFocusJob?.cancel()
+                tmdbEnrichFocusJob = viewModelScope.launch(Dispatchers.IO) {
+                    delay(HomeViewModel.EXTERNAL_META_PREFETCH_FOCUS_DEBOUNCE_MS)
+                    if (backgroundMetaPrefetchedIds.add(item.id)) {
+                        runCatching {
+                            metaRepository.getMetaFromAllAddons(
+                                type = item.apiType,
+                                id = item.id
+                            ).first { it !is NetworkResult.Loading }
+                        }
+                    }
                 }
             }
             return

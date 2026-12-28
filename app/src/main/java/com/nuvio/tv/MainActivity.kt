@@ -360,6 +360,8 @@ open class MainActivity : ComponentActivity() {
     private val pendingLaunchIntent = MutableStateFlow<Intent?>(null)
 
     private lateinit var jankStats: JankStats
+    @Volatile
+    private var lastUserKeyEventUptimeMs: Long = 0L
 
     /** Activity-level launcher for external video players. Survives all navigation changes. */
     private val externalPlayerLauncher = registerForActivityResult(
@@ -694,12 +696,8 @@ open class MainActivity : ComponentActivity() {
                     context.getSharedPreferences("startup_splash", android.content.Context.MODE_PRIVATE)
                 }
                 val splashPreferencesReady = mainUiPrefs.hasChosenLayout != null && mainUiPrefs.experienceModeLoaded
-                val splashBackground = remember(
-                    profileBgSelection, profileBgCatalog, activeProfile, activeProfileId,
-                    focusedSplashColor, focusedSplashBgUrl, focusedSplashCacheKey,
-                    focusedSplashTheme, splashPreferencesReady, mainUiPrefs.theme
-                ) {
-                    val bgUrl = when (profileBgSelection) {
+                val computedBgUrl = remember(profileBgSelection, profileBgCatalog) {
+                    when (profileBgSelection) {
                         is ProfileBackgroundSelection.Custom -> profileBgSelection.url
                         is ProfileBackgroundSelection.Catalog -> {
                             profileBgCatalog.firstOrNull { it.id == profileBgSelection.id }
@@ -707,27 +705,42 @@ open class MainActivity : ComponentActivity() {
                         }
                         else -> null
                     }
+                }
+                LaunchedEffect(
+                    splashPreferencesReady,
+                    activeProfileId,
+                    activeProfile?.avatarColorHex,
+                    computedBgUrl,
+                    profileBgSelection,
+                    mainUiPrefs.theme
+                ) {
+                    if (!splashPreferencesReady) return@LaunchedEffect
                     val colorHex = activeProfile?.avatarColorHex
-                    // Only overwrite bg_url when we have a real value or when
-                    // we know the profile has no background at all.
-                    if (splashPreferencesReady && colorHex != null) {
-                        splashPrefs.edit().putString("color_$activeProfileId", colorHex).apply()
-                    }
-                    if (splashPreferencesReady && bgUrl != null) {
-                        splashPrefs.edit()
-                            .putString("bg_url_$activeProfileId", bgUrl)
-                            .apply()
-                    } else if (splashPreferencesReady && profileBgSelection == null && activeProfile != null) {
-                        splashPrefs.edit()
-                            .remove("bg_url_$activeProfileId")
-                            .apply()
-                    }
                     val activeTheme = mainUiPrefs.theme
-                    if (splashPreferencesReady && activeTheme != AppTheme.WHITE) {
-                        splashPrefs.edit().putString("theme_$activeProfileId", activeTheme.name).apply()
-                    } else if (splashPreferencesReady) {
-                        splashPrefs.edit().remove("theme_$activeProfileId").apply()
-                    }
+                    splashPrefs.edit().apply {
+                        if (colorHex != null) {
+                            putString("color_$activeProfileId", colorHex)
+                        }
+                        if (computedBgUrl != null) {
+                            putString("bg_url_$activeProfileId", computedBgUrl)
+                        } else if (profileBgSelection == null && activeProfile != null) {
+                            remove("bg_url_$activeProfileId")
+                        }
+                        if (activeTheme != AppTheme.WHITE) {
+                            putString("theme_$activeProfileId", activeTheme.name)
+                        } else {
+                            remove("theme_$activeProfileId")
+                        }
+                    }.apply()
+                }
+                val splashBackground = remember(
+                    profileBgSelection, profileBgCatalog, activeProfile, activeProfileId,
+                    focusedSplashColor, focusedSplashBgUrl, focusedSplashCacheKey,
+                    focusedSplashTheme, splashPreferencesReady, mainUiPrefs.theme, computedBgUrl
+                ) {
+                    val bgUrl = computedBgUrl
+                    val colorHex = activeProfile?.avatarColorHex
+                    val activeTheme = mainUiPrefs.theme
                     // Fall back to cached values only on cold start (no focused override)
                     val hasFocusedOverride = focusedSplashColor != null
                     val fallbackColor = if (colorHex == null && !hasFocusedOverride) splashPrefs.getString("color_$activeProfileId", null) else null
@@ -901,7 +914,8 @@ open class MainActivity : ComponentActivity() {
                     } else {
 
                     val layoutChosen = mainUiPrefs.hasChosenLayout
-                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
+                    val needsAddonsForSetup = mainUiPrefs.experienceMode == ExperienceMode.ESSENTIAL
+                    val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || (needsAddonsForSetup && installedAddons == null)
                     if (!prefsLoading) {
                     val effectiveExperienceMode = mainUiPrefs.experienceMode
                         ?: if (layoutChosen) ExperienceMode.ADVANCED else null
@@ -1507,6 +1521,7 @@ open class MainActivity : ComponentActivity() {
                                     seasonMode = holidaySeasonMode,
                                     fireworksIntensity = holidayFireworksIntensity,
                                     isSplashMode = false,
+                                    lastInteractionUptimeMs = { lastUserKeyEventUptimeMs },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1581,12 +1596,14 @@ open class MainActivity : ComponentActivity() {
             }
         }
 
-        jankStats = JankStats.createAndTrack(window) { frameData ->
-            if (frameData.isJank) {
-                Log.w(
-                    "JankStats",
-                    "JANK: ${frameData.frameDurationUiNanos / 1_000_000}ms | states: ${frameData.states}"
-                )
+        if (BuildConfig.IS_DEBUG_BUILD) {
+            jankStats = JankStats.createAndTrack(window) { frameData ->
+                if (frameData.isJank) {
+                    Log.w(
+                        "JankStats",
+                        "JANK: ${frameData.frameDurationUiNanos / 1_000_000}ms | states: ${frameData.states}"
+                    )
+                }
             }
         }
     }
@@ -1653,6 +1670,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastUserKeyEventUptimeMs = android.os.SystemClock.uptimeMillis()
         ambientIdleController.notifyUserActivity()
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {

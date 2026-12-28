@@ -60,6 +60,15 @@ class NuvioControlServer(
 ) : NanoHTTPD(port) {
 
     private val gson = Gson()
+    @Volatile
+    private var cachedApiToken: String? = null
+    @Volatile
+    private var cachedPairingPin: String? = null
+
+    fun updateCachedCredentials(apiToken: String, pairingPin: String) {
+        cachedApiToken = apiToken
+        cachedPairingPin = pairingPin
+    }
 
     companion object {
         private const val API_PREFIX = "/api/v1"
@@ -173,8 +182,10 @@ class NuvioControlServer(
     }
 
     private fun isAuthorized(session: IHTTPSession): Boolean {
-        val settings = runBlocking { remoteControlSettingsDataStore.getSettings() }
-        val expected = settings.apiToken
+        val expected = cachedApiToken ?: runBlocking { remoteControlSettingsDataStore.getSettings().also {
+            cachedApiToken = it.apiToken
+            cachedPairingPin = it.pairingPin
+        }.apiToken }
         if (expected.isBlank()) return false
 
         val authHeader = session.headers[HEADER_AUTHORIZATION]

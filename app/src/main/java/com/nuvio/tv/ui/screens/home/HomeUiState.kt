@@ -240,8 +240,10 @@ val HomeUiState.landscapeHeroItems: List<MetaPreview>
         return if (filtered.isNotEmpty()) filtered else candidates
     }
 
+private val HERO_TITLE_NON_ALNUM_REGEX = Regex("[^a-z0-9]")
+
 private fun normalizeHeroTitle(title: String): String {
-    return title.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+    return title.lowercase(java.util.Locale.ROOT).replace(HERO_TITLE_NON_ALNUM_REGEX, "")
 }
 
 @Immutable

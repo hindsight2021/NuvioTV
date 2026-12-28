@@ -792,12 +792,14 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             val result = mutableListOf<MetaPreview>()
             rows.forEachIndexed { index, row ->
                 val slot = baseSlot + if (index < remainder) 1 else 0
-                val existing = currentOrder.filter { id -> row.items.any { it.id == id } }
+                val rowItemIds = row.items.mapTo(HashSet(row.items.size)) { it.id }
+                val existing = currentOrder.filter { it in rowItemIds }
+                val existingSet = existing.toHashSet()
                 val byId = row.items.filter(filter).associateBy { it.id }
                 val ordered = existing.mapNotNull { byId[it] }
                 val new = stableHeroCandidates(
                     row = row,
-                    candidates = byId.values.filter { it.id !in existing }
+                    candidates = byId.values.filter { it.id !in existingSet }
                 )
                 // Filter out duplicates but keep taking until slot is filled
                 val unique = (ordered + new).filter { seen.add(it.id) }

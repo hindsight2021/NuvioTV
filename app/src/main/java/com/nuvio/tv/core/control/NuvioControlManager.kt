@@ -87,6 +87,7 @@ class NuvioControlManager @Inject constructor(
                                 if (server == null) {
                                     startServerInternal(settings.serverPort)
                                 }
+                                server?.updateCachedCredentials(settings.apiToken, settings.pairingPin)
                             } else {
                                 stopServerInternal()
                             }

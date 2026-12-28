@@ -139,6 +139,7 @@ import com.nuvio.tv.ui.util.StableRef
 import com.nuvio.tv.ui.util.asStable
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 
@@ -649,8 +650,6 @@ internal fun ModernRowSection(
         val rowItemCount = row.items.list.size
         LaunchedEffect(
             row.key,
-            isActiveRow,
-            isVerticalRowsScrollingState,
             rowItemCount,
             portraitCatalogCardWidth,
             portraitCatalogCardHeight,
@@ -661,8 +660,11 @@ internal fun ModernRowSection(
             useEpisodeThumbnails,
             blurUnwatchedEpisodes
         ) {
-            if (!isActiveRow() || isVerticalRowsScrollingState.value) return@LaunchedEffect
-            delay(150) // Wait before spamming image requests to survive rapid vertical D-pad scrolls!
+            snapshotFlow { isActiveRow() && !isVerticalRowsScrollingState.value }
+                .distinctUntilChanged()
+                .collectLatest { canPrefetch ->
+                    if (!canPrefetch) return@collectLatest
+                    delay(150) // Wait before spamming image requests to survive rapid vertical D-pad scrolls!
             val cwWidthPx = with(density) {
                 continueWatchingArtworkWidth(
                     continueWatchingCardStyle, continueWatchingCardWidth, continueWatchingCardHeight
@@ -787,6 +789,7 @@ internal fun ModernRowSection(
                             enqueueIfNeeded(item, wPx, hPx)
                         }
                     }
+                }
                 }
         }
 

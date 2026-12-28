@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.abs
@@ -245,6 +246,7 @@ fun HolidayAtmosphereOverlay(
     seasonMode: HolidaySeasonMode,
     fireworksIntensity: Float = if (seasonMode == HolidaySeasonMode.NEW_YEAR) 1f else 0f,
     isSplashMode: Boolean = false,
+    lastInteractionUptimeMs: () -> Long = { 0L },
     modifier: Modifier = Modifier
 ) {
     if (!enabled || seasonMode == HolidaySeasonMode.OFF) return
@@ -265,18 +267,23 @@ fun HolidayAtmosphereOverlay(
 
     LaunchedEffect(isSplashMode) {
         var lastTickNanos = 0L
-        var lastEmitNanos = 0L
-        val minFrameNanos = if (isSplashMode) 0L else AMBIENT_FRAME_INTERVAL_NANOS
         while (true) {
+            if (!isSplashMode) {
+                val sinceInteraction = android.os.SystemClock.uptimeMillis() - lastInteractionUptimeMs()
+                if (sinceInteraction in 0L until 1200L) {
+                    delay((1200L - sinceInteraction).coerceIn(100L, 1200L))
+                    lastTickNanos = 0L
+                    continue
+                }
+            }
+            delay(42L)
             withFrameNanos { now ->
                 if (lastTickNanos == 0L) {
                     lastTickNanos = now
-                    lastEmitNanos = now
-                } else if (minFrameNanos == 0L || (now - lastEmitNanos) >= minFrameNanos) {
+                } else {
                     val dt = (now - lastTickNanos) / 1_000_000_000f
                     elapsedSeconds += dt.coerceIn(0f, 0.10f)
                     lastTickNanos = now
-                    lastEmitNanos = now
                 }
             }
         }
