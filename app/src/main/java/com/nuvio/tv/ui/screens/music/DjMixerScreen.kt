@@ -262,14 +262,22 @@ fun DjMixerScreen(
                     if (telemetry.isActive) {
                         viewModel.control("toggle")
                     } else if (!isPreparing) {
-                        viewModel.startProDjSet(includeSurprises = uiState.includeDjSurprises)
+                        viewModel.startProDjSet(
+                            prompt = telemetry.mood,
+                            includeSurprises = uiState.includeDjSurprises,
+                        )
                     }
                 },
                 onLiveFx = { viewModel.triggerLiveFxBurst() },
                 onCycleStyle = { viewModel.cycleDjMixStyle() },
                 onDropSurprise = { viewModel.injectDjWildcard() },
                 onCycleLights = { viewModel.cycleDjLightMode() },
-                onNewSet = { viewModel.startProDjSet(includeSurprises = true) },
+                onNewSet = {
+                    viewModel.startProDjSet(
+                        prompt = telemetry.mood,
+                        includeSurprises = uiState.includeDjSurprises,
+                    )
+                },
                 onStopBooth = {
                     viewModel.stopUmbraDj()
                     onBack()
@@ -290,7 +298,10 @@ fun DjMixerScreen(
                 },
                 onRetry = {
                     viewModel.clearError()
-                    viewModel.startProDjSet(includeSurprises = uiState.includeDjSurprises)
+                    viewModel.startProDjSet(
+                        prompt = telemetry.mood,
+                        includeSurprises = uiState.includeDjSurprises,
+                    )
                 },
             )
         }

@@ -30,6 +30,7 @@ data class DjMeterSnapshot(
     val hiHatShimmer: Float = 0f,
     val beatPulse: Float = 0f,
     val beatCount: Long = 0L,
+    val estimatedBpm: Float = 0f,
     val liveWaveform: List<Float> = emptyList(),
     val spectrumBands: List<Float> = emptyList(),
 )
@@ -137,6 +138,12 @@ class DjDeckAudioProcessor(
     private var snareMovingAvg: Float = 0.035f
     private var beatPulse: Float = 0f
     private var beatCount: Long = 0L
+    private var processedFrames: Long = 0L
+    private var lastKickFrame: Long = -1L
+    private val kickIntervalsSec = FloatArray(16)
+    private var kickIntervalWriteIdx = 0
+    private var kickIntervalCount = 0
+    private var estimatedBpm: Float = 0f
     private val waveformRing = FloatArray(WAVEFORM_SIZE)
     private var waveformWriteIdx = 0
     private val spectrumOut = FloatArray(SPECTRUM_BANDS)
@@ -200,6 +207,7 @@ class DjDeckAudioProcessor(
                 hiHatShimmer = hiHatShimmer,
                 beatPulse = beatPulse,
                 beatCount = beatCount,
+                estimatedBpm = estimatedBpm,
                 liveWaveform = wf,
                 spectrumBands = spec,
             )
@@ -389,6 +397,14 @@ class DjDeckAudioProcessor(
 
     override fun onFlush() {
         clearFilterStates()
+        synchronized(meterLock) {
+            processedFrames = 0L
+            lastKickFrame = -1L
+            kickIntervalWriteIdx = 0
+            kickIntervalCount = 0
+            estimatedBpm = 0f
+            beatCooldownFrames = 0
+        }
     }
 
     override fun onReset() {
@@ -407,6 +423,11 @@ class DjDeckAudioProcessor(
             snareMovingAvg = 0.035f
             beatPulse = 0f
             beatCount = 0L
+            processedFrames = 0L
+            lastKickFrame = -1L
+            kickIntervalWriteIdx = 0
+            kickIntervalCount = 0
+            estimatedBpm = 0f
             beatCooldownFrames = 0
             waveformRing.fill(0f)
             waveformWriteIdx = 0
@@ -506,7 +527,8 @@ class DjDeckAudioProcessor(
             }
             snareTransient = if (snareSpike > snareTransient) snareSpike else (snareTransient * 0.74f).let { if (it < 0.02f) 0f else it }
 
-            // Adaptive kick / bass onset detector
+            // Adaptive kick / bass onset detector + on-device median IOI BPM tracker
+            processedFrames += frameCount.toLong()
             val kickMetric = sub * 0.62f + bass * 0.38f
             bassMovingAvg = bassMovingAvg * 0.93f + kickMetric * 0.07f
             beatCooldownFrames = (beatCooldownFrames - frameCount).coerceAtLeast(0)
@@ -516,6 +538,25 @@ class DjDeckAudioProcessor(
                 beatPulse = 1f
                 beatCount += 1L
                 beatCooldownFrames = (configuredRate * 0.22f).roundToInt()
+
+                if (lastKickFrame >= 0L && configuredRate > 0) {
+                    val dtSec = (processedFrames - lastKickFrame).toFloat() / configuredRate.toFloat()
+                    if (dtSec in 0.24f..1.50f) {
+                        kickIntervalsSec[kickIntervalWriteIdx] = dtSec
+                        kickIntervalWriteIdx = (kickIntervalWriteIdx + 1) % kickIntervalsSec.size
+                        if (kickIntervalCount < kickIntervalsSec.size) kickIntervalCount++
+                        if (kickIntervalCount >= 4) {
+                            val sorted = FloatArray(kickIntervalCount) { i -> kickIntervalsSec[i] }
+                            sorted.sort()
+                            val medianSec = sorted[kickIntervalCount / 2]
+                            var rawBpm = 60f / medianSec
+                            while (rawBpm < 82f) rawBpm *= 2f
+                            while (rawBpm > 172f) rawBpm *= 0.5f
+                            estimatedBpm = if (estimatedBpm <= 0f) rawBpm else (estimatedBpm * 0.80f + rawBpm * 0.20f)
+                        }
+                    }
+                }
+                lastKickFrame = processedFrames
             } else {
                 beatPulse = (beatPulse * 0.80f).let { if (it < 0.02f) 0f else it }
             }

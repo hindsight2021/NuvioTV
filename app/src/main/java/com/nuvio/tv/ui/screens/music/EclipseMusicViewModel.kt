@@ -376,11 +376,78 @@ class EclipseMusicViewModel @Inject constructor(
         return tokens.take(4).joinToString(" ").trim()
     }
 
+    private fun isGenreOrVibePrompt(prompt: String): Boolean {
+        val lower = prompt.lowercase()
+        val genreTokens = setOf(
+            "trance", "psytrance", "house", "techno", "edm", "dnb", "dubstep", "synthwave",
+            "retrowave", "hip", "hop", "rap", "r&b", "rnb", "jazz", "rock", "pop", "metal",
+            "punk", "indie", "country", "reggae", "latin", "afrobeats", "disco", "funk",
+            "soul", "lofi", "lo-fi", "ambient", "chill", "club", "dance", "electronic",
+            "progressive", "uplifting", "melodic", "minimal", "deep", "workout", "gym",
+            "party", "study", "focus", "sleep", "70s", "80s", "90s", "2000s", "throwback",
+            "classic", "oldies", "hits", "drum", "bass", "classical", "acoustic", "blues",
+            "garage", "grime", "jungle", "hardstyle", "electro", "vaporwave", "phonk",
+        )
+        val words = lower.replace(Regex("[^a-z0-9&-]+"), " ").split(Regex("\\s+"))
+        return words.any { it in genreTokens }
+    }
+
+    private fun rankTracksForPrompt(
+        tracks: List<EclipseTrack>,
+        prompt: String,
+        preferGenreMatch: Boolean,
+    ): List<EclipseTrack> {
+        if (tracks.isEmpty()) return emptyList()
+        val normPrompt = simplifyTopicSearchQuery(prompt).ifBlank { prompt.trim().lowercase() }
+        val keywords = normPrompt.split(" ").filter { it.length >= 2 }.toSet()
+
+        // Deduplicate by normalized (title, artist) so identical songs never repeat back-to-back
+        val seenPairs = HashSet<String>()
+        val deduped = tracks.filter { tr ->
+            val key = "${tr.title.trim().lowercase()}|${tr.artist.trim().lowercase()}"
+            seenPairs.add(key)
+        }
+        if (!preferGenreMatch) return deduped
+
+        return deduped.sortedByDescending { tr ->
+            var score = 0
+            val genre = tr.enrichment?.genre?.lowercase().orEmpty()
+            val title = tr.title.trim().lowercase()
+            val album = tr.album.trim().lowercase()
+
+            // Strong boost if track genre metadata matches the requested genre/vibe!
+            if (genre.isNotBlank() && keywords.any { kw -> genre.contains(kw) }) {
+                score += 100
+            }
+            // Boost if electronic/dance genre matches electronic sub-genre queries
+            val electronicSubgenres = setOf("trance", "house", "techno", "edm", "dnb", "dubstep", "psytrance", "progressive", "uplifting", "synthwave")
+            if (keywords.any { it in electronicSubgenres } && (genre.contains("electronic") || genre.contains("dance") || genre.contains("trance") || genre.contains("house") || genre.contains("techno"))) {
+                score += 60
+            }
+            // Penalize tracks whose title is literally just the genre name when their genre contradicts it
+            // (e.g. Metro Boomin "Trance" Hip-Hop when user asked for Trance music!)
+            if (title == normPrompt && genre.isNotBlank() && keywords.none { kw -> genre.contains(kw) } &&
+                !(keywords.any { it in electronicSubgenres } && (genre.contains("electronic") || genre.contains("dance")))
+            ) {
+                score -= 120
+            }
+            if (album.isNotBlank() && keywords.any { kw -> album.contains(kw) }) {
+                score += 20
+            }
+            score
+        }
+    }
+
     private suspend fun searchTracksForTopic(prompt: String): Pair<List<EclipseTrack>, String?> {
+        val isGenre = isGenreOrVibePrompt(prompt)
+        val simplified = simplifyTopicSearchQuery(prompt)
         val queries = linkedSetOf(prompt.trim()).apply {
-            val simplified = simplifyTopicSearchQuery(prompt)
             if (simplified.isNotBlank()) add(simplified)
         }.take(2)
+        val keywords = (simplified.ifBlank { prompt.trim().lowercase() })
+            .split(" ")
+            .filter { it.length >= 2 }
+
         var lastError: String? = null
         for (query in queries) {
             if (query.isBlank()) continue
@@ -389,7 +456,31 @@ class EclipseMusicViewModel @Inject constructor(
             }
             searchResult.fold(
                 onSuccess = { searchResp ->
-                    var candidateTracks = searchResp.tracks
+                    var candidateTracks: List<EclipseTrack> = emptyList()
+
+                    // For genre/vibe prompts (e.g. "trance", "deep house"), prefer curated genre playlists FIRST
+                    // instead of literal song titles named "Trance" (which often belong to a completely different genre!).
+                    if (isGenre && searchResp.playlists.isNotEmpty()) {
+                        val bestPlaylist = searchResp.playlists.maxByOrNull { pl ->
+                            val hay = "${pl.name} ${pl.description.orEmpty()}".lowercase()
+                            keywords.count { kw -> hay.contains(kw) } * 10 + (pl.trackCount.coerceAtMost(50) / 10)
+                        }
+                        if (bestPlaylist != null) {
+                            val plTracks = runWithStageTimeout(5_000L) {
+                                musicClient.fetchPlaylist(bestPlaylist.id)
+                            }.getOrNull()?.tracks.orEmpty()
+                            if (plTracks.isNotEmpty()) {
+                                // Rotate/shuffle slightly so clicking "New Set" gives a fresh opening in the same genre!
+                                candidateTracks = rankTracksForPrompt(plTracks, prompt, preferGenreMatch = true)
+                                    .let { list -> if (list.size > 4) list.shuffled() else list }
+                            }
+                        }
+                    }
+
+                    if (candidateTracks.isEmpty()) {
+                        candidateTracks = rankTracksForPrompt(searchResp.tracks, prompt, preferGenreMatch = isGenre)
+                    }
+
                     if (candidateTracks.isEmpty()) {
                         val topPlaylist = searchResp.playlists.firstOrNull()
                         val topArtist = searchResp.artists.firstOrNull()
@@ -416,12 +507,14 @@ class EclipseMusicViewModel @Inject constructor(
 
     private suspend fun fallbackFromLibraryForTopic(prompt: String?): List<EclipseTrack> {
         val state = _uiState.value
+        val hasPrompt = !prompt.isNullOrBlank()
         val keywords = prompt?.let { simplifyTopicSearchQuery(it) }
             ?.split(" ")
             ?.filter { it.length >= 3 }
             .orEmpty()
 
-        // 1. Prefer a matching Daily Mix with tracks already loaded
+        // 1. Prefer a matching Daily Mix with tracks already loaded.
+        // CRITICAL: When a specific prompt/genre was requested, NEVER silently substitute an unrelated Daily Mix!
         val mixesWithTracks = state.dailyMixes.filter { it.tracks.isNotEmpty() }
         val matchedMix = if (keywords.isNotEmpty()) {
             mixesWithTracks.firstOrNull { mix ->
@@ -429,18 +522,20 @@ class EclipseMusicViewModel @Inject constructor(
                 keywords.any { kw -> hay.contains(kw) }
             }
         } else null
-        (matchedMix ?: mixesWithTracks.firstOrNull())?.let { mix ->
+        val chosenMix = matchedMix ?: if (!hasPrompt) mixesWithTracks.firstOrNull() else null
+        chosenMix?.let { mix ->
             if (mix.tracks.isNotEmpty()) return mix.tracks
         }
 
-        // 2. Try matching user Playlist (or first playlist if none match)
+        // 2. Try matching user Playlist (only fall back to first playlist if NO prompt was specified!)
         val matchedPlaylist = if (keywords.isNotEmpty()) {
             state.playlists.firstOrNull { pl ->
                 val hay = "${pl.name} ${pl.description.orEmpty()}".lowercase()
                 keywords.any { kw -> hay.contains(kw) }
             }
         } else null
-        (matchedPlaylist ?: state.playlists.firstOrNull())?.let { pl ->
+        val chosenPlaylist = matchedPlaylist ?: if (!hasPrompt) state.playlists.firstOrNull() else null
+        chosenPlaylist?.let { pl ->
             val detail = runWithStageTimeout(4_500L) { musicClient.fetchPlaylist(pl.id) }.getOrNull()
             if (detail != null && detail.tracks.isNotEmpty()) {
                 return detail.tracks
@@ -574,11 +669,11 @@ class EclipseMusicViewModel @Inject constructor(
                     error = null,
                 )
             }
-            audioPlayer.setDjBootState(isPreparing = true, statusMessage = initialMsg, error = null)
+            audioPlayer.setDjBootState(isPreparing = true, statusMessage = initialMsg, error = null, mood = cleanPrompt)
             try {
                 var bannerMessage: String? = null
                 var commentary: String? = null
-                var mood: String? = null
+                var mood: String? = cleanPrompt
                 var sessionId: String? = null
                 var lastFailure: String? = null
                 var playable: List<EclipseTrack> = emptyList()
@@ -588,10 +683,11 @@ class EclipseMusicViewModel @Inject constructor(
 
                 // Speculative parallel fast-start:
                 // Give Pro AI DJ curator a tight cancellable priority window (2.5s if local seeds exist,
-                // 3.5s otherwise) while running instant search / radio in parallel so Deck A plays in ~2-4s
-                // instead of blocking 36s+ across serial AI timeouts!
+                // 4.5s otherwise) while running genre-aware playlist search / radio in parallel so Deck A plays
+                // in ~3-5s with 100% genre fidelity — AND if AI curation finishes a few seconds later, we
+                // seamlessly upgrade Tracks 2..N in the background without interrupting Song 1!
                 coroutineScope {
-                    val proDjTimeoutMs = if (hasLocalSeed) 2_500L else 3_500L
+                    val proDjTimeoutMs = if (hasLocalSeed) 2_500L else 4_500L
                     val fastSearchDeferred = if (cleanPrompt != null && !hasLocalSeed) {
                         async {
                             try {
@@ -603,16 +699,27 @@ class EclipseMusicViewModel @Inject constructor(
                             }
                         }
                     } else null
-                    val fastRadioDeferred = if (cleanPrompt == null && !hasLocalSeed) {
+                    val fastRadioDeferred = if (!hasLocalSeed) {
                         async {
                             try {
-                                runWithStageTimeout(3_500L) {
-                                    musicClient.playRadio(kind = "daily_mix", query = "", mixIndex = 0)
+                                val res = runWithStageTimeout(4_000L) {
+                                    musicClient.playRadio(
+                                        kind = if (cleanPrompt == null) "daily_mix" else "mix",
+                                        query = cleanPrompt ?: "",
+                                        mixIndex = 0,
+                                    )
                                 }
+                                res.fold(
+                                    onSuccess = { it to null },
+                                    onFailure = { t ->
+                                        if (t is CancellationException) throw t
+                                        emptyList<EclipseTrack>() to t.message
+                                    },
+                                )
                             } catch (t: CancellationException) {
                                 throw t
                             } catch (t: Throwable) {
-                                Result.failure(t)
+                                emptyList<EclipseTrack>() to t.message
                             }
                         }
                     } else null
@@ -630,7 +737,7 @@ class EclipseMusicViewModel @Inject constructor(
                         onSuccess = { result ->
                             bannerMessage = result.commentary ?: result.message ?: "Pro AI DJ Beatmix Active"
                             commentary = result.commentary ?: result.message
-                            mood = result.mood
+                            mood = result.mood ?: cleanPrompt
                             sessionId = result.sessionId
                             if (result.tracks.isNotEmpty()) {
                                 updateDjBootStatus("Cueing Deck A…")
@@ -649,40 +756,52 @@ class EclipseMusicViewModel @Inject constructor(
                         fastSearchDeferred?.cancel()
                         fastRadioDeferred?.cancel()
                     } else if (fastSearchDeferred != null) {
-                        // Fast-path win: if parallel search already found tracks for this topic, launch IMMEDIATELY!
+                        // Fast-path win: prefer curated genre playlists / ranked topic tracks!
                         val (searchedRaw, searchErr) = fastSearchDeferred.await()
                         if (searchedRaw.isNotEmpty()) {
+                            fastRadioDeferred?.cancel()
                             updateDjBootStatus("Locking \"$cleanPrompt\" onto Deck A…")
                             val (head, tail) = resolveFastStartDjTracks(searchedRaw)
                             playable = head
                             backgroundTail = tail
                             if (playable.isNotEmpty()) {
-                                bannerMessage = "Instant Pro DJ • $cleanPrompt"
+                                bannerMessage = "Pro DJ • $cleanPrompt"
                                 commentary = "Live dual-deck harmonic beatmix spun for \"$cleanPrompt\""
                                 mood = cleanPrompt
                             }
-                        } else if (lastFailure.isNullOrBlank() && !searchErr.isNullOrBlank()) {
-                            lastFailure = searchErr
+                        } else {
+                            if (lastFailure.isNullOrBlank() && !searchErr.isNullOrBlank()) {
+                                lastFailure = searchErr
+                            }
+                            val (radioTracks, radioErr) = fastRadioDeferred?.await() ?: (emptyList<EclipseTrack>() to null)
+                            if (radioTracks.isNotEmpty()) {
+                                updateDjBootStatus("Locking \"$cleanPrompt\" radio onto Deck A…")
+                                val (head, tail) = resolveFastStartDjTracks(radioTracks)
+                                playable = head
+                                backgroundTail = tail
+                                if (playable.isNotEmpty()) {
+                                    bannerMessage = "Pro DJ Radio • $cleanPrompt"
+                                    commentary = "Live dual-deck harmonic mix tuned to \"$cleanPrompt\""
+                                    mood = cleanPrompt
+                                }
+                            } else if (lastFailure.isNullOrBlank() && !radioErr.isNullOrBlank()) {
+                                lastFailure = radioErr
+                            }
                         }
                     } else if (fastRadioDeferred != null) {
-                        fastRadioDeferred.await().fold(
-                            onSuccess = { radioTracks ->
-                                if (radioTracks.isNotEmpty()) {
-                                    updateDjBootStatus("Locking Eclipse Radio onto Deck A…")
-                                    val (head, tail) = resolveFastStartDjTracks(radioTracks)
-                                    playable = head
-                                    backgroundTail = tail
-                                    if (playable.isNotEmpty()) {
-                                        bannerMessage = bannerMessage ?: "AI DJ Radio Beatmix Active"
-                                        commentary = commentary ?: "Dual-deck harmonic beatmix engaged from Eclipse Radio"
-                                    }
-                                }
-                            },
-                            onFailure = { t ->
-                                if (t is CancellationException) throw t
-                                if (lastFailure.isNullOrBlank()) lastFailure = t.message
-                            },
-                        )
+                        val (radioTracks, radioErr) = fastRadioDeferred.await()
+                        if (radioTracks.isNotEmpty()) {
+                            updateDjBootStatus("Locking Eclipse Radio onto Deck A…")
+                            val (head, tail) = resolveFastStartDjTracks(radioTracks)
+                            playable = head
+                            backgroundTail = tail
+                            if (playable.isNotEmpty()) {
+                                bannerMessage = bannerMessage ?: "AI DJ Radio Beatmix Active"
+                                commentary = commentary ?: "Dual-deck harmonic beatmix engaged from Eclipse Radio"
+                            }
+                        } else if (lastFailure.isNullOrBlank() && !radioErr.isNullOrBlank()) {
+                            lastFailure = radioErr
+                        }
                     }
                 }
 
@@ -868,9 +987,15 @@ class EclipseMusicViewModel @Inject constructor(
                 var commentary: String? = null
                 var lastFailure: String? = null
 
+                val effectivePrompt = prompt?.trim()?.takeIf { it.isNotBlank() }
+                    ?: djTelemetry.value.mood?.trim()?.takeIf { it.isNotBlank() }?.let { activeMood ->
+                        "Pick an unexpected crate-digger $activeMood wildcard track not in this list with infectious energy"
+                    }
+                    ?: "Pick an unexpected crate-digger wildcard track not in this list with infectious energy"
+
                 musicClient.startProDjSet(
                     tracks = currentSeed.ifEmpty { null },
-                    prompt = prompt ?: "Pick an unexpected crate-digger wildcard track not in this list with infectious energy",
+                    prompt = effectivePrompt,
                     includeSurprises = true,
                     surpriseCount = 1,
                 ).fold(

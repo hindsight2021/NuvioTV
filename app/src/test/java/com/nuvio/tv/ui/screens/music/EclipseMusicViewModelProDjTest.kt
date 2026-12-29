@@ -7,8 +7,11 @@ import com.nuvio.tv.core.music.EclipseAudioTelemetry
 import com.nuvio.tv.core.music.EclipseDjStartResult
 import com.nuvio.tv.core.music.EclipseDjTrackMeta
 import com.nuvio.tv.core.music.EclipseMusicClient
+import com.nuvio.tv.core.music.EclipsePlaylistDetail
+import com.nuvio.tv.core.music.EclipsePlaylistSummary
 import com.nuvio.tv.core.music.EclipseSearchResponse
 import com.nuvio.tv.core.music.EclipseTrack
+import com.nuvio.tv.core.music.EclipseTrackEnrichment
 import com.nuvio.tv.data.local.EclipseSettings
 import com.nuvio.tv.data.local.EclipseSettingsDataStore
 import io.mockk.coEvery
@@ -412,6 +415,124 @@ class EclipseMusicViewModelProDjTest {
         coVerify(exactly = 1) {
             audioPlayer.patchDjQueueTracks(
                 match { it.size == 3 && it[0].id == "p4" && it[2].id == "p6" },
+                any(),
+                any(),
+                any(),
+            )
+        }
+    }
+
+    @Test
+    fun startProDjSet_genrePrompt_prefersCuratedGenrePlaylist_overLiteralTitleTrack() = runTest {
+        stubDefaults()
+
+        val wrongGenreTitleTrack = EclipseTrack(
+            id = "rap1",
+            title = "Trance",
+            artist = "Metro Boomin",
+            streamUrl = "http://resolved/rap1",
+            enrichment = EclipseTrackEnrichment(genre = "Hip-Hop/Rap"),
+        )
+        val realTrance1 = EclipseTrack(
+            id = "tr1",
+            title = "Communication",
+            artist = "Armin van Buuren",
+            streamUrl = "http://resolved/tr1",
+            enrichment = EclipseTrackEnrichment(genre = "Electronic"),
+        )
+        val realTrance2 = EclipseTrack(
+            id = "tr2",
+            title = "Adagio for Strings",
+            artist = "Tiesto",
+            streamUrl = "http://resolved/tr2",
+            enrichment = EclipseTrackEnrichment(genre = "Trance"),
+        )
+        val trancePlaylist = EclipsePlaylistSummary(
+            id = "pl_trance",
+            name = "Uplifting Trance Classics",
+            trackCount = 30,
+        )
+
+        coEvery { musicClient.startProDjSet(any(), any(), any(), any(), any()) } returns
+            Result.failure(java.net.SocketTimeoutException("timeout"))
+        coEvery { musicClient.search("trance", any(), any()) } returns Result.success(
+            EclipseSearchResponse(
+                tracks = listOf(wrongGenreTitleTrack),
+                playlists = listOf(trancePlaylist),
+            ),
+        )
+        coEvery { musicClient.fetchPlaylist("pl_trance") } returns Result.success(
+            EclipsePlaylistDetail(
+                playlist = trancePlaylist,
+                tracks = listOf(realTrance1, realTrance2),
+            ),
+        )
+
+        val viewModel = EclipseMusicViewModel(musicClient, audioPlayer, settingsDataStore)
+        runCurrent()
+
+        var started = false
+        viewModel.startProDjSet(prompt = "trance", onStarted = { started = true })
+        runCurrent()
+
+        assertTrue(started)
+        coVerify(exactly = 1) {
+            audioPlayer.startDjMixSet(
+                match { tracks ->
+                    tracks.size == 2 &&
+                        tracks.none { it.id == "rap1" } &&
+                        tracks.any { it.id == "tr1" } &&
+                        tracks.any { it.id == "tr2" }
+                },
+                any(),
+                any(),
+                "trance",
+            )
+        }
+    }
+
+    @Test
+    fun startProDjSet_genrePrompt_demotesMismatchedTitleTrack_andDeduplicates() = runTest {
+        stubDefaults()
+
+        val wrongGenre1 = EclipseTrack(
+            id = "rap1",
+            title = "Trance",
+            artist = "Metro Boomin",
+            streamUrl = "http://resolved/rap1",
+            enrichment = EclipseTrackEnrichment(genre = "Hip-Hop/Rap"),
+        )
+        val wrongGenreDup = wrongGenre1.copy(id = "rap2")
+        val realTrance = EclipseTrack(
+            id = "tr1",
+            title = "Sandstorm",
+            artist = "Darude",
+            streamUrl = "http://resolved/tr1",
+            enrichment = EclipseTrackEnrichment(genre = "Electronic"),
+        )
+
+        coEvery { musicClient.startProDjSet(any(), any(), any(), any(), any()) } returns
+            Result.failure(java.net.SocketTimeoutException("timeout"))
+        coEvery { musicClient.search("trance", any(), any()) } returns Result.success(
+            EclipseSearchResponse(tracks = listOf(wrongGenre1, wrongGenreDup, realTrance)),
+        )
+
+        val viewModel = EclipseMusicViewModel(musicClient, audioPlayer, settingsDataStore)
+        runCurrent()
+
+        var started = false
+        viewModel.startProDjSet(prompt = "trance", onStarted = { started = true })
+        runCurrent()
+
+        assertTrue(started)
+        coVerify(exactly = 1) {
+            audioPlayer.startDjMixSet(
+                match { tracks ->
+                    tracks.size == 2 && tracks[0].id == "tr1"
+                },
+                any(),
+                any(),
+                "trance",
             )
         }
     }

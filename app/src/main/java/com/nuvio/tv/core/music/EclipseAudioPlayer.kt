@@ -224,10 +224,13 @@ class EclipseAudioPlayer @Inject constructor(
     private var djTickerJob: Job? = null
     private var djAnalyzeJob: Job? = null
     private var djStandbyCueJob: Job? = null
+    private var djRecoverJob: Job? = null
     private var djActiveDeck: DjDeckId = DjDeckId.A
     private var djDeckATrackIndex: Int = -1
     private var djDeckBTrackIndex: Int = -1
     private var djMixInProgress: Boolean = false
+    private var djMixWaitingForIncomingReady: Boolean = false
+    private var djMixWaitStartWallMs: Long = 0L
     private var djMixStartWallMs: Long = 0L
     private var djMixDurationMs: Long = 14_000L
     private var djMixTargetDeck: DjDeckId = DjDeckId.B
@@ -244,6 +247,10 @@ class EclipseAudioPlayer @Inject constructor(
     private var djLiveFxEndWallMs: Long = 0L
     private var djMixStyle: DjMixStyle = DjMixStyle.AUTO
     private var djLightMode: DjLightMode = DjLightMode.LASER_SHOW
+    private var djActiveLastPosMs: Long = -1L
+    private var djActiveLastAdvanceWallMs: Long = 0L
+    private val djFailedTrackIds = HashSet<String>()
+    private val djRetriedTrackIds = HashSet<String>()
 
     private fun ensurePlayerOnMain(): ExoPlayer {
         player?.let { return it }
@@ -581,7 +588,7 @@ class EclipseAudioPlayer @Inject constructor(
         commentary: String? = null,
         mood: String? = null,
     ) = withContext(Dispatchers.Main.immediate) {
-        val rawPlayable = tracks.filter { it.streamUrl.isNotBlank() }
+        val rawPlayable = deduplicateDjTracks(tracks.filter { it.streamUrl.isNotBlank() })
         if (rawPlayable.isEmpty()) return@withContext
 
         val playable = DjHarmonicPlanner.orderAndPlanSet(
@@ -606,10 +613,15 @@ class EclipseAudioPlayer @Inject constructor(
         djDeckATrackIndex = 0
         djDeckBTrackIndex = -1
         djMixInProgress = false
+        djMixWaitingForIncomingReady = false
         djPendingMixIndex = -1
         djMixActivePlan = null
         djLastMixCompletedWallMs = 0L
         djLiveFxEndWallMs = 0L
+        djActiveLastPosMs = -1L
+        djActiveLastAdvanceWallMs = System.currentTimeMillis()
+        djFailedTrackIds.clear()
+        djRetriedTrackIds.clear()
 
         val first = playable[0]
         val second = playable.getOrNull(1)
@@ -659,38 +671,82 @@ class EclipseAudioPlayer @Inject constructor(
         Log.d("EclipseAudioPlayer", "startDjMixSet started with ${playable.size} tracks; deckA=${first.title}, deckB=${second?.title}")
         startDjTicker()
 
-        // Defer Deck B cueing & bridge audio analysis slightly so Deck A buffers & emits audio immediately!
+        // Cue Deck B as soon as Deck A reaches READY (or after 1.5s max) so Deck B is pre-buffered well before mix-out!
         djStandbyCueJob?.cancel()
         djStandbyCueJob = scope.launch {
-            delay(1_600L)
+            var waited = 0L
+            while (isActive && _djTelemetry.value.isActive && waited < 1_500L) {
+                if (deckA.playbackState == Player.STATE_READY) break
+                delay(150L)
+                waited += 150L
+            }
             if (!isActive || !_djTelemetry.value.isActive) return@launch
-            if (second != null && !djMixInProgress && djDeckBTrackIndex < 0 && djActiveDeck == DjDeckId.A) {
-                val cueMs = firstCuePlan?.incomingCueMs ?: second.djMeta?.mixInMs ?: 8_000L
+            val curState = _djTelemetry.value
+            val nextIdx = findNextPlayableIndex(curState.queue, curState.currentIndex)
+            val nextTr = curState.queue.getOrNull(nextIdx)
+            if (nextTr != null && !djMixInProgress && djDeckBTrackIndex < 0 && djActiveDeck == DjDeckId.A) {
+                val cueMs = safeIncomingCueMs(curState.queue.getOrNull(curState.currentIndex)?.djMeta?.transitionPlan, nextTr)
                 prepareDjDeck(
                     deckId = DjDeckId.B,
-                    track = second,
-                    trackIndex = 1,
+                    track = nextTr,
+                    trackIndex = nextIdx,
                     cueMs = cueMs,
                     volume = 0f,
                     autoPlay = false,
                 )
             }
-            delay(1_400L)
+            delay(1_200L)
             if (isActive && _djTelemetry.value.isActive) {
                 scheduleUpcomingWaveformAnalysis(startIdx = 0)
             }
         }
     }
 
+    private fun safeIncomingCueMs(plan: EclipseDjTransitionPlan?, incoming: EclipseTrack): Long {
+        if (incoming.djMeta?.analyzed != true) return 0L
+        val raw = plan?.incomingCueMs ?: incoming.djMeta.mixInMs
+        return raw.takeIf { it in 2_000L..25_000L } ?: 0L
+    }
+
+    private fun deduplicateDjTracks(tracks: List<EclipseTrack>): List<EclipseTrack> {
+        val seenIds = HashSet<String>()
+        val seenKeys = HashSet<String>()
+        val out = ArrayList<EclipseTrack>(tracks.size)
+        for (t in tracks) {
+            val idKey = t.id.trim()
+            val normTitle = t.title.trim().lowercase().replace(Regex("[^a-z0-9]+"), "")
+            val normArtist = t.artist.trim().lowercase().replace(Regex("[^a-z0-9]+"), "")
+            val pairKey = "$normTitle|$normArtist"
+            if (idKey.isNotBlank() && idKey in seenIds) continue
+            if (normTitle.isNotBlank() && pairKey in seenKeys) continue
+            if (idKey.isNotBlank()) seenIds.add(idKey)
+            if (normTitle.isNotBlank()) seenKeys.add(pairKey)
+            out.add(t)
+        }
+        return out
+    }
+
+    private fun findNextPlayableIndex(queue: List<EclipseTrack>, afterIdx: Int): Int {
+        for (i in (afterIdx + 1) until queue.size) {
+            val t = queue[i]
+            if (t.streamUrl.isNotBlank() && (t.id.isBlank() || t.id !in djFailedTrackIds)) {
+                return i
+            }
+        }
+        return -1
+    }
+
     fun setDjBootState(
         isPreparing: Boolean,
         statusMessage: String? = null,
         error: String? = null,
+        mood: String? = null,
     ) {
         _djTelemetry.update { current ->
             current.copy(
                 isPreparing = isPreparing,
                 bootStatus = statusMessage,
+                mood = mood ?: current.mood,
                 error = error ?: if (isPreparing) null else current.error,
                 mixStyle = djMixStyle,
                 lightMode = djLightMode,
@@ -699,76 +755,116 @@ class EclipseAudioPlayer @Inject constructor(
     }
 
     /**
-     * Merges background-resolved tracks into the active DJ queue without interrupting playback.
+     * Merges background-resolved tracks (or upgraded AI curation) into the active DJ queue
+     * without interrupting the playing deck or corrupting an already-cued standby deck.
      */
-    suspend fun patchDjQueueTracks(resolvedTracks: List<EclipseTrack>) = withContext(Dispatchers.Main.immediate) {
-        val valid = resolvedTracks.filter { it.streamUrl.isNotBlank() }
+    suspend fun patchDjQueueTracks(
+        resolvedTracks: List<EclipseTrack>,
+        replaceUpcoming: Boolean = false,
+        commentary: String? = null,
+        djSessionId: String? = null,
+    ) = withContext(Dispatchers.Main.immediate) {
+        val valid = deduplicateDjTracks(resolvedTracks.filter { it.streamUrl.isNotBlank() })
         if (valid.isEmpty()) return@withContext
         val state = _djTelemetry.value
         if (!state.isActive) return@withContext
 
-        val existingIds = state.queue.map { it.id }.toHashSet()
-        val updatedQueue = state.queue.toMutableList()
-        var addedAny = false
-        for (incoming in valid) {
-            val existingIdx = updatedQueue.indexOfFirst { it.id == incoming.id && incoming.id.isNotBlank() }
-            if (existingIdx >= 0) {
-                val prev = updatedQueue[existingIdx]
-                if (prev.streamUrl.isBlank()) {
-                    updatedQueue[existingIdx] = prev.copy(
-                        streamUrl = incoming.streamUrl,
-                        artworkUrl = incoming.artworkUrl.ifBlank { prev.artworkUrl },
-                        backdropUrl = incoming.backdropUrl.ifBlank { prev.backdropUrl },
-                        durationSec = incoming.durationSec.takeIf { it > 0 } ?: prev.durationSec,
-                    )
+        val currentIdx = state.currentIndex.coerceIn(0, state.queue.lastIndex.coerceAtLeast(0))
+        val standbyDeck = if (djActiveDeck == DjDeckId.A) DjDeckId.B else DjDeckId.A
+        val standbyIdx = if (standbyDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
+        val pinNext = !replaceUpcoming && standbyIdx == currentIdx + 1 && standbyIdx in state.queue.indices
+
+        val updatedQueue: MutableList<EclipseTrack>
+        if (replaceUpcoming && !djMixInProgress) {
+            // Keep currently playing track at currentIdx, upgrade tracks currentIdx+1..N with fresh AI crate!
+            val currentTrack = state.queue.getOrNull(currentIdx)
+            val prefix = state.queue.subList(0, (currentIdx + 1).coerceAtMost(state.queue.size))
+            val curId = currentTrack?.id.orEmpty()
+            val curTitle = currentTrack?.title?.trim()?.lowercase().orEmpty()
+            val filteredNew = valid.filter { tr ->
+                (tr.id.isBlank() || tr.id != curId) &&
+                    tr.title.trim().lowercase() != curTitle
+            }
+            if (filteredNew.isEmpty()) return@withContext
+            val plannedTail = DjHarmonicPlanner.orderAndPlanSet(
+                tracks = listOfNotNull(currentTrack) + filteredNew,
+                preferredStyle = djMixStyle,
+                preserveFirst = true,
+            )
+            updatedQueue = ArrayList<EclipseTrack>(prefix.size + filteredNew.size).apply {
+                addAll(prefix.dropLast(if (currentTrack != null) 1 else 0))
+                addAll(plannedTail)
+            }
+        } else {
+            val existingIds = state.queue.map { it.id }.toHashSet()
+            val existingPairs = state.queue.map { "${it.title.trim().lowercase()}|${it.artist.trim().lowercase()}" }.toHashSet()
+            val working = state.queue.toMutableList()
+            var addedAny = false
+            for (incoming in valid) {
+                val existingIdx = working.indexOfFirst { it.id == incoming.id && incoming.id.isNotBlank() }
+                val pair = "${incoming.title.trim().lowercase()}|${incoming.artist.trim().lowercase()}"
+                if (existingIdx >= 0) {
+                    val prev = working[existingIdx]
+                    if (prev.streamUrl.isBlank()) {
+                        working[existingIdx] = prev.copy(
+                            streamUrl = incoming.streamUrl,
+                            artworkUrl = incoming.artworkUrl.ifBlank { prev.artworkUrl },
+                            backdropUrl = incoming.backdropUrl.ifBlank { prev.backdropUrl },
+                            durationSec = incoming.durationSec.takeIf { it > 0 } ?: prev.durationSec,
+                        )
+                        addedAny = true
+                    }
+                } else if ((incoming.id.isBlank() || incoming.id !in existingIds) && pair !in existingPairs) {
+                    working.add(incoming)
+                    if (incoming.id.isNotBlank()) existingIds.add(incoming.id)
+                    existingPairs.add(pair)
                     addedAny = true
                 }
-            } else if (incoming.id.isBlank() || incoming.id !in existingIds) {
-                updatedQueue.add(incoming)
-                if (incoming.id.isNotBlank()) existingIds.add(incoming.id)
-                addedAny = true
+            }
+            if (!addedAny) return@withContext
+
+            // Pin currentIdx (and currentIdx+1 if already cued on standby deck!) so loaded Deck B index NEVER drifts!
+            val pinEnd = (if (pinNext) currentIdx + 1 else currentIdx).coerceAtMost(working.lastIndex)
+            val lockedPrefix = working.subList(0, pinEnd)
+            val sortableTail = DjHarmonicPlanner.orderAndPlanSet(
+                tracks = working.subList(pinEnd, working.size),
+                preferredStyle = djMixStyle,
+                preserveFirst = true,
+            )
+            updatedQueue = ArrayList<EclipseTrack>(working.size).apply {
+                addAll(lockedPrefix)
+                addAll(sortableTail)
             }
         }
-        if (!addedAny) return@withContext
 
-        // Re-plan transitions cleanly for upcoming tracks while keeping current playing track locked
-        val currentIdx = state.currentIndex.coerceIn(0, updatedQueue.lastIndex)
-        val prefix = updatedQueue.subList(0, currentIdx)
-        val tailPlanned = DjHarmonicPlanner.orderAndPlanSet(
-            tracks = updatedQueue.subList(currentIdx, updatedQueue.size),
-            preferredStyle = djMixStyle,
-            preserveFirst = true,
-        )
-        val merged = ArrayList<EclipseTrack>(updatedQueue.size).apply {
-            addAll(prefix)
-            addAll(tailPlanned)
-        }
-        val nextTrack = merged.getOrNull(currentIdx + 1)
-        val currentTrack = merged.getOrNull(currentIdx)
+        val nextIdx = findNextPlayableIndex(updatedQueue, currentIdx)
+        val nextTrack = updatedQueue.getOrNull(nextIdx)
+        val currentTrack = updatedQueue.getOrNull(currentIdx)
 
         _djTelemetry.update {
             it.copy(
-                queue = merged,
+                queue = updatedQueue,
                 nextTrack = nextTrack,
+                djSessionId = djSessionId ?: it.djSessionId,
+                commentary = commentary ?: it.commentary,
                 activeTransitionNote = currentTrack?.djMeta?.transitionPlan?.djNote ?: it.activeTransitionNote,
             )
         }
         _telemetry.update {
             it.copy(
-                queue = merged,
-                queueSize = merged.size,
+                queue = updatedQueue,
+                queueSize = updatedQueue.size,
+                djSessionId = djSessionId ?: it.djSessionId,
             )
         }
 
-        // If standby deck had no track cued yet, cue it immediately!
-        val standbyDeck = if (djActiveDeck == DjDeckId.A) DjDeckId.B else DjDeckId.A
-        val standbyIdx = if (standbyDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
-        if (!djMixInProgress && standbyIdx < 0 && nextTrack != null) {
-            val cueMs = currentTrack?.djMeta?.transitionPlan?.incomingCueMs ?: nextTrack.djMeta?.mixInMs ?: 8_000L
+        // Cue standby deck if empty OR if we replaced the upcoming crate with upgraded AI tracks
+        if (!djMixInProgress && nextTrack != null && (standbyIdx < 0 || replaceUpcoming)) {
+            val cueMs = safeIncomingCueMs(currentTrack?.djMeta?.transitionPlan, nextTrack)
             prepareDjDeck(
                 deckId = standbyDeck,
                 track = nextTrack,
-                trackIndex = currentIdx + 1,
+                trackIndex = nextIdx,
                 cueMs = cueMs,
                 volume = 0f,
                 autoPlay = false,
@@ -820,9 +916,19 @@ class EclipseAudioPlayer @Inject constructor(
     suspend fun triggerDjMixNow(): Boolean = withContext(Dispatchers.Main.immediate) {
         val state = _djTelemetry.value
         if (!state.isActive || djMixInProgress) return@withContext false
-        val incomingIdx = (state.currentIndex + 1).takeIf { it in state.queue.indices } ?: return@withContext false
+        val incomingIdx = findNextPlayableIndex(state.queue, state.currentIndex)
+        if (incomingIdx < 0) return@withContext false
         val activePlayer = getDeckPlayer(djActiveDeck)
         if (activePlayer?.isPlaying == true) {
+            // Pre-warm standby deck immediately if not yet prepared so beat-locked launch has ZERO buffering delay!
+            val standbyDeck = if (djActiveDeck == DjDeckId.A) DjDeckId.B else DjDeckId.A
+            val standbyPlayer = ensureDjDeckPlayer(standbyDeck)
+            val standbyIdx = if (standbyDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
+            if (standbyIdx != incomingIdx || standbyPlayer.playbackState == Player.STATE_IDLE || standbyPlayer.playerError != null) {
+                val nextTr = state.queue[incomingIdx]
+                val cueMs = safeIncomingCueMs(state.queue.getOrNull(state.currentIndex)?.djMeta?.transitionPlan, nextTr)
+                prepareDjDeck(standbyDeck, nextTr, incomingIdx, cueMs, volume = 0f, autoPlay = false)
+            }
             // Quantize to the next beat boundary (snappy < 550ms) so kicks align cleanly!
             djPendingMixIndex = incomingIdx
             djPendingMixManual = true
@@ -999,13 +1105,25 @@ class EclipseAudioPlayer @Inject constructor(
 
         created.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && _djTelemetry.value.isActive && deckId == djActiveDeck) {
+                if (!_djTelemetry.value.isActive) return
+                if (playbackState == Player.STATE_ENDED && deckId == djActiveDeck) {
                     if (djMixInProgress) {
-                        completeMixTransition()
+                        val inPlayer = getDeckPlayer(djMixTargetDeck)
+                        if (inPlayer?.isPlaying == true || inPlayer?.playbackState == Player.STATE_READY) {
+                            completeMixTransition()
+                        } else {
+                            // Incoming deck wasn't ready yet when outgoing ended — force-play incoming cleanly
+                            val targetIdx = if (djMixTargetDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
+                            val fallbackIdx = if (targetIdx in _djTelemetry.value.queue.indices) targetIdx
+                            else findNextPlayableIndex(_djTelemetry.value.queue, _djTelemetry.value.currentIndex)
+                            if (fallbackIdx >= 0) {
+                                hardAdvanceToTrack(fallbackIdx, preferredDeck = djMixTargetDeck)
+                            }
+                        }
                     } else {
-                        val nextIdx = _djTelemetry.value.currentIndex + 1
-                        if (nextIdx in _djTelemetry.value.queue.indices) {
-                            beginMixTransition(djActiveDeck, nextIdx, manualTrigger = true)
+                        val nextIdx = findNextPlayableIndex(_djTelemetry.value.queue, _djTelemetry.value.currentIndex)
+                        if (nextIdx >= 0) {
+                            hardAdvanceToTrack(nextIdx, preferredDeck = if (deckId == DjDeckId.A) DjDeckId.B else DjDeckId.A)
                         }
                     }
                 }
@@ -1013,20 +1131,204 @@ class EclipseAudioPlayer @Inject constructor(
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.e("EclipseAudioPlayer", "DJ Deck ${deckId.name} playback error: ${error.errorCodeName} ${error.message}", error)
-                if (_djTelemetry.value.isActive && deckId == djActiveDeck) {
-                    val nextIdx = _djTelemetry.value.currentIndex + 1
-                    if (nextIdx in _djTelemetry.value.queue.indices) {
-                        beginMixTransition(djActiveDeck, nextIdx, manualTrigger = true)
-                        completeMixTransition()
-                    } else {
-                        _djTelemetry.update { it.copy(error = error.message ?: "DJ Deck ${deckId.name} error") }
-                    }
+                if (_djTelemetry.value.isActive) {
+                    handleDeckPlaybackError(deckId, error.message ?: error.errorCodeName)
                 }
             }
         })
 
         if (deckId == DjDeckId.A) deckAPlayer = created else deckBPlayer = created
         return created
+    }
+
+    /**
+     * Bulletproof recovery for BOTH active AND standby/incoming deck failures:
+     * 1) Retries once via fresh bridge URL resolution at cueMs=0L (fixes expired URLs & Range-seek stalls).
+     * 2) If retry fails, marks track unplayable and automatically skips to the next healthy track without ever stalling!
+     */
+    private fun handleDeckPlaybackError(deckId: DjDeckId, reason: String) {
+        val state = _djTelemetry.value
+        if (!state.isActive) return
+        val failedIdx = if (deckId == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
+        val failedTrack = state.queue.getOrNull(failedIdx)
+        val trackKey = failedTrack?.id?.takeIf { it.isNotBlank() } ?: "idx_$failedIdx"
+
+        // Attempt 1 automatic self-heal re-resolve at cue=0L before skipping
+        if (failedTrack != null && trackKey !in djRetriedTrackIds) {
+            djRetriedTrackIds.add(trackKey)
+            Log.w("EclipseAudioPlayer", "Self-healing Deck ${deckId.name} track '${failedTrack.title}' ($reason) — re-resolving at 0ms")
+            djRecoverJob?.cancel()
+            djRecoverJob = scope.launch {
+                val refreshed = runCatching {
+                    eclipseMusicClient.resolveQueue(listOf(failedTrack.copy(streamUrl = "")), includeLyrics = false)
+                        .getOrNull()?.firstOrNull()?.takeIf { it.streamUrl.isNotBlank() }
+                }.getOrNull()
+                if (!isActive || !_djTelemetry.value.isActive) return@launch
+                val retryTrack = if (refreshed != null) {
+                    failedTrack.copy(streamUrl = refreshed.streamUrl)
+                } else {
+                    failedTrack
+                }
+                if (refreshed != null && failedIdx in _djTelemetry.value.queue.indices) {
+                    _djTelemetry.update { st ->
+                        val q = st.queue.toMutableList()
+                        if (failedIdx in q.indices && q[failedIdx].id == failedTrack.id) {
+                            q[failedIdx] = retryTrack
+                        }
+                        st.copy(queue = q)
+                    }
+                }
+                val isCurrentlyPlayingTarget = deckId == djActiveDeck || (djMixInProgress && deckId == djMixTargetDeck)
+                prepareDjDeck(
+                    deckId = deckId,
+                    track = retryTrack,
+                    trackIndex = failedIdx,
+                    cueMs = 0L,
+                    volume = if (deckId == djActiveDeck && !djMixInProgress) djMasterVolume else 0f,
+                    autoPlay = isCurrentlyPlayingTarget,
+                )
+                if (djMixInProgress && deckId == djMixTargetDeck) {
+                    djMixWaitingForIncomingReady = true
+                    djMixWaitStartWallMs = System.currentTimeMillis()
+                }
+            }
+            return
+        }
+
+        // Already retried — mark unplayable and cleanly advance/skip!
+        djFailedTrackIds.add(trackKey)
+        Log.w("EclipseAudioPlayer", "Skipping unplayable track '${failedTrack?.title}' on Deck ${deckId.name} ($reason)")
+        val searchFrom = maxOf(failedIdx, state.currentIndex)
+        val nextIdx = findNextPlayableIndex(state.queue, searchFrom)
+
+        if (deckId == djActiveDeck) {
+            if (nextIdx >= 0) {
+                hardAdvanceToTrack(nextIdx, preferredDeck = if (deckId == DjDeckId.A) DjDeckId.B else DjDeckId.A)
+            } else {
+                _djTelemetry.update { it.copy(error = "No more playable tracks in set ($reason)") }
+            }
+        } else {
+            // Standby or incoming deck failed! Keep active deck playing smoothly and swap in the next healthy track!
+            val nextTrack = state.queue.getOrNull(nextIdx)
+            if (nextTrack != null) {
+                prepareDjDeck(
+                    deckId = deckId,
+                    track = nextTrack,
+                    trackIndex = nextIdx,
+                    cueMs = 0L,
+                    volume = 0f,
+                    autoPlay = djMixInProgress && deckId == djMixTargetDeck,
+                )
+                _djTelemetry.update { it.copy(nextTrack = nextTrack) }
+                if (djMixInProgress && deckId == djMixTargetDeck) {
+                    djMixWaitingForIncomingReady = true
+                    djMixWaitStartWallMs = System.currentTimeMillis()
+                    getDeckPlayer(djActiveDeck)?.volume = djMasterVolume
+                    getDeckProcessor(djActiveDeck).resetEq()
+                    _djTelemetry.update {
+                        it.copy(
+                            mixProgress = 0f,
+                            mixPhaseLabel = "SKIPPED BAD TRACK • CUEING…",
+                        )
+                    }
+                }
+            } else {
+                // No healthy upcoming tracks left — abort mix cleanly so active deck finishes uninterrupted
+                if (djMixInProgress && deckId == djMixTargetDeck) {
+                    djMixInProgress = false
+                    djMixWaitingForIncomingReady = false
+                    getDeckPlayer(djActiveDeck)?.volume = djMasterVolume
+                    getDeckProcessor(djActiveDeck).resetEq()
+                }
+                if (deckId == DjDeckId.A) djDeckATrackIndex = -1 else djDeckBTrackIndex = -1
+                _djTelemetry.update {
+                    it.copy(
+                        isMixing = false,
+                        quantizePending = false,
+                        nextTrack = null,
+                        mixPhaseLabel = null,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Cleanly switches playback straight to [targetIndex] on [preferredDeck] when the outgoing track
+     * already ended or errored, resetting mixer state so the booth NEVER stalls.
+     */
+    private fun hardAdvanceToTrack(targetIndex: Int, preferredDeck: DjDeckId) {
+        val state = _djTelemetry.value
+        val track = state.queue.getOrNull(targetIndex) ?: return
+        val otherDeck = if (preferredDeck == DjDeckId.A) DjDeckId.B else DjDeckId.A
+
+        getDeckPlayer(otherDeck)?.let {
+            it.pause()
+            it.volume = 0f
+            it.playbackParameters = PlaybackParameters.DEFAULT
+        }
+        getDeckProcessor(otherDeck).resetEq()
+
+        val targetPlayer = ensureDjDeckPlayer(preferredDeck)
+        val assignedIdx = if (preferredDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
+        if (assignedIdx != targetIndex || targetPlayer.playbackState == Player.STATE_IDLE || targetPlayer.playbackState == Player.STATE_ENDED || targetPlayer.playerError != null) {
+            prepareDjDeck(
+                deckId = preferredDeck,
+                track = track,
+                trackIndex = targetIndex,
+                cueMs = 0L,
+                volume = djMasterVolume,
+                autoPlay = true,
+            )
+        } else {
+            getDeckProcessor(preferredDeck).resetEq()
+            targetPlayer.playbackParameters = PlaybackParameters.DEFAULT
+            targetPlayer.volume = djMasterVolume
+            targetPlayer.playWhenReady = true
+            targetPlayer.play()
+        }
+
+        djActiveDeck = preferredDeck
+        djMixInProgress = false
+        djMixWaitingForIncomingReady = false
+        djPendingMixIndex = -1
+        djActiveLastPosMs = -1L
+        djActiveLastAdvanceWallMs = System.currentTimeMillis()
+
+        val afterIdx = findNextPlayableIndex(state.queue, targetIndex)
+        val afterTrack = state.queue.getOrNull(afterIdx)
+
+        _djTelemetry.update {
+            it.copy(
+                isMixing = false,
+                quantizePending = false,
+                activeDeck = preferredDeck,
+                crossfader = if (preferredDeck == DjDeckId.A) 0f else 1f,
+                mixProgress = 0f,
+                mixPhaseLabel = null,
+                currentIndex = targetIndex,
+                nextTrack = afterTrack,
+                masterBpm = track.resolvedBpm(),
+                activeTransitionNote = track.djMeta?.transitionPlan?.djNote ?: it.activeTransitionNote,
+                error = null,
+            )
+        }
+        syncStandardTelemetryFromDj(track, state.queue, targetIndex, state.djSessionId)
+
+        if (afterTrack != null) {
+            val cueMs = safeIncomingCueMs(track.djMeta?.transitionPlan, afterTrack)
+            prepareDjDeck(
+                deckId = otherDeck,
+                track = afterTrack,
+                trackIndex = afterIdx,
+                cueMs = cueMs,
+                volume = 0f,
+                autoPlay = false,
+            )
+        } else {
+            if (otherDeck == DjDeckId.A) djDeckATrackIndex = -1 else djDeckBTrackIndex = -1
+        }
+        scheduleUpcomingWaveformAnalysis(startIdx = targetIndex)
     }
 
     private fun prepareDjDeck(
@@ -1076,8 +1378,12 @@ class EclipseAudioPlayer @Inject constructor(
         }
 
         val currentAssignedIdx = if (targetDeck == DjDeckId.A) djDeckATrackIndex else djDeckBTrackIndex
-        if (currentAssignedIdx != incomingTrackIndex) {
-            val cueMs = plan?.incomingCueMs ?: inTrack.djMeta?.mixInMs ?: 8_000L
+        val needsPrepare = currentAssignedIdx != incomingTrackIndex ||
+            inPlayer.playbackState == Player.STATE_IDLE ||
+            inPlayer.playbackState == Player.STATE_ENDED ||
+            inPlayer.playerError != null
+        if (needsPrepare) {
+            val cueMs = safeIncomingCueMs(plan, inTrack)
             prepareDjDeck(
                 deckId = targetDeck,
                 track = inTrack,
@@ -1088,7 +1394,15 @@ class EclipseAudioPlayer @Inject constructor(
             )
         }
 
-        val outBpm = (outTrack?.resolvedBpm() ?: 122f) * (outPlayer?.playbackParameters?.speed ?: 1f)
+        val outMeterBpm = getDeckProcessor(outgoingDeck).snapshot().estimatedBpm
+        val baseOutBpm = if (outTrack?.djMeta?.analyzed == true) {
+            outTrack.resolvedBpm()
+        } else if (outMeterBpm in 75f..178f) {
+            outMeterBpm
+        } else {
+            outTrack?.resolvedBpm() ?: 122f
+        }
+        val outBpm = baseOutBpm * (outPlayer?.playbackParameters?.speed ?: 1f)
         val tempoMatch = DjHarmonicPlanner.computeTempoMatch(outBpm, inTrack.resolvedBpm(), djMixStyle)
         val tempoRatio = (plan?.targetTempoRatio ?: tempoMatch.targetTempoRatio).coerceIn(0.92f, 1.08f)
         val style = (plan?.transitionStyle ?: tempoMatch.transitionStyle).uppercase()
@@ -1097,7 +1411,7 @@ class EclipseAudioPlayer @Inject constructor(
         djMixOutStartSpeed = outPlayer?.playbackParameters?.speed ?: 1.0f
         djMixInStartSpeed = tempoRatio
         if (style == "TEMPO_RAMP") {
-            val targetOutSpeed = (tempoMatch.effectiveIncomingBpm / (outTrack?.resolvedBpm() ?: 122f)).coerceIn(0.92f, 1.08f)
+            val targetOutSpeed = (tempoMatch.effectiveIncomingBpm / baseOutBpm).coerceIn(0.92f, 1.08f)
             djMixOutEndSpeed = targetOutSpeed
             djMixInEndSpeed = 1.0f
         } else {
@@ -1126,6 +1440,9 @@ class EclipseAudioPlayer @Inject constructor(
         inPlayer.play()
 
         djMixInProgress = true
+        val alreadyReady = inPlayer.playbackState == Player.STATE_READY && inPlayer.isPlaying
+        djMixWaitingForIncomingReady = !alreadyReady
+        djMixWaitStartWallMs = System.currentTimeMillis()
         djMixStartWallMs = System.currentTimeMillis()
         val beatsForFade = when {
             style == "ECHO_DROP" -> 8
@@ -1135,10 +1452,10 @@ class EclipseAudioPlayer @Inject constructor(
         val beatQuantizedDuration = DjHarmonicPlanner.beatAlignedFadeMs(
             bpm = outBpm,
             beats = beatsForFade,
-            minMs = if (style == "ECHO_DROP") 3_600L else 6_500L,
-            maxMs = if (manualTrigger) 12_000L else 20_000L,
+            minMs = if (style == "ECHO_DROP") 4_000L else 7_500L,
+            maxMs = if (manualTrigger) 12_000L else 18_000L,
         )
-        djMixDurationMs = plan?.fadeMs?.takeIf { !manualTrigger && style != "ECHO_DROP" }?.coerceIn(6_500L, 20_000L)
+        djMixDurationMs = plan?.fadeMs?.takeIf { !manualTrigger && style != "ECHO_DROP" }?.coerceIn(7_500L, 18_000L)
             ?: beatQuantizedDuration
 
         djMixTargetDeck = targetDeck
@@ -1154,7 +1471,7 @@ class EclipseAudioPlayer @Inject constructor(
             djNote = "$beatsForFade-Beat $style • ${outBpm.roundToInt()}→${inTrack.resolvedBpm().roundToInt()} BPM",
         )
 
-        if (outPlayer?.isPlaying != true && outPlayer != null) {
+        if (outPlayer?.isPlaying != true && outPlayer != null && outPlayer.playbackState == Player.STATE_READY) {
             outPlayer.play()
         }
         startDjTicker()
@@ -1163,7 +1480,7 @@ class EclipseAudioPlayer @Inject constructor(
                 isMixing = true,
                 quantizePending = false,
                 mixProgress = 0f,
-                mixPhaseLabel = if (style == "ECHO_DROP") "ECHO BUILD" else "PHRASE IN",
+                mixPhaseLabel = if (djMixWaitingForIncomingReady) "BUFFERING DECK ${targetDeck.name}…" else if (style == "ECHO_DROP") "ECHO BUILD" else "PHRASE IN",
                 activeTransitionNote = djMixActivePlan?.djNote,
                 commentary = inTrack.djMeta?.djWhy ?: it.commentary,
             )
@@ -1190,12 +1507,15 @@ class EclipseAudioPlayer @Inject constructor(
 
         djActiveDeck = incomingDeck
         djMixInProgress = false
+        djMixWaitingForIncomingReady = false
         djPendingMixIndex = -1
         djLastMixCompletedWallMs = System.currentTimeMillis()
+        djActiveLastPosMs = -1L
+        djActiveLastAdvanceWallMs = System.currentTimeMillis()
 
         val state = _djTelemetry.value
         val currentTrack = state.queue.getOrNull(incomingIdx)
-        val afterIdx = incomingIdx + 1
+        val afterIdx = findNextPlayableIndex(state.queue, incomingIdx)
         val afterTrack = state.queue.getOrNull(afterIdx)
 
         _djTelemetry.update {
@@ -1216,7 +1536,7 @@ class EclipseAudioPlayer @Inject constructor(
             syncStandardTelemetryFromDj(currentTrack, state.queue, incomingIdx, state.djSessionId)
         }
         if (afterTrack != null) {
-            val cueMs = currentTrack?.djMeta?.transitionPlan?.incomingCueMs ?: afterTrack.djMeta?.mixInMs ?: 8_000L
+            val cueMs = safeIncomingCueMs(currentTrack?.djMeta?.transitionPlan, afterTrack)
             prepareDjDeck(
                 deckId = outgoingDeck,
                 track = afterTrack,
@@ -1225,6 +1545,8 @@ class EclipseAudioPlayer @Inject constructor(
                 volume = 0f,
                 autoPlay = false,
             )
+        } else {
+            if (outgoingDeck == DjDeckId.A) djDeckATrackIndex = -1 else djDeckBTrackIndex = -1
         }
         scheduleUpcomingWaveformAnalysis(startIdx = incomingIdx)
     }
@@ -1246,9 +1568,33 @@ class EclipseAudioPlayer @Inject constructor(
         val nowMs = System.currentTimeMillis()
 
         if (djMixInProgress) {
+            val incomingPlayer = getDeckPlayer(djMixTargetDeck)
+
+            // Wait for incoming deck to actually stream live audio BEFORE fading out the active deck!
+            if (djMixWaitingForIncomingReady) {
+                val incomingReady = incomingPlayer != null &&
+                    incomingPlayer.playbackState == Player.STATE_READY &&
+                    incomingPlayer.isPlaying
+                val waitElapsed = nowMs - djMixWaitStartWallMs
+                if (incomingReady) {
+                    djMixWaitingForIncomingReady = false
+                    djMixStartWallMs = nowMs
+                } else if (incomingPlayer == null || incomingPlayer.playbackState == Player.STATE_IDLE || incomingPlayer.playerError != null || waitElapsed > 5_500L) {
+                    // Incoming track stalled or failed — keep active deck playing and skip bad track cleanly!
+                    handleDeckPlaybackError(djMixTargetDeck, "Incoming deck stalled after ${waitElapsed}ms")
+                    syncDjSnapshots()
+                    return
+                } else {
+                    // Keep outgoing deck loud & clean while incoming buffers
+                    activePlayer.volume = djMasterVolume
+                    incomingPlayer.volume = 0f
+                    syncDjSnapshots()
+                    return
+                }
+            }
+
             val elapsed = (nowMs - djMixStartWallMs).coerceAtLeast(0L)
             val progress = (elapsed.toFloat() / djMixDurationMs.toFloat()).coerceIn(0f, 1f)
-            val incomingPlayer = getDeckPlayer(djMixTargetDeck)
             val outProc = getDeckProcessor(djActiveDeck)
             val inProc = getDeckProcessor(djMixTargetDeck)
             val curve = DjTransitionCurve.evaluate(progress, djMixActivePlan)
@@ -1289,6 +1635,24 @@ class EclipseAudioPlayer @Inject constructor(
                 completeMixTransition()
             }
         } else {
+            // Active-deck stall watchdog: if playWhenReady==true but active deck is stuck IDLE or frozen > 8s, self-heal!
+            val curPos = activePlayer.currentPosition.coerceAtLeast(0L)
+            if (activePlayer.playWhenReady) {
+                if (activePlayer.isPlaying && curPos != djActiveLastPosMs) {
+                    djActiveLastPosMs = curPos
+                    djActiveLastAdvanceWallMs = nowMs
+                } else if (djActiveLastAdvanceWallMs == 0L) {
+                    djActiveLastAdvanceWallMs = nowMs
+                } else if (activePlayer.playbackState == Player.STATE_IDLE || (nowMs - djActiveLastAdvanceWallMs) > 8_000L) {
+                    djActiveLastAdvanceWallMs = nowMs
+                    handleDeckPlaybackError(djActiveDeck, "Active deck stalled (state=${activePlayer.playbackState})")
+                    syncDjSnapshots()
+                    return
+                }
+            } else {
+                djActiveLastAdvanceWallMs = nowMs
+            }
+
             // Momentary Live Dub-Echo + HPF FX burst if user pressed FX pad
             val activeProc = getDeckProcessor(djActiveDeck)
             if (djLiveFxEndWallMs > 0L) {
@@ -1342,17 +1706,18 @@ class EclipseAudioPlayer @Inject constructor(
                     beginMixTransition(djActiveDeck, idxToFire, manualTrigger = wasManual)
                 }
             } else if (activePlayer.isPlaying) {
-                // Auto-trigger beat-quantized transition when reaching planned mix-out cue point
+                // Auto-trigger beat-quantized transition relative to REAL ExoPlayer track duration!
                 val posMs = activePlayer.currentPosition.coerceAtLeast(0L)
                 val durMs = activePlayer.duration.takeIf { it > 0L }
                     ?: (state.queue.getOrNull(state.currentIndex)?.durationSec?.times(1000L) ?: 0L)
-                val nextIdx = state.currentIndex + 1
-                if (nextIdx in state.queue.indices && durMs > 25_000L) {
+                val nextIdx = findNextPlayableIndex(state.queue, state.currentIndex)
+                if (nextIdx >= 0 && durMs > 28_000L) {
                     val outTrack = state.queue.getOrNull(state.currentIndex)
-                    val plannedStart = outTrack?.djMeta?.transitionPlan?.transitionStartMs
-                        ?: outTrack?.djMeta?.mixOutMs
-                        ?: (durMs - 16_000L)
-                    val triggerAtMs = plannedStart.coerceIn(20_000L, (durMs - 8_000L).coerceAtLeast(20_000L))
+                    val fadeMs = (outTrack?.djMeta?.transitionPlan?.fadeMs ?: 14_000L).coerceIn(8_000L, 18_000L)
+                    val analyzedOutMs = outTrack?.djMeta?.takeIf { it.analyzed }?.mixOutMs
+                        ?.takeIf { it in (durMs - 45_000L)..(durMs - fadeMs - 2_000L) }
+                    val desiredStart = analyzedOutMs ?: (durMs - fadeMs - 3_500L)
+                    val triggerAtMs = desiredStart.coerceIn(18_000L, (durMs - 12_000L).coerceAtLeast(18_000L))
                     if (posMs >= triggerAtMs) {
                         djPendingMixIndex = nextIdx
                         djPendingMixManual = false
@@ -1450,7 +1815,12 @@ class EclipseAudioPlayer @Inject constructor(
             ?: track?.durationSec?.takeIf { it > 0 }?.times(1000L)
             ?: 0L
         val posMs = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
-        val bpm = (track?.resolvedBpm() ?: 122f) * (p?.playbackParameters?.speed ?: 1f)
+        val baseBpm = when {
+            track?.djMeta?.analyzed == true -> track.resolvedBpm()
+            meter.estimatedBpm in 75f..178f -> meter.estimatedBpm
+            else -> track?.resolvedBpm() ?: 122f
+        }
+        val bpm = baseBpm * (p?.playbackParameters?.speed ?: 1f)
         val beatMs = (60_000.0 / bpm.coerceIn(60f, 195f).toDouble()).coerceAtLeast(250.0)
         val phase = ((posMs.toDouble() % beatMs) / beatMs).toFloat().coerceIn(0f, 1f)
         return DjDeckSnapshot(
@@ -1582,9 +1952,16 @@ class EclipseAudioPlayer @Inject constructor(
         djAnalyzeJob = null
         djStandbyCueJob?.cancel()
         djStandbyCueJob = null
+        djRecoverJob?.cancel()
+        djRecoverJob = null
         djMixInProgress = false
+        djMixWaitingForIncomingReady = false
         djPendingMixIndex = -1
         djLiveFxEndWallMs = 0L
+        djActiveLastPosMs = -1L
+        djActiveLastAdvanceWallMs = 0L
+        djFailedTrackIds.clear()
+        djRetriedTrackIds.clear()
         djActiveDeck = DjDeckId.A
         djDeckATrackIndex = -1
         djDeckBTrackIndex = -1
