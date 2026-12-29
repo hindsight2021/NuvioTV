@@ -269,6 +269,8 @@ class EclipseMusicViewModelProDjTest {
         assertFalse(viewModel.uiState.value.isDjBusy)
         assertNull(viewModel.uiState.value.error)
         coVerify(exactly = 1) { musicClient.search("synthwave workout", "auto", 20) }
+        coVerify(exactly = 0) { musicClient.startUmbraDj(any(), any()) }
+        coVerify(exactly = 0) { musicClient.generatePlaylist(any(), any(), any()) }
         coVerify(exactly = 1) {
             audioPlayer.startDjMixSet(
                 match { it.size == 1 && it.first().streamUrl == "http://resolved/srch1" },

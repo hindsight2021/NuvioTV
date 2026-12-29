@@ -6,17 +6,22 @@ import com.google.gson.JsonObject
 import com.nuvio.tv.data.local.EclipseSettings
 import com.nuvio.tv.data.local.EclipseSettingsDataStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
 data class EclipsePlaylistDetail(
     val playlist: EclipsePlaylistSummary,
@@ -342,26 +347,45 @@ class EclipseMusicClient @Inject constructor(
             executeJson(req, JsonObject::class.java, httpClient = httpClient)
         }
 
-    private fun <T> executeJson(
+    private suspend fun <T> executeJson(
         request: Request,
         clazz: Class<T>,
         httpClient: OkHttpClient = client,
-    ): Result<T> = runCatching {
-        httpClient.newCall(request).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                val errMsg = runCatching {
-                    val obj = gson.fromJson(raw, JsonObject::class.java)
-                    val error = obj?.get("error")?.takeIf { !it.isJsonNull }?.asString
-                    val detail = obj?.get("detail")?.takeIf { !it.isJsonNull }?.asString
-                    error ?: detail
-                }.getOrNull()
-                val msg = errMsg ?: "HTTP ${resp.code}: ${raw.take(200)}"
-                Log.w(TAG, "Eclipse API ${request.method} ${request.url.encodedPath} failed (${resp.code}): $msg")
-                throw IOException(msg)
-            }
-            gson.fromJson(raw, clazz) ?: throw IOException("Empty JSON response")
+    ): Result<T> = suspendCancellableCoroutine { cont ->
+        val call = httpClient.newCall(request)
+        cont.invokeOnCancellation {
+            runCatching { call.cancel() }
         }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) {
+                    cont.resume(Result.failure(e))
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val parsed = runCatching {
+                    response.use { resp ->
+                        val raw = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) {
+                            val errMsg = runCatching {
+                                val obj = gson.fromJson(raw, JsonObject::class.java)
+                                val error = obj?.get("error")?.takeIf { !it.isJsonNull }?.asString
+                                val detail = obj?.get("detail")?.takeIf { !it.isJsonNull }?.asString
+                                error ?: detail
+                            }.getOrNull()
+                            val msg = errMsg ?: "HTTP ${resp.code}: ${raw.take(200)}"
+                            Log.w(TAG, "Eclipse API ${request.method} ${request.url.encodedPath} failed (${resp.code}): $msg")
+                            throw IOException(msg)
+                        }
+                        gson.fromJson(raw, clazz) ?: throw IOException("Empty JSON response")
+                    }
+                }
+                if (cont.isActive) {
+                    cont.resume(parsed)
+                }
+            }
+        })
     }
 
     private fun parseTracks(json: JsonObject): List<EclipseTrack> =

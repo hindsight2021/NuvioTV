@@ -223,6 +223,7 @@ class EclipseAudioPlayer @Inject constructor(
     private val deckBProcessor = DjDeckAudioProcessor(DjDeckId.B)
     private var djTickerJob: Job? = null
     private var djAnalyzeJob: Job? = null
+    private var djStandbyCueJob: Job? = null
     private var djActiveDeck: DjDeckId = DjDeckId.A
     private var djDeckATrackIndex: Int = -1
     private var djDeckBTrackIndex: Int = -1
@@ -598,12 +599,12 @@ class EclipseAudioPlayer @Inject constructor(
         }
         stopDjMixInternal(resetTelemetry = false)
 
+        // Prepare & start Deck A EXCLUSIVELY first so it gets 100% LAN bandwidth & decoder priority!
         val deckA = ensureDjDeckPlayer(DjDeckId.A)
-        ensureDjDeckPlayer(DjDeckId.B)
 
         djActiveDeck = DjDeckId.A
         djDeckATrackIndex = 0
-        djDeckBTrackIndex = if (playable.size > 1) 1 else -1
+        djDeckBTrackIndex = -1
         djMixInProgress = false
         djPendingMixIndex = -1
         djMixActivePlan = null
@@ -650,17 +651,6 @@ class EclipseAudioPlayer @Inject constructor(
             volume = djMasterVolume,
             autoPlay = true,
         )
-        if (second != null) {
-            val cueMs = firstCuePlan?.incomingCueMs ?: second.djMeta?.mixInMs ?: 8_000L
-            prepareDjDeck(
-                deckId = DjDeckId.B,
-                track = second,
-                trackIndex = 1,
-                cueMs = cueMs,
-                volume = 0f,
-                autoPlay = false,
-            )
-        }
 
         // Sync standard telemetry so bottom mini-bar and NowPlaying remain accurate
         syncStandardTelemetryFromDj(first, playable, 0, djSessionId)
@@ -668,7 +658,28 @@ class EclipseAudioPlayer @Inject constructor(
         deckA.play()
         Log.d("EclipseAudioPlayer", "startDjMixSet started with ${playable.size} tracks; deckA=${first.title}, deckB=${second?.title}")
         startDjTicker()
-        scheduleUpcomingWaveformAnalysis(startIdx = 0)
+
+        // Defer Deck B cueing & bridge audio analysis slightly so Deck A buffers & emits audio immediately!
+        djStandbyCueJob?.cancel()
+        djStandbyCueJob = scope.launch {
+            delay(1_600L)
+            if (!isActive || !_djTelemetry.value.isActive) return@launch
+            if (second != null && !djMixInProgress && djDeckBTrackIndex < 0 && djActiveDeck == DjDeckId.A) {
+                val cueMs = firstCuePlan?.incomingCueMs ?: second.djMeta?.mixInMs ?: 8_000L
+                prepareDjDeck(
+                    deckId = DjDeckId.B,
+                    track = second,
+                    trackIndex = 1,
+                    cueMs = cueMs,
+                    volume = 0f,
+                    autoPlay = false,
+                )
+            }
+            delay(1_400L)
+            if (isActive && _djTelemetry.value.isActive) {
+                scheduleUpcomingWaveformAnalysis(startIdx = 0)
+            }
+        }
     }
 
     fun setDjBootState(
@@ -964,13 +975,13 @@ class EclipseAudioPlayer @Inject constructor(
                     .build()
             }
         }
-        // Low-latency audio buffer thresholds for instant DJ deck launch & cueing
+        // Ultra-low-latency audio buffer thresholds for instant DJ deck launch & cueing
         val fastLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 10_000,
-                /* maxBufferMs = */ 30_000,
-                /* bufferForPlaybackMs = */ 500,
-                /* bufferForPlaybackAfterRebufferMs = */ 1_000,
+                /* minBufferMs = */ 8_000,
+                /* maxBufferMs = */ 25_000,
+                /* bufferForPlaybackMs = */ 250,
+                /* bufferForPlaybackAfterRebufferMs = */ 600,
             )
             .build()
 
@@ -1363,8 +1374,12 @@ class EclipseAudioPlayer @Inject constructor(
     private fun syncDjSnapshots() {
         val state = _djTelemetry.value
         if (!state.isActive) return
-        val snapA = captureDeckSnapshot(DjDeckId.A, state.queue.getOrNull(djDeckATrackIndex))
-        val snapB = captureDeckSnapshot(DjDeckId.B, state.queue.getOrNull(djDeckBTrackIndex))
+        val trackA = state.queue.getOrNull(djDeckATrackIndex)
+            ?: if (djActiveDeck == DjDeckId.B && !djMixInProgress) state.queue.getOrNull(state.currentIndex + 1) else null
+        val trackB = state.queue.getOrNull(djDeckBTrackIndex)
+            ?: if (djActiveDeck == DjDeckId.A && !djMixInProgress) state.queue.getOrNull(state.currentIndex + 1) else null
+        val snapA = captureDeckSnapshot(DjDeckId.A, trackA)
+        val snapB = captureDeckSnapshot(DjDeckId.B, trackB)
         val activeSnap = if (djActiveDeck == DjDeckId.A) snapA else snapB
 
         val masterBpm = activeSnap.bpm.coerceIn(60f, 195f)
@@ -1565,6 +1580,8 @@ class EclipseAudioPlayer @Inject constructor(
         djTickerJob = null
         djAnalyzeJob?.cancel()
         djAnalyzeJob = null
+        djStandbyCueJob?.cancel()
+        djStandbyCueJob = null
         djMixInProgress = false
         djPendingMixIndex = -1
         djLiveFxEndWallMs = 0L

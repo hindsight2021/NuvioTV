@@ -19,6 +19,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -584,33 +586,105 @@ class EclipseMusicViewModel @Inject constructor(
 
                 val hasLocalSeed = !tracks.isNullOrEmpty() || !fallbackTracks.isNullOrEmpty()
 
-                // Tier 1: Pro AI DJ server curation & beatmix planning (tight budget so it never stalls).
-                runWithStageTimeout(if (hasLocalSeed) 6_500L else 10_000L) {
-                    musicClient.startProDjSet(
-                        playlistId = playlistId,
-                        tracks = tracks,
-                        prompt = cleanPrompt,
-                        includeSurprises = includeSurprises,
-                        surpriseCount = if (includeSurprises) 2 else 0,
+                // Speculative parallel fast-start:
+                // Give Pro AI DJ curator a tight cancellable priority window (2.5s if local seeds exist,
+                // 3.5s otherwise) while running instant search / radio in parallel so Deck A plays in ~2-4s
+                // instead of blocking 36s+ across serial AI timeouts!
+                coroutineScope {
+                    val proDjTimeoutMs = if (hasLocalSeed) 2_500L else 3_500L
+                    val fastSearchDeferred = if (cleanPrompt != null && !hasLocalSeed) {
+                        async {
+                            try {
+                                searchTracksForTopic(cleanPrompt)
+                            } catch (t: CancellationException) {
+                                throw t
+                            } catch (t: Throwable) {
+                                emptyList<EclipseTrack>() to t.message
+                            }
+                        }
+                    } else null
+                    val fastRadioDeferred = if (cleanPrompt == null && !hasLocalSeed) {
+                        async {
+                            try {
+                                runWithStageTimeout(3_500L) {
+                                    musicClient.playRadio(kind = "daily_mix", query = "", mixIndex = 0)
+                                }
+                            } catch (t: CancellationException) {
+                                throw t
+                            } catch (t: Throwable) {
+                                Result.failure(t)
+                            }
+                        }
+                    } else null
+
+                    // Tier 1: Pro AI DJ server curation (aborts OkHttp socket immediately at timeout).
+                    runWithStageTimeout(proDjTimeoutMs) {
+                        musicClient.startProDjSet(
+                            playlistId = playlistId,
+                            tracks = tracks,
+                            prompt = cleanPrompt,
+                            includeSurprises = includeSurprises,
+                            surpriseCount = if (includeSurprises) 2 else 0,
+                        )
+                    }.fold(
+                        onSuccess = { result ->
+                            bannerMessage = result.commentary ?: result.message ?: "Pro AI DJ Beatmix Active"
+                            commentary = result.commentary ?: result.message
+                            mood = result.mood
+                            sessionId = result.sessionId
+                            if (result.tracks.isNotEmpty()) {
+                                updateDjBootStatus("Cueing Deck A…")
+                                val (head, tail) = resolveFastStartDjTracks(result.tracks)
+                                playable = head
+                                backgroundTail = tail
+                            }
+                        },
+                        onFailure = { t ->
+                            if (t is CancellationException) throw t
+                            lastFailure = t.message
+                        },
                     )
-                }.fold(
-                    onSuccess = { result ->
-                        bannerMessage = result.commentary ?: result.message ?: "Pro AI DJ Beatmix Active"
-                        commentary = result.commentary ?: result.message
-                        mood = result.mood
-                        sessionId = result.sessionId
-                        if (result.tracks.isNotEmpty()) {
-                            updateDjBootStatus("Cueing Deck A & Deck B…")
-                            val (head, tail) = resolveFastStartDjTracks(result.tracks)
+
+                    if (playable.isNotEmpty()) {
+                        fastSearchDeferred?.cancel()
+                        fastRadioDeferred?.cancel()
+                    } else if (fastSearchDeferred != null) {
+                        // Fast-path win: if parallel search already found tracks for this topic, launch IMMEDIATELY!
+                        val (searchedRaw, searchErr) = fastSearchDeferred.await()
+                        if (searchedRaw.isNotEmpty()) {
+                            updateDjBootStatus("Locking \"$cleanPrompt\" onto Deck A…")
+                            val (head, tail) = resolveFastStartDjTracks(searchedRaw)
                             playable = head
                             backgroundTail = tail
+                            if (playable.isNotEmpty()) {
+                                bannerMessage = "Instant Pro DJ • $cleanPrompt"
+                                commentary = "Live dual-deck harmonic beatmix spun for \"$cleanPrompt\""
+                                mood = cleanPrompt
+                            }
+                        } else if (lastFailure.isNullOrBlank() && !searchErr.isNullOrBlank()) {
+                            lastFailure = searchErr
                         }
-                    },
-                    onFailure = { t ->
-                        if (t is CancellationException) throw t
-                        lastFailure = t.message
-                    },
-                )
+                    } else if (fastRadioDeferred != null) {
+                        fastRadioDeferred.await().fold(
+                            onSuccess = { radioTracks ->
+                                if (radioTracks.isNotEmpty()) {
+                                    updateDjBootStatus("Locking Eclipse Radio onto Deck A…")
+                                    val (head, tail) = resolveFastStartDjTracks(radioTracks)
+                                    playable = head
+                                    backgroundTail = tail
+                                    if (playable.isNotEmpty()) {
+                                        bannerMessage = bannerMessage ?: "AI DJ Radio Beatmix Active"
+                                        commentary = commentary ?: "Dual-deck harmonic beatmix engaged from Eclipse Radio"
+                                    }
+                                }
+                            },
+                            onFailure = { t ->
+                                if (t is CancellationException) throw t
+                                if (lastFailure.isNullOrBlank()) lastFailure = t.message
+                            },
+                        )
+                    }
+                }
 
                 // Tier 2: Seed tracks / fallback playlist tracks / active playback queue (instant local harmonic sort!).
                 if (playable.isEmpty()) {
@@ -623,7 +697,7 @@ class EclipseMusicViewModel @Inject constructor(
                             emptyList()
                         }
                     if (seed.isNotEmpty()) {
-                        updateDjBootStatus("Fast-cueing your tracks onto Decks A & B…")
+                        updateDjBootStatus("Fast-cueing your tracks onto Deck A…")
                         val (head, tail) = resolveFastStartDjTracks(seed)
                         playable = head
                         backgroundTail = tail
@@ -634,13 +708,13 @@ class EclipseMusicViewModel @Inject constructor(
                     }
                 }
 
-                // Tier 3: Classic Umbra AI DJ endpoint (tight 7.5s cap).
+                // Tier 3: Classic Umbra AI DJ endpoint (tight 5s cancellable cap).
                 if (playable.isEmpty()) {
                     updateDjBootStatus(
                         if (cleanPrompt != null) "Switching to Umbra DJ for \"$cleanPrompt\"…"
                         else "Pulling fresh Umbra DJ crate…",
                     )
-                    runWithStageTimeout(7_500L) {
+                    runWithStageTimeout(5_000L) {
                         musicClient.startUmbraDj(
                             prompt = cleanPrompt,
                             fresh = true,
@@ -664,10 +738,10 @@ class EclipseMusicViewModel @Inject constructor(
                     )
                 }
 
-                // Tier 4: AI Playlist Generator for custom topics (tight 7.5s cap).
+                // Tier 4: AI Playlist Generator for custom topics (tight 5s cancellable cap).
                 if (playable.isEmpty() && cleanPrompt != null) {
                     updateDjBootStatus("Generating instant AI set for \"$cleanPrompt\"…")
-                    runWithStageTimeout(7_500L) {
+                    runWithStageTimeout(5_000L) {
                         musicClient.generatePlaylist(
                             prompt = cleanPrompt,
                             count = 15,
@@ -691,31 +765,13 @@ class EclipseMusicViewModel @Inject constructor(
                     )
                 }
 
-                // Tier 5: Instant Eclipse Search fallback for spoken topics.
+                // Tier 5: Eclipse Radio mix fallback for prompted starts (tight 4s cancellable cap).
                 if (playable.isEmpty() && cleanPrompt != null) {
-                    updateDjBootStatus("Matching live Eclipse tracks for \"$cleanPrompt\"…")
-                    val (searchedRaw, searchErr) = searchTracksForTopic(cleanPrompt)
-                    if (searchedRaw.isNotEmpty()) {
-                        val (head, tail) = resolveFastStartDjTracks(searchedRaw)
-                        playable = head
-                        backgroundTail = tail
-                        if (playable.isNotEmpty()) {
-                            bannerMessage = "Instant AI DJ • $cleanPrompt"
-                            commentary = "Live dual-deck beatmix spun from Eclipse tracks matching \"$cleanPrompt\""
-                            mood = cleanPrompt
-                        }
-                    } else if (lastFailure.isNullOrBlank() && !searchErr.isNullOrBlank()) {
-                        lastFailure = searchErr
-                    }
-                }
-
-                // Tier 6: Eclipse Radio mix fallback (tight 5s cap).
-                if (playable.isEmpty()) {
                     updateDjBootStatus("Loading Eclipse Radio beatmix…")
-                    runWithStageTimeout(5_000L) {
+                    runWithStageTimeout(4_000L) {
                         musicClient.playRadio(
-                            kind = if (cleanPrompt == null) "daily_mix" else "mix",
-                            query = cleanPrompt ?: "",
+                            kind = "mix",
+                            query = cleanPrompt,
                             mixIndex = 0,
                         )
                     }.fold(
@@ -735,7 +791,7 @@ class EclipseMusicViewModel @Inject constructor(
                     )
                 }
 
-                // Tier 7: Local Eclipse library Daily Mixes / Playlists safety net.
+                // Tier 6: Local Eclipse library Daily Mixes / Playlists safety net.
                 if (playable.isEmpty()) {
                     updateDjBootStatus("Engaging beatmix from your Eclipse library…")
                     val libRaw = fallbackFromLibraryForTopic(cleanPrompt)
