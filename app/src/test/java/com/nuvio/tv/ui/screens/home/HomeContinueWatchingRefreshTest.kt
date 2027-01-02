@@ -295,4 +295,94 @@ class HomeContinueWatchingRefreshTest {
         vm.cwPipelineJob?.join()
         Unit
     }
+
+    @Test
+    fun `rewatching fully watched series Jann surfaces next episode in Continue Watching and advances`() = runBlocking {
+        val nowMs = System.currentTimeMillis()
+        val oldMs = nowMs - 400L * 86_400_000L
+        val jannId = "tt8996210"
+        val furthestSeed = WatchProgress(
+            contentId = jannId,
+            contentType = "series",
+            name = "Jann",
+            poster = null,
+            backdrop = null,
+            logo = null,
+            videoId = "$jannId:3:8",
+            season = 3,
+            episode = 8,
+            episodeTitle = null,
+            position = 1L,
+            duration = 1L,
+            lastWatched = oldMs,
+            progressPercent = 100f
+        )
+        val initialWatched = listOf(
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 1, watchedAt = nowMs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 2, watchedAt = oldMs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 3, watchedAt = oldMs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 3, episode = 8, watchedAt = oldMs)
+        )
+        val watchedFlow = MutableStateFlow(initialWatched)
+        every { vm.watchProgressRepository.allProgress } returns MutableStateFlow(emptyList())
+        every { vm.watchProgressRepository.observeNextUpSeeds() } returns MutableStateFlow(listOf(furthestSeed))
+        every { vm.watchProgressRepository.observeRemoteProgressLoaded() } returns MutableStateFlow(true)
+        every { vm.watchProgressRepository.watchedItems } returns watchedFlow
+        every { vm.watchProgressRepository.activeProviderContinueWatchingCutoffEpochMs(any(), any()) } returns (nowMs - 30L * 86_400_000L)
+        every { vm.watchProgressRepository.shouldUseAsNextUpSeed(any(), any()) } returns true
+        coEvery { vm.watchProgressRepository.prepareNextUpSeed(any()) } answers { firstArg() }
+        coEvery { vm.watchProgressRepository.getWatchedShowEpisodes() } returns mapOf(
+            jannId to setOf(1 to 1, 1 to 2, 1 to 3, 3 to 8)
+        )
+        coEvery { vm.watchProgressRepository.getShowIdSiblings() } returns emptyMap()
+        every { holder.fullyWatchedSeriesIds } returns MutableStateFlow(setOf(jannId))
+        every { vm.traktSettingsDataStore.continueWatchingDaysCap } returns MutableStateFlow(30)
+        every { vm.traktSettingsDataStore.dismissedNextUpKeys } returns MutableStateFlow(emptySet())
+        every { vm.layoutPreferenceDataStore.showUnairedNextUp } returns MutableStateFlow(false)
+        every { vm.layoutPreferenceDataStore.nextUpFromFurthestEpisode } returns MutableStateFlow(true)
+        every { vm.layoutPreferenceDataStore.continueWatchingSortMode } returns MutableStateFlow(ContinueWatchingSortMode.DEFAULT)
+        every { vm.layoutPreferenceDataStore.separateNextUpRow } returns MutableStateFlow(false)
+        every { vm.layoutPreferenceDataStore.nextUpRowPosition } returns MutableStateFlow(NextUpRowPosition.BELOW_CONTINUE_WATCHING)
+        every { vm.layoutPreferenceDataStore.pornSafeMode } returns MutableStateFlow(false)
+        coEvery { vm.cwEnrichmentCache.getNextUpSnapshot() } returns emptyList()
+        coEvery { vm.cwEnrichmentCache.getInProgressSnapshot() } returns emptyList()
+
+        vm.cwMetaCache["series:$jannId"] = summary(jannId).copy(
+            name = "Jann",
+            releaseInfo = "2019-2021",
+            status = "Ended",
+            videos = listOf(
+                CwVideoSummary("$jannId:1:1", "The Big House", "2019-03-20T00:00:00Z", null, 1, 1, null, true),
+                CwVideoSummary("$jannId:1:2", "Weeknd Warriors", "2019-03-27T00:00:00Z", null, 1, 2, null, true),
+                CwVideoSummary("$jannId:1:3", "You've Been Served", "2019-04-03T00:00:00Z", null, 1, 3, null, true),
+                CwVideoSummary("$jannId:3:8", "No Place Like Home", "2021-11-15T00:00:00Z", null, 3, 8, null, true)
+            )
+        )
+
+        vm.loadContinueWatchingPipeline()
+        withTimeout(6_000L) {
+            while (vm.uiState.value.continueWatchingItems.none {
+                it is ContinueWatchingItem.NextUp && it.info.contentId == jannId &&
+                    it.info.season == 1 && it.info.episode == 2
+            }) delay(20L)
+        }
+
+        // User finishes re-watching S1E2 -> Continue Watching must advance to S1E3.
+        watchedFlow.value = listOf(
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 1, watchedAt = nowMs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 2, watchedAt = nowMs + 1_800_000L),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 3, watchedAt = oldMs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 3, episode = 8, watchedAt = oldMs)
+        )
+        withTimeout(6_000L) {
+            while (vm.uiState.value.continueWatchingItems.none {
+                it is ContinueWatchingItem.NextUp && it.info.contentId == jannId &&
+                    it.info.season == 1 && it.info.episode == 3
+            }) delay(20L)
+        }
+
+        vm.cwPipelineJob?.cancel()
+        vm.cwPipelineJob?.join()
+        Unit
+    }
 }

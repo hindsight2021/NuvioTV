@@ -864,6 +864,11 @@ fun ContinueWatchingCard(
                             .padding(NuvioTheme.spacing.sm)
                             .clip(BadgeShape)
                             .background(badgeBackground)
+                            .border(
+                                width = 0.6.dp,
+                                color = Color.White.copy(alpha = 0.16f),
+                                shape = BadgeShape
+                            )
                             .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs)
                     ) {
                         Text(
@@ -875,6 +880,15 @@ fun ContinueWatchingCard(
                 }
 
                 if (progress != null) {
+                    val secondaryColor = NuvioTheme.colors.Secondary
+                    val progressFillBrush = remember(secondaryColor) {
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                secondaryColor,
+                                Color(0xFF7BE8FF)
+                            )
+                        )
+                    }
                     // The poster card lifts its bar off the bottom edge and sits it on a pill, matching mobile.
                     val barInset =
                         if (isPosterStyle) NuvioTheme.spacing.sm else NuvioTheme.spacing.xs
@@ -897,16 +911,16 @@ fun ContinueWatchingCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(1.5.dp))
-                                .height(3.dp)
-                                .background(Color.Black.copy(alpha = 0.3f))
+                                .clip(RoundedCornerShape(2.dp))
+                                .height(3.5.dp)
+                                .background(Color.Black.copy(alpha = 0.42f))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(progressFraction)
-                                    .clip(RoundedCornerShape(1.5.dp))
-                                    .height(3.dp)
-                                    .background(NuvioTheme.colors.Secondary)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .height(3.5.dp)
+                                    .background(brush = progressFillBrush)
                             )
                         }
                     }

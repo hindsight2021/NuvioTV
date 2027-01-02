@@ -772,10 +772,15 @@ open class MainActivity : ComponentActivity() {
                 }
                 val appDimPercent by themeDataStore.appDimPercent.collectAsState(initial = ThemeDataStore.DEFAULT_APP_DIM_PERCENT)
                 val cachedHolidayThemeEnabled = remember(activeProfileId) {
-                    splashPrefs.getBoolean(
-                        "holiday_theme_$activeProfileId",
+                    val savedEpoch = splashPrefs.getInt("holiday_theme_season_epoch", 0)
+                    if (savedEpoch == ThemeDataStore.HOLIDAY_THEME_SEASON_EPOCH) {
+                        splashPrefs.getBoolean(
+                            "holiday_theme_$activeProfileId",
+                            ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
+                        )
+                    } else {
                         ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
-                    )
+                    }
                 }
                 val holidayThemeEnabled by themeDataStore.holidayThemeEnabled.collectAsState(
                     initial = cachedHolidayThemeEnabled
@@ -784,6 +789,7 @@ open class MainActivity : ComponentActivity() {
                     splashPrefs.edit()
                         .putBoolean("holiday_theme_$activeProfileId", holidayThemeEnabled)
                         .putBoolean("holiday_theme_enabled", holidayThemeEnabled)
+                        .putInt("holiday_theme_season_epoch", ThemeDataStore.HOLIDAY_THEME_SEASON_EPOCH)
                         .apply()
                 }
                 val holidaySeasonDate = remember { java.time.LocalDate.now() }

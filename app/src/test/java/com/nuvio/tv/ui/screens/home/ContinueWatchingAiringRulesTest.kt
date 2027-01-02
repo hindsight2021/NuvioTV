@@ -1828,4 +1828,127 @@ class ContinueWatchingAiringRulesTest {
         )
         assertTrue("Revalidation deadline (07:00Z) must have passed by 12:15Z", nowMs > deadline)
     }
+
+    // --- Rewatch Continue Watching rules (e.g. re-watching Jann) ---
+
+    @Test
+    fun `fully watched active rewatch stays on CW with badge instead of dropping`() {
+        assertEquals(
+            FullyWatchedNextUpAction.KEEP_WITH_BADGE,
+            fullyWatchedNextUpAction(nextUpHasAired = true, isReleaseAlert = false, isRewatch = true)
+        )
+        assertFalse(
+            shouldDropFullyWatchedNextUpFromContinueWatching(
+                nextUpHasAired = true,
+                isReleaseAlert = false,
+                isRewatch = true
+            )
+        )
+    }
+
+    @Test
+    fun `resolveRewatchNextUpSeed promotes recent S1E1 over old finale S3E8 for fully watched series`() {
+        val oldTs = Instant.parse("2025-02-01T20:00:00Z").toEpochMilli()
+        val nowTs = Instant.parse("2027-01-01T22:00:00Z").toEpochMilli()
+        val jannId = "tt8996210"
+        val furthestSeed = WatchProgress(
+            contentId = jannId,
+            contentType = "series",
+            name = "Jann",
+            poster = null,
+            backdrop = null,
+            logo = null,
+            videoId = "$jannId:3:8",
+            season = 3,
+            episode = 8,
+            episodeTitle = null,
+            position = 1L,
+            duration = 1L,
+            lastWatched = oldTs,
+            progressPercent = 100f
+        )
+        val watched = listOf(
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 1, watchedAt = nowTs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 1, episode = 2, watchedAt = oldTs),
+            com.nuvio.tv.domain.model.WatchedItem(jannId, "series", "Jann", season = 3, episode = 8, watchedAt = oldTs)
+        )
+
+        val promoted = resolveRewatchNextUpSeed(
+            currentSeed = furthestSeed,
+            watchedItems = watched,
+            progressItems = emptyList(),
+            siblingsMap = emptyMap(),
+            isFullyWatched = true,
+            nextUpFromFurthestEpisode = true
+        )
+
+        assertNotNull(promoted)
+        assertEquals(1, promoted!!.season)
+        assertEquals(1, promoted.episode)
+        assertEquals(nowTs, promoted.lastWatched)
+        assertEquals("$jannId:1:1", promoted.videoId)
+
+        // When NOT fully watched and furthest mode is enabled, preserve normal furthest behavior.
+        assertNull(
+            resolveRewatchNextUpSeed(
+                currentSeed = furthestSeed,
+                watchedItems = watched,
+                progressItems = emptyList(),
+                siblingsMap = emptyMap(),
+                isFullyWatched = false,
+                nextUpFromFurthestEpisode = true
+            )
+        )
+
+        // When most recently watched episode IS the finale S3E8, rewatch is finished -> null.
+        val finishedWatched = watched + com.nuvio.tv.domain.model.WatchedItem(
+            jannId, "series", "Jann", season = 3, episode = 8, watchedAt = nowTs + 60_000L
+        )
+        assertNull(
+            resolveRewatchNextUpSeed(
+                currentSeed = furthestSeed,
+                watchedItems = finishedWatched,
+                progressItems = emptyList(),
+                siblingsMap = emptyMap(),
+                isFullyWatched = true,
+                nextUpFromFurthestEpisode = true
+            )
+        )
+    }
+
+    @Test
+    fun `isRewatchCandidateEpisode detects active rewatch and stops at finale`() {
+        val oldTs = Instant.parse("2025-02-01T20:00:00Z").toEpochMilli()
+        val nowTs = Instant.parse("2027-01-01T22:00:00Z").toEpochMilli()
+        val watchedEpisodes = setOf(1 to 1, 1 to 2, 1 to 3, 3 to 8)
+        val timestamps = mapOf(
+            (1 to 1) to nowTs,
+            (1 to 2) to oldTs,
+            (1 to 3) to oldTs,
+            (3 to 8) to oldTs
+        )
+
+        assertTrue(
+            isRewatchCandidateEpisode(
+                seedSeason = 1,
+                seedEpisode = 1,
+                seedLastWatched = nowTs,
+                watchedEpisodes = watchedEpisodes,
+                watchedEpisodeTimestamps = timestamps,
+                isFullyWatched = true,
+                nextUpFromFurthestEpisode = true
+            )
+        )
+        assertFalse(
+            isRewatchCandidateEpisode(
+                seedSeason = 3,
+                seedEpisode = 8,
+                seedLastWatched = nowTs,
+                watchedEpisodes = watchedEpisodes,
+                watchedEpisodeTimestamps = timestamps,
+                isFullyWatched = true,
+                nextUpFromFurthestEpisode = true
+            )
+        )
+    }
 }

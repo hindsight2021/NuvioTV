@@ -26,7 +26,8 @@ class ThemeDataStore @Inject constructor(
         private const val FEATURE = "theme_settings"
         const val DEFAULT_APP_DIM_PERCENT = 0
         const val MAX_APP_DIM_PERCENT = 90
-        const val DEFAULT_HOLIDAY_THEME_ENABLED = true
+        const val DEFAULT_HOLIDAY_THEME_ENABLED = false
+        const val HOLIDAY_THEME_SEASON_EPOCH = 202701
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -40,6 +41,7 @@ class ThemeDataStore @Inject constructor(
     private val settingsUiStyleKey = stringPreferencesKey("settings_ui_style")
     private val appDimPercentKey = intPreferencesKey("app_dim_percent")
     private val holidayThemeEnabledKey = booleanPreferencesKey("holiday_theme_enabled")
+    private val holidayThemeSeasonEpochKey = intPreferencesKey("holiday_theme_season_epoch")
 
     val themeSelection: Flow<ThemeSelection> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
@@ -139,13 +141,18 @@ class ThemeDataStore @Inject constructor(
 
     val holidayThemeEnabled: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
-            prefs[holidayThemeEnabledKey] ?: DEFAULT_HOLIDAY_THEME_ENABLED
+            if (prefs[holidayThemeSeasonEpochKey] != HOLIDAY_THEME_SEASON_EPOCH) {
+                DEFAULT_HOLIDAY_THEME_ENABLED
+            } else {
+                prefs[holidayThemeEnabledKey] ?: DEFAULT_HOLIDAY_THEME_ENABLED
+            }
         }
     }
 
     suspend fun setHolidayThemeEnabled(enabled: Boolean, profileId: Int = profileManager.activeProfileId.value) {
         store(profileId).edit { prefs ->
             prefs[holidayThemeEnabledKey] = enabled
+            prefs[holidayThemeSeasonEpochKey] = HOLIDAY_THEME_SEASON_EPOCH
         }
     }
 

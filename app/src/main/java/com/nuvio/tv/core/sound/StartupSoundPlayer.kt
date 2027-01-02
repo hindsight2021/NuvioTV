@@ -60,10 +60,15 @@ object StartupSoundPlayer {
             stop()
 
             val splashPrefs = appContext.getSharedPreferences("startup_splash", Context.MODE_PRIVATE)
-            val holidayThemeEnabled = splashPrefs.getBoolean(
-                "holiday_theme_enabled",
+            val savedEpoch = splashPrefs.getInt("holiday_theme_season_epoch", 0)
+            val holidayThemeEnabled = if (savedEpoch == com.nuvio.tv.data.local.ThemeDataStore.HOLIDAY_THEME_SEASON_EPOCH) {
+                splashPrefs.getBoolean(
+                    "holiday_theme_enabled",
+                    com.nuvio.tv.data.local.ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
+                )
+            } else {
                 com.nuvio.tv.data.local.ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED
-            )
+            }
             val soundRes = resolveStartupSoundRes(holidayThemeEnabled)
             val afd = appContext.resources.openRawResourceFd(soundRes) ?: run {
                 Log.w(TAG, "Could not open raw resource for startup chime")

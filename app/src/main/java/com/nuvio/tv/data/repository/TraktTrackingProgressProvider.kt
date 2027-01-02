@@ -37,7 +37,12 @@ class TraktTrackingProgressProvider @Inject constructor(
         },
         layoutPreferences.nextUpFromFurthestEpisode
     ) { canonical, optimistic, useFurthest ->
-        mergeTrackingNextUpSeeds(canonical, optimistic, useFurthest)
+        mergeTrackingNextUpSeeds(
+            canonical = canonical,
+            optimistic = optimistic,
+            useFurthest = useFurthest,
+            isRewatchCandidate = service::isActiveRewatchCandidate
+        )
     }
 
     override fun episodeProgress(contentId: String) = service.observeEpisodeProgress(contentId)
@@ -144,14 +149,15 @@ private fun WatchProgress.isRecentCompletedPlaybackSeed(nowEpochMs: Long): Boole
 private fun mergeTrackingNextUpSeeds(
     canonical: List<WatchProgress>,
     optimistic: List<WatchProgress>,
-    useFurthest: Boolean
+    useFurthest: Boolean,
+    isRewatchCandidate: (WatchProgress) -> Boolean = { false }
 ): List<WatchProgress> {
     val merged = linkedMapOf<String, WatchProgress>()
     canonical.forEach { seed -> merged[trackingNextUpKey(seed)] = seed }
     optimistic.forEach { seed ->
         val key = trackingNextUpKey(seed)
         val existing = merged[key]
-        if (existing == null || shouldReplaceTrackingSeed(existing, seed, useFurthest)) {
+        if (existing == null || shouldReplaceTrackingSeed(existing, seed, useFurthest, isRewatchCandidate(seed))) {
             merged[key] = seed
         }
     }
@@ -164,9 +170,11 @@ private fun trackingNextUpKey(progress: WatchProgress): String =
 private fun shouldReplaceTrackingSeed(
     existing: WatchProgress,
     candidate: WatchProgress,
-    useFurthest: Boolean
+    useFurthest: Boolean,
+    isRewatch: Boolean = false
 ): Boolean {
     if (!useFurthest) return candidate.lastWatched >= existing.lastWatched
+    if (isRewatch && candidate.lastWatched > existing.lastWatched) return true
     val candidatePosition = (candidate.season ?: -1) to (candidate.episode ?: -1)
     val existingPosition = (existing.season ?: -1) to (existing.episode ?: -1)
     return candidatePosition.first > existingPosition.first ||

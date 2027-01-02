@@ -181,4 +181,23 @@ class HolidayAtmospherePolicyTest {
         assertFalse(shouldRenderHomeHolidayLights("player/movie/1"))
         assertFalse(shouldRenderHomeHolidayLights(null))
     }
+
+    @Test
+    fun `2027 post-holiday default disables holiday theme and plays original startup sound`() {
+        assertFalse(com.nuvio.tv.data.local.ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED)
+        assertEquals(
+            HolidaySeasonMode.OFF,
+            resolveHolidaySeasonMode(
+                enabled = com.nuvio.tv.data.local.ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED,
+                date = LocalDate.of(2027, 1, 1)
+            )
+        )
+        assertEquals(
+            R.raw.nuvio_startup,
+            StartupSoundPlayer.resolveStartupSoundRes(
+                holidayThemeEnabled = com.nuvio.tv.data.local.ThemeDataStore.DEFAULT_HOLIDAY_THEME_ENABLED,
+                date = LocalDate.of(2027, 1, 1)
+            )
+        )
+    }
 }

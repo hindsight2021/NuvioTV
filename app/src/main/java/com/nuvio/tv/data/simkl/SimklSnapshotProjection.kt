@@ -140,6 +140,37 @@ internal class SimklSnapshotProjection private constructor(
                 .map(WatchedItem::toSimklCompletedProgress)
                 .toList()
 
+            val recentNextUp = selectPreferredTrackingNextUpSeeds(nextUpCandidates, false)
+            val baseFurthestNextUp = selectPreferredTrackingNextUpSeeds(nextUpCandidates, true)
+            val recentByContentId = recentNextUp.associateBy { it.contentId.simklLookupKey() }
+            val completedSeriesContentIds = watched.fullyWatchedSeriesKeys
+                .mapNotNullTo(linkedSetOf()) { key ->
+                    val parts = key.split(':')
+                    if (parts.size >= 2 && parts[0] == "series") {
+                        parts.drop(1).dropLast(2).joinToString(":").takeIf { it.isNotBlank() }
+                            ?: parts[1]
+                    } else null
+                }
+            val furthestNextUp = baseFurthestNextUp.map { furthestSeed ->
+                val lookupKey = furthestSeed.contentId.simklLookupKey()
+                val recentSeed = recentByContentId[lookupKey]
+                val isCompletedSeries = lookupKey in completedSeriesContentIds ||
+                    "series:$lookupKey:-1:-1" in watched.fullyWatchedSeriesKeys
+                val isActiveRewatch = isCompletedSeries &&
+                    recentSeed != null &&
+                    recentSeed.lastWatched > furthestSeed.lastWatched &&
+                    (
+                        (recentSeed.season ?: -1) < (furthestSeed.season ?: -1) ||
+                            (recentSeed.season == furthestSeed.season &&
+                                (recentSeed.episode ?: -1) < (furthestSeed.episode ?: -1))
+                    )
+                if (isActiveRewatch) recentSeed else furthestSeed
+            }.sortedWith(
+                compareByDescending<WatchProgress>(WatchProgress::lastWatched)
+                    .thenByDescending { it.season ?: -1 }
+                    .thenByDescending { it.episode ?: -1 }
+            )
+
             return SimklSnapshotProjection(
                 library = library,
                 watched = watched,
@@ -154,8 +185,8 @@ internal class SimklSnapshotProjection private constructor(
                         }
                     },
                 showIdSiblings = siblings.mapValues { (_, ids) -> ids.toSet() },
-                recentNextUp = selectPreferredTrackingNextUpSeeds(nextUpCandidates, false),
-                furthestNextUp = selectPreferredTrackingNextUpSeeds(nextUpCandidates, true),
+                recentNextUp = recentNextUp,
+                furthestNextUp = furthestNextUp,
                 canonicalIdByAlias = canonicalIdByAlias,
                 watchedItemsByContent = watchedItemsByContent,
                 watchedKeys = watchedKeys,

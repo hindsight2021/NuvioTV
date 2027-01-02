@@ -44,8 +44,10 @@ enum class FullyWatchedNextUpAction {
  */
 fun fullyWatchedNextUpAction(
     nextUpHasAired: Boolean,
-    isReleaseAlert: Boolean = true
+    isReleaseAlert: Boolean = true,
+    isRewatch: Boolean = false
 ): FullyWatchedNextUpAction = when {
+    nextUpHasAired && isRewatch -> FullyWatchedNextUpAction.KEEP_WITH_BADGE
     nextUpHasAired && isReleaseAlert -> FullyWatchedNextUpAction.KEEP_AND_CLEAR_BADGE
     nextUpHasAired && !isReleaseAlert -> FullyWatchedNextUpAction.DROP
     else -> FullyWatchedNextUpAction.KEEP_WITH_BADGE
@@ -53,12 +55,13 @@ fun fullyWatchedNextUpAction(
 
 /**
  * Whether a fully-watched next-up item should be excluded from Continue Watching.
- * Aired episodes without a release alert drop from CW.
+ * Aired episodes without a release alert drop from CW unless the user is actively rewatching.
  */
 fun shouldDropFullyWatchedNextUpFromContinueWatching(
     nextUpHasAired: Boolean,
-    isReleaseAlert: Boolean = true
-): Boolean = nextUpHasAired && !isReleaseAlert
+    isReleaseAlert: Boolean = true,
+    isRewatch: Boolean = false
+): Boolean = nextUpHasAired && !isReleaseAlert && !isRewatch
 
 /**
  * Pre-fix behavior retained only for regression tests (must not be used in prod).
@@ -506,6 +509,125 @@ internal fun computePersistedNextAirBoost(
         nextAir
     } else {
         null
+    }
+}
+
+private const val AMBIGUOUS_SIBLING_MARKER = "__ambiguous__"
+
+/**
+ * Resolves an active rewatch Next Up seed for [currentSeed] when the user has
+ * re-watched an earlier episode more recently than [currentSeed].
+ *
+ * When [nextUpFromFurthestEpisode] is true, rewatch promotion only triggers for
+ * series that are already fully watched / caught up (where the furthest episode
+ * has no remaining unwatched episodes to advance to). When false, any more
+ * recently watched earlier episode is promoted.
+ */
+fun resolveRewatchNextUpSeed(
+    currentSeed: WatchProgress,
+    watchedItems: List<com.nuvio.tv.domain.model.WatchedItem>,
+    progressItems: List<WatchProgress>,
+    siblingsMap: Map<String, Set<String>>,
+    isFullyWatched: Boolean,
+    nextUpFromFurthestEpisode: Boolean
+): WatchProgress? {
+    if (nextUpFromFurthestEpisode && !isFullyWatched) return null
+
+    val seedSeason = currentSeed.season ?: return null
+    val seedEpisode = currentSeed.episode ?: return null
+    if (seedSeason <= 0) return null
+
+    val contentIds = buildSet {
+        add(currentSeed.contentId)
+        val siblings = siblingsMap[currentSeed.contentId]
+        if (siblings != null && AMBIGUOUS_SIBLING_MARKER !in siblings) {
+            addAll(siblings)
+        }
+    }
+
+    data class Candidate(
+        val season: Int,
+        val episode: Int,
+        val videoId: String?,
+        val timestamp: Long
+    )
+
+    val candidates = buildList {
+        for (item in watchedItems) {
+            val s = item.season
+            val e = item.episode
+            if (item.contentId in contentIds && s != null && e != null && s > 0) {
+                add(Candidate(season = s, episode = e, videoId = null, timestamp = item.watchedAt))
+            }
+        }
+        for (progress in progressItems) {
+            val s = progress.season
+            val e = progress.episode
+            if (progress.contentId in contentIds &&
+                s != null && e != null && s > 0 &&
+                progress.isCompleted()
+            ) {
+                add(
+                    Candidate(
+                        season = s,
+                        episode = e,
+                        videoId = progress.videoId.takeIf { it.isNotBlank() },
+                        timestamp = progress.lastWatched
+                    )
+                )
+            }
+        }
+    }
+
+    val mostRecent = candidates.maxWithOrNull(
+        compareBy<Candidate> { it.timestamp }
+            .thenBy { it.season }
+            .thenBy { it.episode }
+    ) ?: return null
+
+    val mostRecentIsEarlier = mostRecent.season < seedSeason ||
+        (mostRecent.season == seedSeason && mostRecent.episode < seedEpisode)
+    if (!mostRecentIsEarlier || mostRecent.timestamp <= currentSeed.lastWatched) {
+        return null
+    }
+
+    val updatedVideoId = mostRecent.videoId
+        ?: "${currentSeed.contentId}:${mostRecent.season}:${mostRecent.episode}"
+
+    return currentSeed.copy(
+        season = mostRecent.season,
+        episode = mostRecent.episode,
+        videoId = updatedVideoId,
+        lastWatched = mostRecent.timestamp,
+        progressPercent = 100f
+    )
+}
+
+/**
+ * Determines whether the seed represents an active rewatch where subsequent
+ * already-watched episodes from an earlier viewing pass should remain eligible
+ * as Next Up candidates instead of being filtered out.
+ */
+fun isRewatchCandidateEpisode(
+    seedSeason: Int,
+    seedEpisode: Int,
+    seedLastWatched: Long,
+    watchedEpisodes: Set<Pair<Int, Int>>,
+    watchedEpisodeTimestamps: Map<Pair<Int, Int>, Long>,
+    isFullyWatched: Boolean,
+    nextUpFromFurthestEpisode: Boolean
+): Boolean {
+    val hasLaterWatched = watchedEpisodes.any { (season, episode) ->
+        season > seedSeason || (season == seedSeason && episode > seedEpisode)
+    }
+    if (!hasLaterWatched) return false
+
+    if (isFullyWatched || !nextUpFromFurthestEpisode) return true
+
+    return watchedEpisodeTimestamps.any { (ep, timestamp) ->
+        val isAfterSeed = ep.first > seedSeason ||
+            (ep.first == seedSeason && ep.second > seedEpisode)
+        isAfterSeed && timestamp < seedLastWatched
     }
 }
 

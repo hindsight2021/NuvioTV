@@ -569,6 +569,25 @@ class TraktProgressService @Inject constructor(
     fun getWatchedShowEpisodes(): Map<String, Set<Pair<Int, Int>>> = watchedShowEpisodesMap
 
     /**
+     * Returns true when [progress] represents a completed rewatch of an episode on a show
+     * that is already fully watched or where this episode was already in watched history.
+     */
+    fun isActiveRewatchCandidate(progress: WatchProgress): Boolean {
+        val season = progress.season ?: return false
+        val episode = progress.episode ?: return false
+        val canonicalId = canonicalLookupKey(progress.contentId)
+        val siblings = showIdSiblingsMap[canonicalId].orEmpty()
+        val keys = buildSet {
+            add(canonicalId)
+            add(progress.contentId.trim())
+            if ("__ambiguous__" !in siblings) addAll(siblings)
+        }
+        val fullyWatched = watchedSeriesStateHolder.fullyWatchedSeriesIds.value
+        if (keys.any { it in fullyWatched }) return true
+        return keys.any { key -> watchedShowEpisodesMap[key]?.contains(season to episode) == true }
+    }
+
+    /**
      * Returns sibling ID mapping from Trakt: each content ID maps to its
      * alternate IDs from the same show (e.g. IMDB ↔ TMDB ↔ Trakt).
      */
@@ -1591,7 +1610,14 @@ class TraktProgressService @Inject constructor(
         val contentId = normalizeContentId(show.ids)
         if (contentId.isBlank()) return null
 
-        val furthestEpisode = item.seasons.orEmpty()
+        data class TraktSeedCandidate(
+            val season: Int,
+            val episode: Int,
+            val lastWatchedMs: Long,
+            val plays: Int
+        )
+
+        val candidates = item.seasons.orEmpty()
             .asSequence()
             .filter { season -> (season.number ?: 0) > 0 }
             .flatMap { season ->
@@ -1601,32 +1627,42 @@ class TraktProgressService @Inject constructor(
                     .filter { episode -> (episode.number ?: 0) > 0 && (episode.plays ?: 1) > 0 }
                     .mapNotNull { episode ->
                         val episodeNumber = episode.number ?: return@mapNotNull null
-                        Triple(
-                            seasonNumber,
-                            episodeNumber,
-                            parseIsoToMillis(episode.lastWatchedAt)
+                        TraktSeedCandidate(
+                            season = seasonNumber,
+                            episode = episodeNumber,
+                            lastWatchedMs = parseIsoToMillis(episode.lastWatchedAt),
+                            plays = episode.plays ?: 1
                         )
                     }
             }
-            .maxWithOrNull(
-                if (useFurthestEpisode) {
-                    compareBy<Triple<Int, Int, Long>>(
-                        { it.first },
-                        { it.second },
-                        { it.third }
-                    )
-                } else {
-                    compareBy<Triple<Int, Int, Long>>(
-                        { it.third },
-                        { it.first },
-                        { it.second }
-                    )
-                }
-            ) ?: return null
+            .toList()
 
-        val season = furthestEpisode.first
-        val episode = furthestEpisode.second
-        val lastWatched = furthestEpisode.third.takeIf { it > 0L }
+        val furthest = candidates.maxWithOrNull(
+            compareBy<TraktSeedCandidate>({ it.season }, { it.episode }, { it.lastWatchedMs })
+        ) ?: return null
+        val mostRecent = candidates.maxWithOrNull(
+            compareBy<TraktSeedCandidate>({ it.lastWatchedMs }, { it.season }, { it.episode })
+        ) ?: furthest
+
+        val fullyWatchedIds = watchedSeriesStateHolder.fullyWatchedSeriesIds.value
+        val showKeys = buildList {
+            add(contentId)
+            show.ids?.imdb?.takeIf { it.isNotBlank() }?.let { add(it) }
+            show.ids?.tmdb?.let { add("tmdb:$it") }
+            show.ids?.trakt?.let { add("trakt:$it") }
+        }
+        val isSeriesFullyWatched = showKeys.any { it in fullyWatchedIds }
+        val mostRecentIsEarlier = mostRecent.season < furthest.season ||
+            (mostRecent.season == furthest.season && mostRecent.episode < furthest.episode)
+        val isActiveRewatch = mostRecentIsEarlier &&
+            mostRecent.lastWatchedMs > furthest.lastWatchedMs &&
+            (mostRecent.plays >= 2 || isSeriesFullyWatched)
+
+        val selected = if (!useFurthestEpisode || isActiveRewatch) mostRecent else furthest
+
+        val season = selected.season
+        val episode = selected.episode
+        val lastWatched = selected.lastWatchedMs.takeIf { it > 0L }
             ?: parseIsoToMillis(item.lastWatchedAt)
 
         return WatchProgress(
@@ -1680,12 +1716,25 @@ class TraktProgressService @Inject constructor(
 
         scope.launch {
             val useFurthest = layoutPreferenceDataStore.nextUpFromFurthestEpisode.first()
+            val fullyWatchedIds = watchedSeriesStateHolder.fullyWatchedSeriesIds.value
+            val siblings = showIdSiblingsMap[contentId].orEmpty()
+            val candidateKeys = buildSet {
+                add(contentId)
+                add(progress.contentId.trim())
+                if ("__ambiguous__" !in siblings) addAll(siblings)
+            }
+            val isFullyWatched = candidateKeys.any { it in fullyWatchedIds }
+            val episodeAlreadyWatched = candidateKeys.any { key ->
+                watchedShowEpisodesMap[key]?.contains(season to episode) == true
+            }
             watchedShowSeedsState.update { current ->
                 val updated = current.toMutableList()
                 val existingIndex = updated.indexOfFirst { canonicalLookupKey(it.contentId) == contentId }
                 if (existingIndex >= 0) {
                     val existing = updated[existingIndex]
-                    val shouldReplace = if (useFurthest) {
+                    val isRewatchAdvance = candidate.lastWatched > existing.lastWatched &&
+                        (isFullyWatched || episodeAlreadyWatched)
+                    val shouldReplace = if (useFurthest && !isRewatchAdvance) {
                         (candidate.season ?: -1) > (existing.season ?: -1) ||
                             (
                                 candidate.season == existing.season &&

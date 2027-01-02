@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +35,20 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val HomeClockPillShape = RoundedCornerShape(14.dp)
+private val HomeClockGlassBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color(0x52121828),
+        Color(0x3D090C16)
+    )
+)
+private val HomeClockRimBrush = Brush.horizontalGradient(
+    colors = listOf(
+        Color(0x475EEBFF),
+        Color(0x38B57BFF)
+    )
+)
 
 @Composable
 fun HomeClockWithDate(
@@ -112,10 +128,15 @@ fun HomeClockWithDate(
     Column(
         modifier = modifier
             .background(
-                color = Color(0x1F0A0C12),
-                shape = RoundedCornerShape(12.dp)
+                brush = HomeClockGlassBrush,
+                shape = HomeClockPillShape
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .border(
+                width = 0.75.dp,
+                brush = HomeClockRimBrush,
+                shape = HomeClockPillShape
+            )
+            .padding(horizontal = 14.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
@@ -128,11 +149,12 @@ fun HomeClockWithDate(
                 text = timeDigits,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                    fontFeatureSettings = "tnum",
                     shadow = scandiShadow
                 ),
-                color = Color(0xFFF7F7F8)
+                color = Color(0xFFF7FAFF)
             )
 
             if (amPmIndicator.isNotBlank()) {

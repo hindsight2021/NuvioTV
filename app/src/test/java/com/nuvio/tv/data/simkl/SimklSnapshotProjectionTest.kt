@@ -125,6 +125,38 @@ class SimklSnapshotProjectionTest {
         assertFalse("tt0000003" in projection.watchedMovieIds)
     }
 
+    @Test
+    fun `completed series being rewatched promotes recent earlier episode in furthest next-up mode`() {
+        val jann = SimklLibraryEntry(
+            mediaType = SimklMediaType.SHOWS,
+            status = SimklListStatus.COMPLETED,
+            lastWatchedAt = "2027-01-01T22:00:00Z",
+            show = media(8996, "tt8996210"),
+            seasons = listOf(
+                SimklSeason(
+                    number = 1,
+                    episodes = listOf(
+                        SimklEpisode(1, "2027-01-01T22:00:00Z"),
+                        SimklEpisode(2, WATCHED_AT)
+                    )
+                ),
+                SimklSeason(
+                    number = 3,
+                    episodes = listOf(
+                        SimklEpisode(8, WATCHED_AT)
+                    )
+                )
+            )
+        )
+
+        val projection = SimklSnapshotProjection.create(SimklSyncSnapshot(entries = listOf(jann)))
+        val seed = projection.nextUp(preferFurthestEpisode = true).single()
+
+        assertEquals("tt8996210", seed.contentId)
+        assertEquals(1, seed.season)
+        assertEquals(1, seed.episode)
+    }
+
     @Test(timeout = 20_000)
     fun `large account is projected once and queried through indexes`() {
         val seriesCount = 386

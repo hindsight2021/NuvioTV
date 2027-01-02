@@ -537,19 +537,44 @@ internal fun ModernRowSection(
     ) {
         val titleMediumStyle = MaterialTheme.typography.titleMedium
         val rowTitleStyle = remember(titleMediumStyle) {
-            titleMediumStyle.copy(fontWeight = FontWeight.SemiBold)
+            titleMediumStyle.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.25.sp)
         }
         val rowTitle = row.title
-        val textColor = NuvioTheme.colors.TextPrimary
-        val textModifier = remember(rowTitleBottom) {
+        val rowIsActive = isActiveRow()
+        val textColor = if (rowIsActive) {
+            NuvioTheme.colors.TextPrimary
+        } else {
+            NuvioTheme.colors.TextPrimary.copy(alpha = 0.82f)
+        }
+        val accentIndicatorShape = remember { RoundedCornerShape(999.dp) }
+        val activeAccentBrush = NuvioTheme.focusRing.brush()
+        val inactiveRailColor = NuvioTheme.colors.TextSecondary.copy(alpha = 0.22f)
+        val headerModifier = remember(rowTitleBottom) {
             Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
         }
-        Text(
-            text = rowTitle,
-            style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
-            color = textColor,
-            modifier = textModifier
-        )
+        androidx.compose.foundation.layout.Row(
+            modifier = headerModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 3.dp, height = if (rowIsActive) 15.dp else 11.dp)
+                    .clip(accentIndicatorShape)
+                    .then(
+                        if (rowIsActive) {
+                            Modifier.background(brush = activeAccentBrush)
+                        } else {
+                            Modifier.background(color = inactiveRailColor)
+                        }
+                    )
+            )
+            Text(
+                text = rowTitle,
+                style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
+                color = textColor
+            )
+        }
 
         val rowListState = rowListStates.getOrPut(row.key) {
             LazyListState(
